@@ -1,0 +1,123 @@
+import { useState } from 'react';
+import { Field } from './ui';
+import { uid, type DeliverableSelection } from '../data/model';
+import { deliverableOptions } from '../data/deliverables';
+
+export function DeliverablesEditor({
+  value,
+  onChange,
+}: {
+  value: DeliverableSelection[];
+  onChange: (items: DeliverableSelection[]) => void;
+}) {
+  const [remembered, setRemembered] = useState<DeliverableSelection[]>([]);
+  function update(
+    item: DeliverableSelection,
+    key: keyof DeliverableSelection,
+    text: string,
+  ) {
+    onChange(
+      value.map((entry) =>
+        entry.id === item.id ? { ...entry, [key]: text } : entry,
+      ),
+    );
+  }
+  return (
+    <div className="stack">
+      {deliverableOptions.map((kind) => {
+        const item = value.find((entry) => entry.kind === kind);
+        const fields: [keyof DeliverableSelection, string][] =
+          kind === 'Edited Photos'
+            ? [['photoCount', 'Photo count (e.g. 300–400)']]
+            : kind === 'Photo Album'
+              ? [
+                  ['quantity', 'Quantity'],
+                  ['size', 'Size (e.g. 12×18 inches)'],
+                  ['pages', 'Page count'],
+                ]
+              : [
+                  ['quantity', 'Quantity'],
+                  [
+                    'duration',
+                    kind === 'Reels'
+                      ? 'Duration per reel (e.g. 30–60 seconds)'
+                      : 'Duration (e.g. 3–5 minutes)',
+                  ],
+                ];
+        return (
+          <fieldset className="stack border-t border-line pt-3" key={kind}>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={!!item}
+                onChange={(e) => {
+                  if (e.target.checked)
+                    onChange([
+                      ...value,
+                      remembered.find((entry) => entry.kind === kind) ?? {
+                        id: uid(),
+                        kind,
+                      },
+                    ]);
+                  else if (item) {
+                    setRemembered((old) => [
+                      ...old.filter((entry) => entry.kind !== kind),
+                      item,
+                    ]);
+                    onChange(value.filter((entry) => entry.id !== item.id));
+                  }
+                }}
+              />
+              {kind}
+            </label>
+            {item && (
+              <div className="grid gap-3 sm:grid-cols-3">
+                {fields.map(([key, label]) => (
+                  <Field key={key} label={label}>
+                    <input
+                      value={item[key] ?? ''}
+                      onChange={(e) => update(item, key, e.target.value)}
+                    />
+                  </Field>
+                ))}
+              </div>
+            )}
+          </fieldset>
+        );
+      })}
+      {value
+        .filter((item) => item.kind === 'Custom')
+        .map((item) => (
+          <div key={item.id} className="flex items-end gap-3">
+            <Field label="Custom deliverable">
+              <input
+                value={item.name ?? ''}
+                onChange={(e) => update(item, 'name', e.target.value)}
+              />
+            </Field>
+            <button
+              type="button"
+              className="btn"
+              onClick={() =>
+                onChange(value.filter((entry) => entry.id !== item.id))
+              }
+            >
+              Remove
+            </button>
+          </div>
+        ))}
+      <button
+        type="button"
+        className="btn"
+        onClick={() =>
+          onChange([...value, { id: uid(), kind: 'Custom', name: '' }])
+        }
+      >
+        Add custom deliverable
+      </button>
+      <p className="text-sm">
+        Details are optional. Include units in durations and album sizes.
+      </p>
+    </div>
+  );
+}

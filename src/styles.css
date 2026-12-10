@@ -1,0 +1,122 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer base {
+  body {
+    @apply bg-ivory font-sans text-sm text-espresso antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-display font-semibold;
+  }
+  h1 {
+    @apply text-4xl leading-tight md:text-[40px];
+  }
+  h2 {
+    @apply text-2xl;
+  }
+  h3 {
+    @apply text-xl;
+  }
+  :focus-visible {
+    @apply outline outline-2 outline-offset-2 outline-gold;
+  }
+  input,
+  select,
+  textarea {
+    @apply w-full rounded-sm border border-line bg-white px-3 py-2 text-espresso;
+  }
+  input[type='checkbox'] {
+    @apply w-auto accent-espresso;
+  }
+  a {
+    @apply underline-offset-4;
+  }
+}
+@layer components {
+  .btn {
+    @apply inline-flex min-h-10 items-center justify-center rounded-sm border border-line bg-paper px-4 py-2 font-medium hover:border-gold disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .primary {
+    @apply border-espresso bg-espresso text-ivory hover:bg-muted;
+  }
+  .panel {
+    @apply rounded-sm border border-line bg-paper p-4 md:p-6;
+  }
+  .eyebrow {
+    @apply text-xs font-medium uppercase tracking-widest text-accent;
+  }
+  .stack {
+    @apply flex flex-col gap-4;
+  }
+  .actions {
+    @apply flex flex-wrap items-center gap-2;
+  }
+  .quiet {
+    @apply text-muted;
+  }
+}
+@page {
+  size: A4;
+  margin: 12mm;
+  @bottom-right {
+    content: 'Page ' counter(page) ' of ' counter(pages);
+    color: #51443a;
+    font: 8pt sans-serif;
+  }
+}
+@media print {
+  body {
+    background: white;
+    print-color-adjust: exact;
+  }
+  #root > div,
+  #root main {
+    display: block;
+    width: auto;
+    min-height: 0;
+    padding: 0;
+  }
+  .document-zoom {
+    zoom: 1 !important;
+  }
+  .document-paper {
+    display: block;
+    width: 100%;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    color: #2b2118;
+    font-family:
+      'DM Sans', 'Noto Sans Gujarati', 'Gujarati Sangam MN', 'Nirmala UI',
+      sans-serif;
+  }
+  .document-paper p {
+    overflow-wrap: anywhere;
+  }
+  .document-paper table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .document-paper thead {
+    display: table-header-group;
+  }
+  .document-paper tr,
+  .document-paper header,
+  .document-paper footer {
+    break-inside: avoid;
+  }
+  .document-paper th,
+  .document-paper td {
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+  .document-paper h2 {
+    break-after: avoid;
+  }
+  .print-hidden {
+    display: none !important;
+  }
+}
