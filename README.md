@@ -7,8 +7,13 @@ billing, and delivery.
 
 Use Node.js 22.18 or later. Run `npm ci`, copy `.env.example` to `.env.local`,
 and start the shared backend with `npm run dev` from its own repository.
-Provision the Owner using `npm run studio:owner` in the backend directory,
-then run `npm run dev` here and open `http://localhost:5181/studio/login`.
+Set `STUDIO_BOOTSTRAP_OWNER_EMAIL` and SMTP credentials in the backend. Then
+run `npm run dev` here, open `http://localhost:5181/studio/login`, and choose
+**First-time setup**. Use **Forgot password?** for an existing account. The
+email link opens the password form and signs you in after saving. The host
+must route direct visits to `/studio/*` to this SPA.
+Set `VITE_PORTFOLIO_URL` to the public site's URL for access links that return
+the Owner to the portfolio editor. Both frontends use the same Owner account.
 
 The Studio uses password sign-in with the backend's `/api/workspace` session
 endpoints. Set `VITE_API_BASE_URL` to the API URL including `/api`. Set the
@@ -20,7 +25,7 @@ Studio loads live workspace records from the shared API. Quotes, bookings,
 crew assignments, receipts, adjustments, vendor payments, deliverables, and
 settings persist in MongoDB. Back up the database before deploying updates.
 For an empty demo workspace, point a separate backend process at a different
-`MONGODB_DB` and provision an isolated Owner. Production does not load
+`MONGODB_DB` and configure a test inbox to set up an isolated Owner. Production does not load
 fictional records.
 
 Team & Access lets the Owner grant and revoke editor sign-in. Editors begin
@@ -32,6 +37,7 @@ confirm approval, printing and final delivery.
 | Studio area                                                | Routes and states                                                                                                           |
 | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | Studio Sign-in and Dashboard                               | `/studio/login` with email and password; `/dashboard`                                                                       |
+| First-time setup and password recovery                     | `/studio/setup`, `/studio/forgot-password`, `/studio/set-password`, `/studio/reset-password`                                |
 | Clients, Client Profile, Enquiries & Follow-ups            | `/clients`, `/clients/:id`, `/enquiries`                                                                                    |
 | Bookings & Documents, New / Edit Estimate, Booking Details | `/bookings`, `/estimates/new`, `/estimates/:id/edit`, `/estimates/:id`, `/bookings/:id`                                     |
 | Shoot Calendar                                             | `/calendar` switches from month to agenda on mobile; `/calendar/:id` opens shoot details and crew assignment                |

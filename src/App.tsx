@@ -17,6 +17,7 @@ import {
 } from './data/store';
 import { useOwnerSession } from './data/useOwnerSession';
 import SignIn from './pages/SignIn';
+import { RequestAccessLink, SetAccessPassword } from './pages/PasswordAccess';
 import { Clients, ClientProfile, Enquiries } from './pages/Directory';
 import {
   Bookings,
@@ -315,6 +316,16 @@ export default function App() {
       setError('Could not sign out. Try again.');
     }
   }
+
+  const accessPath = location.pathname.replace(/\/$/, '');
+  if (accessPath === '/studio/setup')
+    return <RequestAccessLink key="setup" purpose="setup" />;
+  if (accessPath === '/studio/forgot-password')
+    return <RequestAccessLink key="reset" purpose="reset" />;
+  if (accessPath === '/studio/set-password')
+    return <SetAccessPassword key="setup" purpose="setup" onAccess={update} />;
+  if (accessPath === '/studio/reset-password')
+    return <SetAccessPassword key="reset" purpose="reset" onAccess={update} />;
 
   if (session === undefined)
     return <main className="p-8">Checking studio access…</main>;

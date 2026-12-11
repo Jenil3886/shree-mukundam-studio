@@ -590,7 +590,7 @@ function EditorAccess() {
                 name="password"
                 type="password"
                 autoComplete="new-password"
-                minLength={12}
+                minLength={8}
                 maxLength={256}
                 required
               />
