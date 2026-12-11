@@ -1,3 +1,4 @@
+import { studioBrand } from '../data/model';
 import { useState, type FormEvent } from 'react';
 import { studioRequest, type OwnerSession } from '../data/api';
 
@@ -54,9 +55,9 @@ export default function SignIn({
       </a>
       <div className="panel mx-auto mt-12 max-w-md md:mt-20 md:p-10">
         <p className="eyebrow">Private Studio Access</p>
-        <h1 className="mt-2">Shree Mukundam Studio</h1>
+        <h1 className="mt-2">{studioBrand.name} Studio</h1>
         <p className="quiet mb-6 mt-2">
-          Billing, bookings &amp; client records for Darshan &amp; Prince
+          Bookings, clients and accounts for your studio
         </p>
         <form className="stack" onSubmit={submit}>
           <label className="grid gap-2">
@@ -90,7 +91,7 @@ export default function SignIn({
         </form>
       </div>
       <p className="quiet mt-8 text-center text-xs">
-        Shree Mukundam Capture · Private Studio
+        {studioBrand.name} · Private Studio
       </p>
     </main>
   );

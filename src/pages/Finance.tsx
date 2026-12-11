@@ -129,7 +129,9 @@ export function Payments() {
         </div>
         {tab === 'Received' ? (
           <Rows
-            head={['Date', 'Client & Type', 'Mode', 'Receipt', 'Amount']}
+            head={['Date', 'Client & Booking', 'Method', 'Receipt', 'Amount']}
+            filtered={period !== 0}
+            emptyLabel="No payments recorded yet."
             rows={list
               .slice()
               .reverse()
@@ -137,9 +139,16 @@ export function Payments() {
                 const b = data.bookings.find((b) => b.id === p.bookingId);
                 return [
                   dateLabel(p.date),
-                  data.clients.find((c) => c.id === b?.clientId)?.name +
-                    ' · ' +
-                    p.kind,
+                  <Link
+                    className="font-semibold hover:underline"
+                    to={'/bookings/' + p.bookingId}
+                  >
+                    {data.clients.find((c) => c.id === b?.clientId)?.name}
+                    <small className="quiet block">
+                      {data.documents.find((d) => d.id === b?.orderId)?.number}{' '}
+                      · {p.kind}
+                    </small>
+                  </Link>,
                   p.mode,
                   <Action to={'/documents/' + p.receiptId}>
                     {data.documents.find((d) => d.id === p.receiptId)?.number ??
@@ -184,6 +193,7 @@ export function Payments() {
                 }}
               >
                 {data.clients.find((c) => c.id === b.clientId)?.name} ·{' '}
+                {data.documents.find((d) => d.id === b.orderId)?.number} ·{' '}
                 {money(outstanding(data, b))} due
               </button>
             ))}
@@ -211,6 +221,10 @@ export function Expenses() {
   const [period, setPeriod] = useState(0);
   const [tab, setTab] = useState('All Expenses');
   const [error, setError] = useState('');
+  const [expenseAmount, setExpenseAmount] = useState(0);
+  const [expenseBooking, setExpenseBooking] = useState(
+    params.get('booking') ?? '',
+  );
   const list = data.expenses.filter((e) => inPeriod(e.date, period));
   const rows = list.filter(
     (e) =>
@@ -299,6 +313,8 @@ export function Expenses() {
             'Due',
             'Action',
           ]}
+          filtered={period !== 0 || tab !== 'All Expenses'}
+          emptyLabel="No expenses recorded yet."
           rows={rows.map((e) => {
             const b = data.bookings.find((b) => b.id === e.bookingId);
             return [
@@ -348,11 +364,16 @@ export function Expenses() {
             }}
           >
             <Field label="Linked booking">
-              <select name="booking" defaultValue={params.get('booking') ?? ''}>
+              <select
+                name="booking"
+                value={expenseBooking}
+                onChange={(e) => setExpenseBooking(e.target.value)}
+              >
                 <option value="">General Studio Overhead</option>
                 {data.bookings.map((b) => (
                   <option value={b.id} key={b.id}>
-                    {data.clients.find((c) => c.id === b.clientId)?.name}
+                    {data.clients.find((c) => c.id === b.clientId)?.name} ·{' '}
+                    {data.documents.find((d) => d.id === b.orderId)?.number}
                   </option>
                 ))}
               </select>
@@ -374,6 +395,8 @@ export function Expenses() {
               <Field label="Total cost (₹)">
                 <input
                   name="total"
+                  value={expenseAmount || ''}
+                  onChange={(e) => setExpenseAmount(Number(e.target.value))}
                   required
                   type="number"
                   min=".01"
@@ -388,6 +411,44 @@ export function Expenses() {
                   defaultValue={today()}
                 />
               </Field>
+            </div>
+            <div className="finance-preview" aria-live="polite">
+              <p>
+                <span>Linked to</span>
+                <strong>
+                  {expenseBooking
+                    ? data.clients.find(
+                        (c) =>
+                          c.id ===
+                          data.bookings.find((b) => b.id === expenseBooking)
+                            ?.clientId,
+                      )?.name
+                    : 'Studio overhead'}
+                </strong>
+              </p>
+              {expenseBooking && (
+                <p>
+                  <span>Booking</span>
+                  <strong>
+                    {
+                      data.documents.find(
+                        (d) =>
+                          d.id ===
+                          data.bookings.find((b) => b.id === expenseBooking)
+                            ?.orderId,
+                      )?.number
+                    }
+                  </strong>
+                </p>
+              )}
+              <p>
+                <span>Cost / vendor payable</span>
+                <strong>{money(expenseAmount)}</strong>
+              </p>
+              <p className="text-sm text-muted">
+                Client balance stays unchanged. Record vendor payments
+                separately.
+              </p>
             </div>
             <button className="btn primary">Save Expense</button>
           </form>

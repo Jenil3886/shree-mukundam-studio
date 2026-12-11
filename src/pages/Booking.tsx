@@ -27,6 +27,7 @@ import {
   onMilestone,
   outstanding,
   scheduleLabel,
+  today,
   type Booking,
   type Delivery,
   type Shoot,
@@ -398,6 +399,9 @@ export default function BookingDetails() {
   const tab = params.get('tab') ?? 'overview';
   if (!booking || !client) return <Missing label="Booking not found" />;
   const b = booking;
+  const nextEvent = [...b.events]
+    .filter((event) => event.date >= today())
+    .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0];
   const lead = data.leads.find((item) => item.estimateId === b.estimateId);
   const order = data.documents.find((d) => d.id === b.orderId);
   const payments = data.payments.filter((p) => p.bookingId === id);
@@ -424,11 +428,33 @@ export default function BookingDetails() {
       <Heading
         title={client.name}
         eyebrow={b.status + ' Booking · ' + order?.number}
-        actions={<Chip>{money(outstanding(data, b))} Balance Due</Chip>}
       />
       <p>
-        {client.couple} · {client.phone} · Accepted Package: {money(b.total)}
+        {[
+          client.couple !== client.name ? client.couple : '',
+          client.phone,
+          'Package: ' + money(b.total),
+        ]
+          .filter(Boolean)
+          .join(' · ')}
       </p>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Metric
+          title="Booking status"
+          value={b.status}
+          detail={order?.number}
+        />
+        <Metric
+          title="Next event"
+          value={nextEvent ? dateLabel(nextEvent.date) : 'No upcoming event'}
+          detail={nextEvent?.name}
+        />
+        <Metric
+          title="Balance to collect"
+          value={money(outstanding(data, b))}
+          detail={'Received ' + money(netReceived(data, b.id))}
+        />
+      </div>
       <div className="actions">
         {b.status === 'Confirmed' &&
           (['Reschedule', 'Revise Coverage', 'Cancel Booking'] as const).map(
@@ -442,15 +468,23 @@ export default function BookingDetails() {
               </button>
             ),
           )}
-        <button className="btn primary" onClick={() => setPay(true)}>
+        <button
+          className={outstanding(data, b) > 0 ? 'btn primary' : 'btn'}
+          onClick={() => setPay(true)}
+        >
           Record Payment
         </button>
-        <Action to={'/documents/' + b.orderId}>View Order Form</Action>
+        <Action
+          to={'/documents/' + b.orderId}
+          primary={outstanding(data, b) === 0}
+        >
+          View Order Form
+        </Action>
         <button className="btn" onClick={issueBill}>
           Issue Final Bill
         </button>
       </div>
-      <div className="actions border-b border-line pb-3">
+      <div className="booking-tabs actions border-b border-line pb-3">
         {[
           ['overview', 'Overview & Schedule'],
           ['delivery', 'Editing & Delivery'],

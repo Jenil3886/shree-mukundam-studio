@@ -1,3 +1,4 @@
+import { studioBrand } from '../data/model';
 import { DeliverablesEditor } from '../components/DeliverablesEditor';
 import {
   deliverableSummaries,
@@ -46,7 +47,7 @@ export function Bookings() {
     <>
       <Heading
         title="Bookings"
-        eyebrow="Darshan & Prince · Private"
+        eyebrow={studioBrand.name + ' · Bookings'}
         actions={
           <Action to="/estimates/new" primary>
             + New Estimate
@@ -68,6 +69,8 @@ export function Bookings() {
             'Status',
             'Amount / Balance Due',
           ]}
+          filtered={!!query.trim()}
+          emptyLabel="No bookings yet."
           rows={data.bookings
             .map((b) => {
               const c = data.clients.find((c) => c.id === b.clientId);
@@ -180,20 +183,12 @@ export function Estimates() {
             </button>
           ))}
         </div>
-        {rows.length > 0 ? (
-          <Rows
-            head={['Estimate', 'Client', 'Date', 'Amount', 'Status']}
-            rows={rows}
-          />
-        ) : (
-          <p className="quiet py-4">
-            {!data.quotes.length
-              ? 'No estimates yet.'
-              : query.trim()
-                ? 'No estimates match your search.'
-                : 'No estimates in this view.'}
-          </p>
-        )}
+        <Rows
+          head={['Estimate', 'Client', 'Date', 'Amount', 'Status']}
+          filtered={!!query.trim() || filter !== 'All Estimates'}
+          emptyLabel="No estimates yet."
+          rows={rows}
+        />
       </Panel>
     </>
   );
@@ -361,7 +356,7 @@ function EstimateForm({
         }
       />
       <form
-        className="grid items-start gap-5 lg:grid-cols-[1fr_300px]"
+        className="estimate-form grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]"
         onSubmit={submit}
       >
         <div className="stack">
@@ -618,7 +613,7 @@ function EstimateForm({
             )}
           </Panel>
         </div>
-        <Panel title="Estimate Summary">
+        <Panel title="Estimate Summary" className="estimate-summary">
           <ul>
             {deliverableSummaries(selections).map((text, index) => (
               <li key={index}>{text}</li>
@@ -628,13 +623,25 @@ function EstimateForm({
           <p>
             {c.name || 'Client pending'} · {v.events.length} event(s)
           </p>
-          <button className="btn primary" disabled={saving}>
+          <button
+            className="btn primary hidden lg:inline-flex"
+            disabled={saving}
+          >
             {prior ? 'Save Revision' : 'Save Draft'}
           </button>
           {quote && (
             <Action to={'/estimates/' + quote.id}>Version History</Action>
           )}
         </Panel>
+        <div className="estimate-save-bar print-hidden">
+          <div>
+            <p className="text-xs text-muted">Estimate total</p>
+            <strong className="tabular-nums">{money(quoteTotal(v))}</strong>
+          </div>
+          <button className="btn primary" disabled={saving}>
+            {saving ? 'Saving…' : prior ? 'Save Revision' : 'Save Draft'}
+          </button>
+        </div>
       </form>
     </>
   );

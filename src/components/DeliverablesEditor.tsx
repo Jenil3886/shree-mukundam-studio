@@ -45,7 +45,7 @@ export function DeliverablesEditor({
                   ],
                 ];
         return (
-          <fieldset className="stack border-t border-line pt-3" key={kind}>
+          <fieldset className="deliverable-option stack" key={kind}>
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"

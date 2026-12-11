@@ -19,7 +19,7 @@ export function Heading({
   actions?: ReactNode;
 }) {
   return (
-    <header className="flex flex-wrap items-end justify-between gap-4">
+    <header className="page-heading flex flex-wrap items-center justify-between gap-4">
       {
         <div>
           {eyebrow && <p className="eyebrow mb-1">{eyebrow}</p>}
@@ -46,16 +46,18 @@ export function Action({
   );
 }
 export function Panel({
+  className = '',
   title,
   children,
   action,
 }: {
   title?: string;
+  className?: string;
   children: ReactNode;
   action?: ReactNode;
 }) {
   return (
-    <section className="panel stack">
+    <section className={'panel stack ' + className}>
       {(title || action) && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           {title && <h2>{title}</h2>}
@@ -110,19 +112,37 @@ export function Metric({
   return (
     <div className="panel">
       <p className="eyebrow">{title}</p>
-      <p className="font-display text-3xl font-semibold">{value}</p>
+      <p className="font-sans text-2xl font-semibold tabular-nums">{value}</p>
       {detail && <p className="quiet text-xs">{detail}</p>}
     </div>
   );
 }
-export function Rows({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
+export function Rows({
+  head,
+  rows,
+  filtered = false,
+  emptyLabel = 'No records yet.',
+}: {
+  head: string[];
+  rows: ReactNode[][];
+  filtered?: boolean;
+  emptyLabel?: string;
+}) {
+  const numeric = (label: string) =>
+    /amount|balance|outstanding|paid|payable|total|agreed|received|remaining|profit|cost|^due$/i.test(
+      label,
+    );
+
   return rows.length ? (
-    <div className="overflow-x-auto">
+    <div className="record-list overflow-x-auto">
       <table className="w-full border-collapse text-left">
         <thead className="hidden bg-low text-xs md:table-header-group">
           <tr>
             {head.map((h) => (
-              <th key={h} className="px-3 py-3">
+              <th
+                key={h}
+                className={'px-3 py-3 ' + (numeric(h) ? 'md:text-right' : '')}
+              >
                 {h}
               </th>
             ))}
@@ -135,13 +155,23 @@ export function Rows({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
               className="grid gap-1 rounded-sm border border-line p-3 md:table-row md:border-x-0 md:border-t-0"
             >
               {row.map((cell, j) => (
-                <td key={j} className="md:px-3 md:py-3">
+                <td
+                  key={j}
+                  className={
+                    'md:px-3 md:py-3 ' +
+                    (numeric(head[j]) ? 'tabular-nums md:text-right' : '')
+                  }
+                >
                   {j > 0 && (
                     <span className="mr-2 text-xs text-muted md:hidden">
                       {head[j]}
                     </span>
                   )}
-                  {cell}
+                  {head[j] === 'Status' && typeof cell === 'string' ? (
+                    <Chip>{cell}</Chip>
+                  ) : (
+                    cell
+                  )}
                 </td>
               ))}
             </tr>
@@ -150,7 +180,16 @@ export function Rows({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
       </table>
     </div>
   ) : (
-    <p className="quiet py-4">No records to show.</p>
+    <div className="empty-state" role="status">
+      <p className="font-semibold">
+        {filtered ? 'No matching records' : emptyLabel}
+      </p>
+      <p className="quiet text-sm">
+        {filtered
+          ? 'Try a different search or clear the filters.'
+          : 'New records will appear here when added.'}
+      </p>
+    </div>
   );
 }
 export function Dialog({
@@ -177,7 +216,7 @@ export function Dialog({
         e.preventDefault();
         onClose();
       }}
-      className="max-h-[90vh] w-[min(94vw,620px)] overflow-auto rounded-sm border border-line bg-paper p-5 text-espresso backdrop:bg-espresso/40"
+      className="studio-dialog max-h-[90vh] w-[min(94vw,620px)] overflow-auto rounded-sm border border-line bg-paper p-5 text-espresso backdrop:bg-espresso/40"
     >
       <div className="mb-4 flex items-center justify-between">
         <h2>{title}</h2>
@@ -202,11 +241,15 @@ export function Dialog({
   );
 }
 export function Chip({ children }: { children: ReactNode }) {
-  return (
-    <span className="inline-block rounded-sm border border-line bg-low px-2 py-1 text-xs text-accent">
-      {children}
-    </span>
-  );
+  const label = typeof children === 'string' ? children : '';
+  const tone = /^(paid|delivered|completed|accepted|approved|confirmed)$/i.test(
+    label,
+  )
+    ? 'status-positive'
+    : /cancel|overdue|refund/i.test(label)
+      ? 'status-alert'
+      : 'status-pending';
+  return <span className={'status-chip ' + tone}>{children}</span>;
 }
 export function Missing({ label }: { label: string }) {
   return (

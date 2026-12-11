@@ -63,6 +63,8 @@ export function Clients() {
             'Total Paid',
             'Outstanding',
           ]}
+          filtered={!!query.trim()}
+          emptyLabel="No clients yet."
           rows={clients.map((c) => {
             const bookings = data.bookings.filter((b) => b.clientId === c.id);
             return [
@@ -264,11 +266,6 @@ export function Enquiries() {
             ),
           )}
         </div>
-        {!leads.length && (
-          <p className="quiet py-4">
-            {target ? 'Enquiry not found.' : 'No enquiries in this view.'}
-          </p>
-        )}
         <Rows
           head={[
             'Client & Source',
@@ -277,6 +274,8 @@ export function Enquiries() {
             'Status',
             'Action',
           ]}
+          filtered={!!target || filter !== 'All Enquiries'}
+          emptyLabel="No enquiries yet."
           rows={leads.map((lead) => {
             const c = data.clients.find((c) => c.id === lead.clientId);
             const q = data.quotes.find((q) => q.id === lead.estimateId);

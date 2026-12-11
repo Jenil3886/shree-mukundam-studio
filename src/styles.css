@@ -3,21 +3,21 @@
 @tailwind utilities;
 @layer base {
   body {
-    @apply bg-ivory font-sans text-sm text-espresso antialiased;
+    @apply bg-ivory font-sans text-[15px] leading-relaxed text-espresso antialiased;
   }
   h1,
   h2,
   h3 {
-    @apply font-display font-semibold;
+    @apply font-sans font-semibold tracking-tight;
   }
   h1 {
-    @apply text-4xl leading-tight md:text-[40px];
+    @apply text-2xl leading-tight md:text-[28px];
   }
   h2 {
-    @apply text-2xl;
+    @apply text-lg leading-tight;
   }
   h3 {
-    @apply text-xl;
+    @apply text-base;
   }
   :focus-visible {
     @apply outline outline-2 outline-offset-2 outline-gold;
@@ -25,10 +25,10 @@
   input,
   select,
   textarea {
-    @apply w-full rounded-sm border border-line bg-white px-3 py-2 text-espresso;
+    @apply min-h-11 w-full rounded-lg border border-line bg-white px-3 py-2.5 text-espresso;
   }
   input[type='checkbox'] {
-    @apply w-auto accent-espresso;
+    @apply h-4 min-h-0 w-4 shrink-0 accent-espresso;
   }
   a {
     @apply underline-offset-4;
@@ -36,13 +36,13 @@
 }
 @layer components {
   .btn {
-    @apply inline-flex min-h-10 items-center justify-center rounded-sm border border-line bg-paper px-4 py-2 font-medium hover:border-gold disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-11 items-center justify-center rounded-lg border border-line bg-paper px-4 py-2 font-medium hover:border-gold disabled:cursor-not-allowed disabled:opacity-50;
   }
   .primary {
     @apply border-espresso bg-espresso text-ivory hover:bg-muted;
   }
   .panel {
-    @apply rounded-sm border border-line bg-paper p-4 md:p-6;
+    @apply rounded-lg border border-line bg-paper p-4 md:p-5;
   }
   .eyebrow {
     @apply text-xs font-medium uppercase tracking-widest text-accent;
@@ -118,5 +118,218 @@
   }
   .print-hidden {
     display: none !important;
+  }
+}
+
+@layer components {
+  .record-list tbody tr {
+    @apply transition-colors md:hover:bg-ivory/70;
+  }
+  .record-list th {
+    @apply font-semibold text-muted;
+  }
+  .record-list td {
+    @apply align-middle;
+  }
+  .record-list td:first-child a {
+    @apply font-semibold text-espresso underline decoration-gold/40 underline-offset-4 hover:decoration-gold;
+  }
+  .record-list td:last-child .btn {
+    @apply whitespace-nowrap;
+  }
+  .empty-state {
+    @apply rounded-lg border border-dashed border-line bg-low/50 p-6 text-center;
+  }
+  .status-chip {
+    @apply inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold leading-normal;
+  }
+  .status-positive {
+    @apply border-emerald-200 bg-emerald-50 text-emerald-900;
+  }
+  .status-alert {
+    @apply border-red-200 bg-red-50 text-red-900;
+  }
+  .status-pending {
+    @apply border-gold/30 bg-low text-accent;
+  }
+  .finance-preview {
+    @apply grid gap-2 rounded-lg border border-gold/40 bg-ivory p-4;
+  }
+  .finance-preview p {
+    @apply flex flex-wrap justify-between gap-2;
+  }
+  .estimate-summary {
+    @apply lg:sticky lg:top-5;
+  }
+  .deliverable-option {
+    @apply rounded-lg border border-line bg-low/40 p-3;
+  }
+  .deliverable-option:has(input:checked) {
+    @apply border-gold bg-ivory;
+  }
+  .deliverable-option > label {
+    @apply min-h-8 font-semibold;
+  }
+  .studio-dialog {
+    box-shadow: 0 20px 80px #2b211830;
+  }
+  .booking-tabs {
+    @apply flex-nowrap overflow-x-auto;
+  }
+  .booking-tabs .btn {
+    @apply shrink-0;
+  }
+}
+@media (max-width: 1023px) {
+  .estimate-form {
+    padding-bottom: 96px;
+  }
+  .estimate-save-bar {
+    @apply fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-3 border-t border-gold/40 bg-paper px-4 py-3 shadow-lg;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .estimate-save-bar .btn {
+    @apply min-w-36;
+  }
+}
+@media (min-width: 1024px) {
+  .estimate-save-bar {
+    display: none;
+  }
+}
+
+@layer components {
+  .panel {
+    @apply border-line bg-white p-5 shadow-sm md:p-6;
+  }
+  .panel .panel {
+    @apply border-0 bg-transparent p-0 shadow-none;
+  }
+  .eyebrow {
+    @apply text-[11px] tracking-[0.1em] text-muted;
+  }
+  .page-heading {
+    @apply mb-1;
+  }
+  .page-heading h1 {
+    @apply font-semibold;
+  }
+  .btn {
+    @apply gap-2 rounded-lg text-sm transition-colors;
+  }
+  .btn:not(.primary) {
+    @apply bg-white hover:bg-low;
+  }
+  .primary {
+    @apply shadow-sm;
+  }
+  .record-list {
+    @apply -mx-2;
+  }
+  .record-list th {
+    @apply border-b border-line bg-low py-3 text-[11px] uppercase tracking-wide;
+  }
+  .record-list td {
+    @apply py-4 text-sm;
+  }
+  .record-list td:first-child a {
+    @apply no-underline hover:underline;
+  }
+  .record-list td .btn {
+    @apply min-h-9 px-3 py-1.5 text-xs;
+  }
+  .record-list tr:last-child {
+    @apply md:border-b-0;
+  }
+  .status-chip {
+    @apply whitespace-nowrap rounded-md px-2 py-1;
+  }
+  .empty-state {
+    @apply border-0 bg-low p-5 text-left;
+  }
+  .empty-state p + p {
+    @apply mt-1;
+  }
+  .studio-dialog {
+    @apply rounded-xl border-0 p-6;
+  }
+  .studio-dialog h2 {
+    @apply text-xl;
+  }
+  .finance-preview {
+    @apply rounded-lg border-line bg-low;
+  }
+  .deliverable-option {
+    @apply gap-3 rounded-lg bg-white p-4;
+  }
+  .deliverable-option:has(input:checked) {
+    @apply border-gold/60 bg-amber-50/30;
+  }
+  .deliverable-option > div {
+    @apply pl-6;
+  }
+  .booking-tabs {
+    @apply gap-1 rounded-lg border-0 bg-line/50 p-1;
+  }
+  .booking-tabs .btn {
+    @apply min-h-10 border-0 bg-transparent text-muted shadow-none;
+  }
+  .booking-tabs .primary {
+    @apply bg-white text-espresso shadow-sm;
+  }
+  .dashboard-queues {
+    @apply grid gap-5 xl:grid-cols-2;
+  }
+  .queue-link {
+    @apply flex items-center justify-between gap-4 border-b border-line py-4 text-sm last:border-b-0;
+  }
+  .queue-link:hover {
+    @apply text-accent;
+  }
+  .metric-strip {
+    @apply grid grid-cols-2 gap-0 divide-x divide-line rounded-xl border border-line bg-white py-5 shadow-sm lg:grid-cols-4;
+  }
+  .metric-strip > a {
+    @apply px-5;
+  }
+  .metric-strip strong {
+    @apply mt-1 block text-2xl font-semibold tabular-nums;
+  }
+  .estimate-summary {
+    @apply gap-4;
+  }
+  .estimate-summary .panel {
+    @apply border-b border-line pb-4;
+  }
+  .estimate-summary .panel > p:nth-child(2) {
+    @apply text-2xl;
+  }
+  .workspace-main {
+    @apply gap-6;
+  }
+  .workspace-topbar {
+    @apply min-h-16 bg-white;
+  }
+  .document-paper h1,
+  .document-paper h2,
+  .document-paper h3 {
+    @apply font-display font-semibold tracking-normal;
+  }
+  .document-paper .eyebrow {
+    @apply text-accent;
+  }
+}
+@media (max-width: 767px) {
+  .metric-strip {
+    @apply gap-y-5;
+  }
+  .metric-strip > a:nth-child(3) {
+    @apply border-l-0;
+  }
+  .record-list tbody tr {
+    @apply gap-2 rounded-lg bg-white;
+  }
+  .record-list td {
+    @apply py-0;
   }
 }

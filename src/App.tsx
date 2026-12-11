@@ -85,6 +85,7 @@ function Workspace({
   const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState('');
+  const [confirmation, setConfirmation] = useState('');
   const [saving, setSaving] = useState(false);
   const active = useRef(false);
   const retry = useRef<{ fingerprint: string; id: string } | undefined>(
@@ -139,6 +140,7 @@ function Workspace({
     active.current = true;
     setSaving(true);
     setError('');
+    setConfirmation('');
     const fingerprint = JSON.stringify(command);
     let paymentKey: string | undefined;
     try {
@@ -171,6 +173,15 @@ function Workspace({
       );
       retry.current = undefined;
       if (paymentKey) sessionStorage.removeItem(paymentKey);
+      setConfirmation(
+        command.type === 'payment.record'
+          ? 'Payment saved. Totals updated and receipt issued.'
+          : command.type === 'expense.create'
+            ? 'Expense saved. Totals updated.'
+            : command.type === 'quote.save'
+              ? 'Estimate saved.'
+              : 'Changes saved.',
+      );
       return result.result;
     } catch (cause) {
       if (cause instanceof StudioRequestError && cause.status === 401) {
@@ -207,7 +218,15 @@ function Workspace({
         </button>
       </Panel>
     );
-  if (!records) return <p role="status">Loading workspace…</p>;
+  if (!records)
+    return (
+      <div className="empty-state animate-pulse" role="status">
+        <p className="font-semibold">Loading your workspace…</p>
+        <p className="quiet text-sm">
+          Getting clients, bookings and account totals.
+        </p>
+      </div>
+    );
   return (
     <StudioContext.Provider
       value={{
@@ -219,6 +238,20 @@ function Workspace({
         clearError: () => setError(''),
       }}
     >
+      {confirmation && (
+        <div
+          className="print-hidden flex items-center justify-between gap-3 rounded-sm border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-900"
+          role="status"
+        >
+          <p>{confirmation}</p>
+          <button
+            className="text-sm underline"
+            onClick={() => setConfirmation('')}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       {loadError && <p role="alert">{loadError}</p>}
       {error && (
         <p

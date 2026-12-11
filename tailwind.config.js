@@ -3,14 +3,14 @@ export default {
   theme: {
     extend: {
       colors: {
-        ivory: '#F7F3E9',
+        ivory: '#F3F4F6',
         espresso: '#2B2118',
         gold: '#A58549',
         accent: '#765A22',
-        paper: '#FEFCF7',
-        low: '#F4F0E6',
-        line: '#D5C3B5',
-        muted: '#51443A',
+        paper: '#FFFFFF',
+        low: '#F8F9FB',
+        line: '#E3E6EB',
+        muted: '#626976',
       },
       fontFamily: {
         sans: [

@@ -1,15 +1,8 @@
+import { studioBrand } from '../data/model';
 import { DeliverablesEditor } from '../components/DeliverablesEditor';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Action,
-  Dialog,
-  Field,
-  Heading,
-  Metric,
-  Panel,
-  Rows,
-} from '../components/ui';
+import { Action, Dialog, Field, Heading, Panel, Rows } from '../components/ui';
 import { studioRequest } from '../data/api';
 import { useStudio } from '../data/store';
 import {
@@ -44,99 +37,140 @@ export function Dashboard() {
         .filter((d) => d.stage !== 'Delivered')
         .map((d) => ({ b, d })),
     );
+  const balanceBookings = data.bookings
+    .filter((b) => outstanding(data, b) > 0)
+    .sort((a, b) => outstanding(data, b) - outstanding(data, a));
   return (
     <>
       <Heading
-        eyebrow={dateLabel(today()) + ' · Darshan & Prince'}
-        title="Studio Dashboard"
-        actions={<Action to="/settings">Settings</Action>}
+        eyebrow={dateLabel(today()) + ' · ' + studioBrand.name}
+        title="Your studio at a glance"
+        actions={
+          <Action to="/estimates/new" primary>
+            New estimate
+          </Action>
+        }
       />
-      <div className="actions">
-        <Action to="/estimates/new" primary>
-          New Estimate
-        </Action>
-        <Action to="/payments?new=1">Record Payment</Action>
-        <Action to="/expenses?new=1">Add Expense</Action>
+      <div className="metric-strip">
+        <Link to="/calendar">
+          <span className="eyebrow">Upcoming shoots</span>
+          <strong>{shoots.length}</strong>
+        </Link>
+        <Link to="/enquiries">
+          <span className="eyebrow">Follow-ups due</span>
+          <strong>{due.length}</strong>
+        </Link>
+        <Link to="/payments">
+          <span className="eyebrow">Received this month</span>
+          <strong>{money(received)}</strong>
+        </Link>
+        <Link to="/payments">
+          <span className="eyebrow">Outstanding</span>
+          <strong>{money(balances)}</strong>
+        </Link>
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Metric
-          title="Upcoming Shoots"
-          value={String(shoots.length)}
-          detail={shoots[0] ? 'Next: ' + dateLabel(shoots[0].date) : undefined}
-        />
-        <Metric
-          title="Follow-ups Due"
-          value={String(due.length)}
-          detail="WhatsApp & phone enquiries"
-        />
-        <Metric title="Received This Month" value={money(received)} />
-        <Metric
-          title="Total Outstanding"
-          value={money(balances)}
-          detail="Balances to collect"
-        />
-      </div>
-      <div className="grid items-start gap-4 lg:grid-cols-[1.4fr_1fr]">
-        <div className="stack">
-          <Panel
-            title="Upcoming Shoots"
-            action={<Action to="/calendar">Open Calendar →</Action>}
-          >
-            <Rows
-              head={['Shoot', 'Date & Venue']}
-              rows={shoots.slice(0, 4).map((e) => [
-                <Link
-                  className="font-semibold hover:underline"
-                  to={'/calendar/' + e.id}
-                >
-                  {e.name}
-                </Link>,
-                dateLabel(e.date) + ' · ' + e.venue,
-              ])}
-            />
-          </Panel>
-          <Panel
-            title="Deliveries Due"
-            action={<Action to="/delivery">Editing & Delivery →</Action>}
-          >
-            <Rows
-              head={['Deliverable', 'Status']}
-              rows={deliveries
-                .slice(0, 4)
-                .map(({ b, d }) => [
-                  <Link to={'/bookings/' + b.id + '?tab=delivery'}>
-                    {d.name}
-                  </Link>,
-                  d.stage,
-                ])}
-            />
-          </Panel>
-        </div>
-        <div className="stack">
-          <Panel
-            title="Follow-ups Due"
-            action={<Action to="/enquiries">All Enquiries →</Action>}
-          >
-            <Rows
-              head={['Client', 'Source', 'Action']}
-              rows={due
-                .slice(0, 3)
-                .map((l) => [
-                  data.clients.find((c) => c.id === l.clientId)?.name,
-                  l.source,
-                  <Action
-                    to={'/estimates/new?client=' + l.clientId + '&lead=' + l.id}
-                  >
-                    Create Estimate
-                  </Action>,
-                ])}
-            />
-          </Panel>
-          <Panel title="Financial Overview">
-            <Action to="/payments">Payments & Outstanding</Action>
-            <Action to="/profit-loss">Profit & Loss</Action>
-          </Panel>
-        </div>
+      <div className="dashboard-queues">
+        <Panel
+          title="Upcoming shoots"
+          action={<Action to="/calendar">View calendar</Action>}
+        >
+          {shoots.slice(0, 4).map((shoot) => (
+            <Link
+              className="queue-link"
+              key={shoot.id}
+              to={'/calendar/' + shoot.id}
+            >
+              <div>
+                <strong className="block">{shoot.name}</strong>
+                <span className="quiet">
+                  {shoot.venue || 'Venue to confirm'}
+                </span>
+              </div>
+              <span className="shrink-0 text-right">
+                <strong className="block">{dateLabel(shoot.date)}</strong>
+                <span className="quiet">
+                  {shoot.start || 'Time to confirm'} →
+                </span>
+              </span>
+            </Link>
+          ))}
+          {!shoots.length && <p className="quiet">No upcoming shoots.</p>}
+        </Panel>
+        <Panel
+          title="Outstanding payments"
+          action={<Action to="/payments?new=1">Record payment</Action>}
+        >
+          {balanceBookings.slice(0, 4).map((booking) => (
+            <Link
+              className="queue-link"
+              key={booking.id}
+              to={'/bookings/' + booking.id + '?tab=payments'}
+            >
+              <div>
+                <strong className="block">
+                  {data.clients.find((c) => c.id === booking.clientId)?.name}
+                </strong>
+                <span className="quiet">
+                  {data.documents.find((d) => d.id === booking.orderId)?.number}
+                </span>
+              </div>
+              <strong className="tabular-nums">
+                {money(outstanding(data, booking))} →
+              </strong>
+            </Link>
+          ))}
+          {!balanceBookings.length && (
+            <p className="quiet">All client balances are settled.</p>
+          )}
+        </Panel>
+        <Panel
+          title="Follow-ups"
+          action={<Action to="/enquiries">View enquiries</Action>}
+        >
+          {due.slice(0, 4).map((lead) => (
+            <Link
+              className="queue-link"
+              key={lead.id}
+              to={'/enquiries?lead=' + lead.id}
+            >
+              <div>
+                <strong className="block">
+                  {data.clients.find((c) => c.id === lead.clientId)?.name}
+                </strong>
+                <span className="quiet">{lead.source}</span>
+              </div>
+              <span>{dateLabel(lead.followup)} →</span>
+            </Link>
+          ))}
+          {!due.length && (
+            <div className="rounded-lg bg-low p-4 text-sm text-muted">
+              You're up to date. No follow-ups due.
+            </div>
+          )}
+        </Panel>
+        <Panel
+          title="Editing & delivery"
+          action={<Action to="/delivery">View all work</Action>}
+        >
+          {deliveries.slice(0, 4).map(({ b, d }) => (
+            <Link
+              className="queue-link"
+              key={b.id + d.id}
+              to={'/bookings/' + b.id + '?tab=delivery'}
+            >
+              <div>
+                <strong className="block">{d.name}</strong>
+                <span className="quiet">
+                  {data.clients.find((c) => c.id === b.clientId)?.name}
+                </span>
+              </div>
+              <span className="status-chip status-pending">{d.stage}</span>
+            </Link>
+          ))}
+          {!deliveries.length && (
+            <p className="quiet">No delivery work pending.</p>
+          )}
+        </Panel>
       </div>
     </>
   );
