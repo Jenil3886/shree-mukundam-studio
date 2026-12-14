@@ -1,3 +1,4 @@
+import { Checkbox, Input, Button } from './controls/Fields';
 import { useState } from 'react';
 import { Field } from './ui';
 import { uid, type DeliverableSelection } from '../data/model';
@@ -47,8 +48,7 @@ export function DeliverablesEditor({
         return (
           <fieldset className="deliverable-option stack" key={kind}>
             <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={!!item}
                 onChange={(e) => {
                   if (e.target.checked)
@@ -74,7 +74,7 @@ export function DeliverablesEditor({
               <div className="grid gap-3 sm:grid-cols-3">
                 {fields.map(([key, label]) => (
                   <Field key={key} label={label}>
-                    <input
+                    <Input
                       value={item[key] ?? ''}
                       onChange={(e) => update(item, key, e.target.value)}
                     />
@@ -90,12 +90,12 @@ export function DeliverablesEditor({
         .map((item) => (
           <div key={item.id} className="flex items-end gap-3">
             <Field label="Custom deliverable">
-              <input
+              <Input
                 value={item.name ?? ''}
                 onChange={(e) => update(item, 'name', e.target.value)}
               />
             </Field>
-            <button
+            <Button
               type="button"
               className="btn"
               onClick={() =>
@@ -103,10 +103,10 @@ export function DeliverablesEditor({
               }
             >
               Remove
-            </button>
+            </Button>
           </div>
         ))}
-      <button
+      <Button
         type="button"
         className="btn"
         onClick={() =>
@@ -114,7 +114,7 @@ export function DeliverablesEditor({
         }
       >
         Add custom deliverable
-      </button>
+      </Button>
       <p className="text-sm">
         Details are optional. Include units in durations and album sizes.
       </p>

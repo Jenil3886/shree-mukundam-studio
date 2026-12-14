@@ -1,6 +1,11 @@
+import { snapshotFields, useBackdropDismiss } from './controls/overlay';
+import { Button } from './controls/Fields';
 import {
   cloneElement,
-  useEffect,
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useState,
   useId,
   useRef,
   type ReactElement,
@@ -68,38 +73,67 @@ export function Panel({
     </section>
   );
 }
-export function Field({
+export function FormField({
   label,
   children,
   error,
+  description,
 }: {
   label: string;
   children: ReactElement<{
     id?: string;
     'aria-invalid'?: boolean;
     'aria-describedby'?: string;
+    required?: boolean;
   }>;
   error?: string;
+  description?: string;
 }) {
   const generated = useId();
   const id = children.props.id ?? generated;
   return (
     <div className="grid gap-1 text-sm font-medium">
-      <label htmlFor={id}>{label}</label>
-      {cloneElement(
-        children,
-        error
-          ? { id, 'aria-invalid': true, 'aria-describedby': id + '-error' }
-          : { id },
+      <div className="flex items-baseline">
+        <label htmlFor={id}>{label}</label>
+        {children.props.required && (
+          <span className="ml-1 text-muted" aria-hidden="true">
+            *
+          </span>
+        )}
+      </div>
+      {cloneElement(children, {
+        id,
+        'aria-invalid': error ? true : children.props['aria-invalid'],
+        'aria-describedby':
+          [
+            children.props['aria-describedby'],
+            description && id + '-description',
+            children.props.required && id + '-required',
+            error && id + '-error',
+          ]
+            .filter(Boolean)
+            .join(' ') || undefined,
+      })}
+      {children.props.required && (
+        <span id={id + '-required'} className="sr-only">
+          Required.
+        </span>
+      )}
+      {description && (
+        <p id={id + '-description'} className="text-muted">
+          {description}
+        </p>
       )}
       {error && (
-        <p id={id + '-error'} className="text-red-800" role="alert">
+        <p id={id + '-error'} className="text-danger" role="alert">
           {error}
         </p>
       )}
     </div>
   );
 }
+export { FormField as Field };
+
 export function Metric({
   title,
   value,
@@ -136,7 +170,7 @@ export function Rows({
   return rows.length ? (
     <div className="record-list overflow-x-auto">
       <table className="w-full border-collapse text-left">
-        <thead className="hidden bg-low text-xs md:table-header-group">
+        <thead className="hidden bg-surface-muted text-xs md:table-header-group">
           <tr>
             {head.map((h) => (
               <th
@@ -168,7 +202,7 @@ export function Rows({
                     </span>
                   )}
                   {head[j] === 'Status' && typeof cell === 'string' ? (
-                    <Chip>{cell}</Chip>
+                    <StatusBadge>{cell}</StatusBadge>
                   ) : (
                     cell
                   )}
@@ -192,55 +226,203 @@ export function Rows({
     </div>
   );
 }
+const DismissDialog = createContext<(() => void) | null>(null);
+const dialogSizes = {
+  short: 'studio-dialog-short',
+  default: 'studio-dialog-default',
+  wide: 'studio-dialog-wide',
+} as const;
+
+export function DialogActions({
+  children,
+  cancel = 'Cancel',
+}: {
+  children?: ReactNode;
+  cancel?: string;
+}) {
+  const dismiss = useContext(DismissDialog);
+  return (
+    <div className="dialog-actions">
+      <Button type="button" onClick={() => dismiss?.()}>
+        {cancel}
+      </Button>
+      {children}
+    </div>
+  );
+}
+
+function DiscardChanges({
+  keep,
+  discard,
+}: {
+  keep: () => void;
+  discard: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const backdrop = useBackdropDismiss(keep);
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    dialog?.querySelector('button')?.focus();
+    return () => dialog?.close();
+  }, []);
+
+  return (
+    <dialog
+      ref={ref}
+      aria-label="Discard changes?"
+      className="studio-dialog studio-dialog-small"
+      {...backdrop}
+      onCancel={(event) => {
+        event.preventDefault();
+        keep();
+      }}
+    >
+      <div className="dialog-header">
+        <h2>Discard changes?</h2>
+      </div>
+      <p className="dialog-description">Your edits haven’t been saved.</p>
+      <div className="dialog-actions">
+        <Button type="button" onClick={keep}>
+          Keep editing
+        </Button>
+        <Button
+          type="button"
+          className="btn primary"
+          onClick={() => {
+            ref.current?.close();
+            discard();
+          }}
+        >
+          Discard
+        </Button>
+      </div>
+    </dialog>
+  );
+}
+
 export function Dialog({
   title,
   onClose,
   children,
+  size = 'short',
+  busy = false,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  size?: 'short' | 'default' | 'wide';
+  busy?: boolean;
 }) {
   const studio = useStudioFeedback();
+  const saving = busy || Boolean(studio?.saving);
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = ref.current;
-    d?.showModal();
-    return () => d?.close();
+  const initial = useRef('');
+  const opener = useRef<HTMLElement | null>(null);
+  const lastFocused = useRef<HTMLElement | null>(null);
+  const [confirm, setConfirm] = useState(false);
+
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    const trigger = document.activeElement;
+    opener.current = trigger instanceof HTMLElement ? trigger : null;
+    initial.current = snapshotFields(dialog);
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      // A successful save can unmount the dialog without using requestDismiss.
+      // Wait for the commit so a closing child cannot strand focus in its parent.
+      queueMicrotask(() => {
+        if (dialog.open || !opener.current?.isConnected) return;
+        const active = document.activeElement;
+        if (!active || active === document.body || dialog.contains(active))
+          opener.current.focus({ preventScroll: true });
+      });
+    };
   }, []);
+
+  function finish() {
+    ref.current?.close();
+    studio?.clearError();
+    onClose();
+    if (opener.current?.isConnected)
+      opener.current.focus({ preventScroll: true });
+  }
+
+  function requestDismiss() {
+    const dialog = ref.current;
+    if (!dialog || saving || confirm || dialog.querySelector(':popover-open'))
+      return;
+    if (snapshotFields(dialog) !== initial.current) setConfirm(true);
+    else finish();
+  }
+
+  const backdrop = useBackdropDismiss(requestDismiss);
+
   return (
-    <dialog
-      ref={ref}
-      aria-label={title}
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-      className="studio-dialog max-h-[90vh] w-[min(94vw,620px)] overflow-auto rounded-sm border border-line bg-paper p-5 text-espresso backdrop:bg-espresso/40"
-    >
-      <div className="mb-4 flex items-center justify-between">
-        <h2>{title}</h2>
-        <button
-          type="button"
-          className="btn"
-          onClick={onClose}
-          aria-label="Close"
-        >
-          ×
-        </button>
-      </div>
-      {studio?.error && (
-        <p className="mb-3 text-red-800" role="alert">
-          {studio.error}
-        </p>
+    <>
+      <dialog
+        ref={ref}
+        aria-label={title}
+        aria-busy={saving || undefined}
+        {...backdrop}
+        onFocusCapture={(event) => {
+          if (
+            event.target instanceof HTMLElement &&
+            event.target !== event.currentTarget &&
+            !event.target.closest('[popover], .dialog-header, .dialog-actions')
+          )
+            lastFocused.current = event.target;
+        }}
+        onCancel={(event) => {
+          event.preventDefault();
+          requestDismiss();
+        }}
+        className={'studio-dialog ' + dialogSizes[size]}
+      >
+        <div className="dialog-header">
+          <h2>{title}</h2>
+          <Button
+            type="button"
+            className="btn dialog-close"
+            onClick={requestDismiss}
+            disabled={saving}
+            aria-label="Close"
+          >
+            ×
+          </Button>
+        </div>
+        {studio?.error && (
+          <p className="mb-3 text-danger" role="alert">
+            {studio.error}
+          </p>
+        )}
+        {saving && (
+          <p className="mb-2 text-muted" role="status">
+            Saving…
+          </p>
+        )}
+        <DismissDialog.Provider value={requestDismiss}>
+          <fieldset disabled={saving} className="contents">
+            {children}
+          </fieldset>
+        </DismissDialog.Provider>
+      </dialog>
+      {confirm && (
+        <DiscardChanges
+          keep={() => {
+            setConfirm(false);
+            const focus = lastFocused.current;
+            requestAnimationFrame(() => focus?.focus({ preventScroll: true }));
+          }}
+          discard={finish}
+        />
       )}
-      <fieldset disabled={studio?.saving} className="contents">
-        {children}
-      </fieldset>
-    </dialog>
+    </>
   );
 }
-export function Chip({ children }: { children: ReactNode }) {
+export function StatusBadge({ children }: { children: ReactNode }) {
   const label = typeof children === 'string' ? children : '';
   const tone = /^(paid|delivered|completed|accepted|approved|confirmed)$/i.test(
     label,
@@ -251,6 +433,8 @@ export function Chip({ children }: { children: ReactNode }) {
       : 'status-pending';
   return <span className={'status-chip ' + tone}>{children}</span>;
 }
+export { StatusBadge as Chip };
+
 export function Missing({ label }: { label: string }) {
   return (
     <Panel title={label}>

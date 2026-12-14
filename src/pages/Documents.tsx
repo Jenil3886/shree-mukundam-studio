@@ -1,3 +1,4 @@
+import { Button } from '../components/controls/Fields';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Action, Heading, Missing } from '../components/ui';
@@ -24,8 +25,8 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
       .replace(/^Version \d+\s*·\s*/, '')
       .replace(/^Accepted estimate version V\d+\.?\s*/, '');
   return (
-    <article className="document-paper mx-auto flex min-h-[1123px] w-[794px] flex-col bg-white px-[52px] py-12 text-[13px] text-espresso shadow-md">
-      <header className="border-b-2 border-gold pb-5 text-center">
+    <article className="document-paper mx-auto flex min-h-[1123px] w-[794px] flex-col bg-surface px-[52px] py-12 text-[13px] text-ink shadow-md">
+      <header className="border-b-2 border-focus pb-5 text-center">
         <p className="font-display text-3xl font-semibold uppercase tracking-widest">
           {d.studio.name}
         </p>
@@ -49,7 +50,7 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
           </p>
           <p>{d.client.address}</p>
         </div>
-        <section className="border border-line bg-ivory p-3">
+        <section className="border border-line bg-workspace p-3">
           <p className="eyebrow">
             {receipt
               ? receipt.kind === 'Payment'
@@ -81,7 +82,7 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
         <section className="mt-5">
           <h2 className="mb-2 text-xl">Event Schedule &amp; Coverage</h2>
           <table className="w-full text-left">
-            <thead className="bg-low">
+            <thead className="bg-surface-muted">
               <tr>
                 {['Function', 'Date & Time', 'Venue', 'Coverage'].map((s) => (
                   <th className="p-2" key={s}>
@@ -122,7 +123,7 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
               : 'Payments Received'}
         </h2>
         <table className="w-full text-left">
-          <thead className="bg-low">
+          <thead className="bg-surface-muted">
             <tr>
               {modern && finalBill ? (
                 <>
@@ -175,7 +176,7 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
         </table>
       </section>
       {modern && finalBill && (
-        <section className="ml-auto mt-4 w-[260px] border-t-2 border-gold pt-3 text-right">
+        <section className="ml-auto mt-4 w-[260px] border-t-2 border-focus pt-3 text-right">
           <p className="flex justify-between">
             <span>Package total</span>
             <strong>{money(d.total)}</strong>
@@ -205,19 +206,19 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
       )}
       {modern && orderForm && (
         <section className="mt-8 grid break-inside-avoid grid-cols-2 gap-10">
-          <div className="border-t border-espresso pt-2">
+          <div className="border-t border-ink pt-2">
             <p className="font-medium">Client Signature</p>
             <p className="mt-4 text-xs">Name: {d.client.name}</p>
             <p className="mt-3 text-xs">Date: ____________________</p>
           </div>
-          <div className="border-t border-espresso pt-2">
+          <div className="border-t border-ink pt-2">
             <p className="font-medium">Authorized Studio Representative</p>
             <p className="mt-4 text-xs">For: {d.studio.name}</p>
             <p className="mt-3 text-xs">Date: ____________________</p>
           </div>
         </section>
       )}
-      <footer className="mt-8 border-t border-gold pt-5">
+      <footer className="mt-8 border-t border-focus pt-5">
         <p className="mb-5 font-medium">
           Authorized Signatory · {d.studio.name}
         </p>
@@ -296,35 +297,35 @@ export default function DocumentPreview() {
           eyebrow={d.number + ' · Document Preview'}
           actions={
             <>
-              <button className="btn" onClick={() => void printDocument()}>
+              <Button className="btn" onClick={() => void printDocument()}>
                 Print
-              </button>
-              <button
+              </Button>
+              <Button
                 className="btn primary"
                 disabled={busy}
                 onClick={download}
               >
                 {busy ? 'Preparing PDF…' : 'Print / Save PDF'}
-              </button>
+              </Button>
             </>
           }
         />
         <div className="actions">
-          <button
+          <Button
             className="btn"
             onClick={() => setZoom(Math.max(35, zoom - 15))}
             aria-label="Zoom out"
           >
             −
-          </button>
+          </Button>
           <span>{zoom}%</span>
-          <button
+          <Button
             className="btn"
             onClick={() => setZoom(Math.min(140, zoom + 15))}
             aria-label="Zoom in"
           >
             +
-          </button>
+          </Button>
           {linked.map((other) => (
             <Action key={other.id} to={'/documents/' + other.id}>
               {other.kind} · {other.number}
@@ -337,7 +338,7 @@ export default function DocumentPreview() {
         </p>
         {error && <p role="alert">{error}</p>}
       </div>
-      <div className="overflow-x-auto bg-[#e6e2d8] py-5 md:p-6 print:overflow-visible print:bg-white print:p-0">
+      <div className="overflow-x-auto bg-canvas py-5 md:p-6 print:overflow-visible print:bg-white print:p-0">
         <div
           className="document-zoom print:!zoom-100"
           style={{ zoom: zoom / 100 }}

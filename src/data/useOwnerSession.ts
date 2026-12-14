@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { studioRequest, StudioRequestError, type OwnerSession } from './api';
+import {
+  announceSessionChange,
+  listenForSessionChange,
+  sessionChangeKey,
+  sessionCheckEvent,
+  studioRequest,
+  StudioRequestError,
+  type OwnerSession,
+} from './api';
 
 export function useOwnerSession(path: string) {
   const [session, setSession] = useState<OwnerSession | null>();
@@ -8,10 +16,12 @@ export function useOwnerSession(path: string) {
   const update = useCallback((value: OwnerSession | null) => {
     request.current?.abort();
     setSession(value);
+    announceSessionChange();
   }, []);
 
   useEffect(() => {
-    async function check() {
+    async function check(force = false) {
+      if (request.current && !force) return;
       request.current?.abort();
       const controller = new AbortController();
       request.current = controller;
@@ -25,7 +35,9 @@ export function useOwnerSession(path: string) {
         if (!controller.signal.aborted)
           setSession(
             owner.authenticated &&
-              (owner.role === 'owner' || owner.role === 'editor')
+              ['owner', 'manager', 'editor', 'portfolio-editor'].includes(
+                owner.role,
+              )
               ? owner
               : null,
           );
@@ -34,16 +46,29 @@ export function useOwnerSession(path: string) {
         if (error instanceof StudioRequestError && error.status === 401)
           setSession(null);
         else setSession((current) => current ?? null);
+      } finally {
+        if (request.current === controller) request.current = null;
       }
     }
 
     void check();
-    const timer = window.setInterval(check, 30_000);
-    window.addEventListener('focus', check);
+    const recheck = () => void check(true);
+    const timer = window.setInterval(check, 2_000);
+    const storage = (event: StorageEvent) => {
+      if (event.key === sessionChangeKey) recheck();
+    };
+    window.addEventListener('storage', storage);
+    window.addEventListener(sessionCheckEvent, recheck);
+    document.addEventListener('visibilitychange', recheck);
+    window.addEventListener('focus', recheck);
     return () => {
       request.current?.abort();
+      request.current = null;
       window.clearInterval(timer);
-      window.removeEventListener('focus', check);
+      window.removeEventListener('focus', recheck);
+      window.removeEventListener('storage', storage);
+      window.removeEventListener(sessionCheckEvent, recheck);
+      document.removeEventListener('visibilitychange', recheck);
     };
   }, [path]);
 
@@ -51,9 +76,14 @@ export function useOwnerSession(path: string) {
   useEffect(() => {
     if (!expiresAt) return;
     const time = new Date(expiresAt).getTime() - Date.now();
-    const timer = window.setTimeout(() => update(null), Math.max(0, time));
-    return () => window.clearTimeout(timer);
-  }, [expiresAt, update]);
+    const check = () => window.dispatchEvent(new Event(sessionCheckEvent));
+    const timer = window.setTimeout(check, Math.max(0, time));
+    const unsubscribe = listenForSessionChange(check);
+    return () => {
+      window.clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [expiresAt]);
 
   return { session, update };
 }

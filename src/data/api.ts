@@ -2,23 +2,40 @@ const base = (
   import.meta.env.VITE_API_BASE_URL ||
   (import.meta.env.DEV ? 'http://localhost:3001/api' : '/api')
 ).replace(/\/$/, '');
+export const sessionChangeKey = 'shree-session-change';
+export const sessionCheckEvent = 'shree-session-check';
+
+export function announceSessionChange() {
+  try {
+    localStorage.setItem(sessionChangeKey, crypto.randomUUID());
+  } catch {
+    // Focus checks and polling still work when storage is unavailable.
+  }
+}
+
 export async function studioRequest<T>(
   path: string,
   body?: object,
   signal?: AbortSignal,
+  method = 'POST',
 ): Promise<T> {
   const response = await fetch(base + '/workspace/' + path, {
     credentials: 'include',
     signal,
     ...(body
       ? {
-          method: 'POST',
+          method,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
         }
       : {}),
   });
   if (!response.ok) {
+    if (
+      path !== 'session' &&
+      (response.status === 401 || response.status === 403)
+    )
+      window.dispatchEvent(new Event(sessionCheckEvent));
     const payload = await response.json().catch(() => null);
     throw new StudioRequestError(
       response.status,
@@ -34,7 +51,10 @@ export async function studioRequest<T>(
 
 export interface OwnerSession {
   authenticated: true;
-  role: 'owner' | 'editor';
+  email: string;
+  name?: string;
+  role: 'owner' | 'manager' | 'editor' | 'portfolio-editor';
+  permissions?: string[];
   expiresAt: string;
 }
 
@@ -45,4 +65,22 @@ export class StudioRequestError extends Error {
   ) {
     super(message);
   }
+}
+
+export function listenForSessionChange(check: () => void) {
+  const events = new EventSource(base + '/workspace/session/changes', {
+    withCredentials: true,
+  });
+  let retry: number | undefined;
+  events.addEventListener('changed', () => {
+    events.close();
+    check();
+    // The login response and the event travel on different connections.
+    retry = window.setTimeout(check, 150);
+  });
+  events.onerror = () => events.close();
+  return () => {
+    events.close();
+    window.clearTimeout(retry);
+  };
 }

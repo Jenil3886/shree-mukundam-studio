@@ -1,3 +1,5 @@
+import PasswordConfirmation from './components/PasswordConfirmation';
+import { Button } from './components/controls/Fields';
 import { useEffect, useRef, useState } from 'react';
 import {
   Navigate,
@@ -8,7 +10,11 @@ import {
 } from 'react-router-dom';
 import Layout from './components/Layout';
 import { Missing, Panel } from './components/ui';
-import { studioRequest, StudioRequestError } from './data/api';
+import {
+  studioRequest,
+  StudioRequestError,
+  type OwnerSession,
+} from './data/api';
 import {
   StudioContext,
   type Command,
@@ -16,7 +22,7 @@ import {
   type WorkspaceRecords,
 } from './data/store';
 import { useOwnerSession } from './data/useOwnerSession';
-import SignIn from './pages/SignIn';
+import SignIn, { AccessPanel } from './pages/SignIn';
 import { RequestAccessLink, SetAccessPassword } from './pages/PasswordAccess';
 import { Clients, ClientProfile, Enquiries } from './pages/Directory';
 import {
@@ -30,6 +36,7 @@ import { Calendar, ShootDetails } from './pages/Calendar';
 import { Expenses, Payments, ProfitLoss } from './pages/Finance';
 import { Dashboard, StudioSettings } from './pages/Workspace';
 import Documents from './pages/Documents';
+import TeamAccess from './pages/TeamAccess';
 
 const screens = [
   { path: '/dashboard', title: 'Studio Dashboard', Page: Dashboard },
@@ -53,6 +60,7 @@ const screens = [
     title: 'Studio Settings & Team Access',
     Page: StudioSettings,
   },
+  { path: '/team', title: 'Team & Access', Page: TeamAccess },
   { path: '/documents/:id', title: 'Document Preview', Page: Documents },
 ];
 
@@ -76,10 +84,10 @@ function returnPath(search: string) {
 
 function Workspace({
   role,
-  onExpired,
+  accountEmail,
 }: {
-  role: 'owner' | 'editor';
-  onExpired: () => void;
+  role: 'owner' | 'manager' | 'editor';
+  accountEmail: string;
 }) {
   const { pathname } = useLocation();
   const [records, setRecords] = useState<WorkspaceRecords>();
@@ -92,11 +100,6 @@ function Workspace({
   const retry = useRef<{ fingerprint: string; id: string } | undefined>(
     undefined,
   );
-  const onExpiredRef = useRef(onExpired);
-
-  useEffect(() => {
-    onExpiredRef.current = onExpired;
-  }, [onExpired]);
   useEffect(() => {
     const controller = new AbortController();
     const refresh = () => {
@@ -119,7 +122,6 @@ function Workspace({
         .catch((cause) => {
           if (controller.signal.aborted) return;
           if (cause instanceof StudioRequestError && cause.status === 401) {
-            onExpiredRef.current();
             return;
           }
           setLoadError(
@@ -153,6 +155,8 @@ function Workspace({
         );
         paymentKey =
           'studio-payment-' +
+          accountEmail +
+          ':' +
           Array.from(new Uint8Array(digest), (x) =>
             x.toString(16).padStart(2, '0'),
           ).join('');
@@ -186,7 +190,6 @@ function Workspace({
       return result.result;
     } catch (cause) {
       if (cause instanceof StudioRequestError && cause.status === 401) {
-        onExpiredRef.current();
         return;
       }
       if (cause instanceof StudioRequestError && cause.status === 409)
@@ -208,7 +211,7 @@ function Workspace({
     return (
       <Panel title="Workspace unavailable">
         <p role="alert">{loadError}</p>
-        <button
+        <Button
           className="btn"
           onClick={() => {
             setLoadError('');
@@ -216,7 +219,7 @@ function Workspace({
           }}
         >
           Retry
-        </button>
+        </Button>
       </Panel>
     );
   if (!records)
@@ -241,22 +244,22 @@ function Workspace({
     >
       {confirmation && (
         <div
-          className="print-hidden flex items-center justify-between gap-3 rounded-sm border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-900"
+          className="print-hidden flex items-center justify-between gap-3 rounded-sm border border-success-line bg-success-surface px-4 py-3 text-success"
           role="status"
         >
           <p>{confirmation}</p>
-          <button
+          <Button
             className="text-sm underline"
             onClick={() => setConfirmation('')}
           >
             Dismiss
-          </button>
+          </Button>
         </div>
       )}
       {loadError && <p role="alert">{loadError}</p>}
       {error && (
         <p
-          className="print-hidden rounded-sm border border-line bg-paper p-3 text-red-800"
+          className="print-hidden rounded-sm border border-line bg-surface p-3 text-danger"
           role="status"
         >
           {error}
@@ -287,14 +290,93 @@ function Workspace({
           </>
         ) : (
           <>
-            {screens.map(({ path, Page }) => (
-              <Route key={path} path={path} element={<Page />} />
-            ))}
+            {screens
+              .filter(
+                ({ path }) =>
+                  role === 'owner' ||
+                  (path !== '/settings' && path !== '/team'),
+              )
+              .map(({ path, Page }) => (
+                <Route key={path} path={path} element={<Page />} />
+              ))}
             <Route path="*" element={<Missing label="Page not found" />} />
           </>
         )}
       </Routes>
     </StudioContext.Provider>
+  );
+}
+
+function StudioEntry({
+  onAccess,
+}: {
+  onAccess: (session: OwnerSession) => void;
+}) {
+  const [status, setStatus] = useState<'loading' | 'setup' | 'login' | 'error'>(
+    'loading',
+  );
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const lifecycle = new AbortController();
+    let pending = false;
+    async function check() {
+      if (pending) return;
+      pending = true;
+      try {
+        const result = await studioRequest<{ setupRequired: boolean }>(
+          'access/bootstrap-status',
+          undefined,
+          lifecycle.signal,
+        );
+        if (!lifecycle.signal.aborted)
+          setStatus(result.setupRequired ? 'setup' : 'login');
+      } catch {
+        if (!lifecycle.signal.aborted)
+          setStatus((current) => (current === 'loading' ? 'error' : current));
+      } finally {
+        pending = false;
+      }
+    }
+    void check();
+    window.addEventListener('focus', check);
+    const timer = window.setInterval(check, 5_000);
+    return () => {
+      lifecycle.abort();
+      window.removeEventListener('focus', check);
+      window.clearInterval(timer);
+    };
+  }, [attempt]);
+
+  if (status === 'setup') {
+    return (
+      <RequestAccessLink
+        purpose="setup"
+        onSetupRequested={() => setAttempt((n) => n + 1)}
+      />
+    );
+  }
+  if (status === 'login') return <SignIn onAccess={onAccess} />;
+  return (
+    <AccessPanel title="Studio access">
+      {status === 'loading' ? (
+        <p role="status">Checking Studio setup…</p>
+      ) : (
+        <div className="stack">
+          <p role="alert">Could not check Studio setup.</p>
+          <Button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setStatus('loading');
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Try again
+          </Button>
+        </div>
+      )}
+    </AccessPanel>
   );
 }
 
@@ -317,41 +399,90 @@ export default function App() {
     }
   }
 
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const signOutAll = () => setConfirmSignOut(true);
+  const signOutDialog = confirmSignOut && session && (
+    <PasswordConfirmation
+      title="Sign out all devices"
+      onClose={() => setConfirmSignOut(false)}
+      onConfirm={async (currentPassword) => {
+        await studioRequest('sessions/revoke-all', { currentPassword });
+        update(null);
+        navigate('/studio/login', { replace: true });
+      }}
+    />
+  );
+
   const accessPath = location.pathname.replace(/\/$/, '');
   if (accessPath === '/studio/setup')
-    return <RequestAccessLink key="setup" purpose="setup" />;
+    return <Navigate replace to={'/studio/login' + location.search} />;
   if (accessPath === '/studio/forgot-password')
     return <RequestAccessLink key="reset" purpose="reset" />;
   if (accessPath === '/studio/set-password')
     return <SetAccessPassword key="setup" purpose="setup" onAccess={update} />;
   if (accessPath === '/studio/reset-password')
     return <SetAccessPassword key="reset" purpose="reset" onAccess={update} />;
+  if (accessPath === '/studio/invitations/accept')
+    return (
+      <SetAccessPassword key="invite" purpose="invite" onAccess={update} />
+    );
 
   if (session === undefined)
     return <main className="p-8">Checking studio access…</main>;
 
   const login = /^\/studio\/login\/?$/i.test(location.pathname);
+  const switching = new URLSearchParams(location.search).get('switch') === '1';
+  if (login && (!session || switching))
+    return (
+      <StudioEntry
+        onAccess={(account) => {
+          setError('');
+          update(account);
+          navigate(returnPath(location.search), { replace: true });
+        }}
+      />
+    );
   if (!session) {
-    if (login)
-      return (
-        <SignIn
-          onAccess={(owner) => {
-            update(owner);
-            navigate(returnPath(location.search), { replace: true });
-          }}
-        />
-      );
     const next = new URLSearchParams({
       next: location.pathname + location.search + location.hash,
     });
     return <Navigate replace to={'/studio/login?' + next.toString()} />;
   }
   if (login) return <Navigate replace to={returnPath(location.search)} />;
+  if (session.role === 'portfolio-editor')
+    return (
+      <main className="p-8">
+        <p>{session.name || session.email} · Portfolio Editor</p>
+        <p>
+          Your account can edit portfolio photos. Studio workspace access
+          requires a different role.
+        </p>
+        <a className="btn" href="/studio/login?switch=1">
+          Switch account
+        </a>
+        <Button className="btn" onClick={() => void signOut()}>
+          Sign out
+        </Button>
+        <Button className="btn" onClick={() => void signOutAll()}>
+          Sign out all devices
+        </Button>
+        {error && <p role="alert">{error}</p>}
+        {signOutDialog}
+      </main>
+    );
 
   return (
-    <Layout editor={session.role === 'editor'} onSignOut={() => void signOut()}>
+    <Layout
+      key={session.email + ':' + session.role + ':' + session.expiresAt}
+      session={session}
+      editor={session.role === 'editor'}
+      owner={session.role === 'owner'}
+      onSignOut={() => void signOut()}
+      onSignOutAll={() => void signOutAll()}
+    >
       {error && <p role="alert">{error}</p>}
-      <Workspace role={session.role} onExpired={() => update(null)} />
+      {signOutDialog}
+      <Workspace role={session.role} accountEmail={session.email} />
     </Layout>
   );
 }

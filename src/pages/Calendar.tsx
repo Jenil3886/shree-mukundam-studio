@@ -1,9 +1,19 @@
+import { monthDays, weekdays } from '../data/calendar';
+import { Checkbox, Button, Input } from '../components/controls/Fields';
+import {
+  MonthPicker,
+  Combobox,
+  Option,
+  DatePicker,
+  TimePicker,
+} from '../components/controls';
 import { useState } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import {
   Action,
   Chip,
   Dialog,
+  DialogActions,
   Field,
   Heading,
   Missing,
@@ -36,8 +46,7 @@ function CrewForm({ shoot, onClose }: { shoot: Shoot; onClose: () => void }) {
         </p>
         {data.settings.team.map((member) => (
           <label className="flex items-center gap-2" key={member.id}>
-            <input
-              type="checkbox"
+            <Checkbox
               checked={crew.includes(member.name)}
               onChange={(e) =>
                 setCrew(
@@ -50,7 +59,9 @@ function CrewForm({ shoot, onClose }: { shoot: Shoot; onClose: () => void }) {
             {member.name}
           </label>
         ))}
-        <button className="btn primary">Save Crew Assignment</button>
+        <DialogActions>
+          <Button className="btn primary">Save Crew Assignment</Button>
+        </DialogActions>
       </form>
     </Dialog>
   );
@@ -77,11 +88,6 @@ export function Calendar() {
       .filter((b) => (inMonth(a) || inMonth(b)) && overlap(a, b))
       .map((b) => [a, b] as const),
   );
-  const first = new Date(month + '-01T00:00:00Z');
-  const offset = (first.getUTCDay() + 6) % 7;
-  const days = new Date(
-    Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0),
-  ).getUTCDate();
   return (
     <>
       <Heading
@@ -89,19 +95,20 @@ export function Calendar() {
         eyebrow="Schedule & Crew"
         actions={
           <>
-            <button
+            <Button
               type="button"
               className="btn primary"
               onClick={() => setAdd(true)}
             >
               + Add Shoot
-            </button>{' '}
+            </Button>{' '}
             <Field label="Month">
-              <input
-                type="month"
+              <MonthPicker
+                required
+
                 value={month}
-                onChange={(e) => {
-                  if (e.target.value) setMonth(e.target.value);
+                onValueChange={(selectedValue) => {
+                  if (selectedValue) setMonth(selectedValue);
                 }}
               />
             </Field>
@@ -122,46 +129,38 @@ export function Calendar() {
       <section className="panel hidden md:block">
         <h2 className="mb-3">Month View</h2>
         <div className="grid grid-cols-7 border-l border-t border-line">
-          {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => (
-            <div className="border-b border-r border-line bg-low p-2" key={day}>
+          {weekdays.map((day) => (
+            <div
+              className="border-b border-r border-line bg-surface-muted p-2"
+              key={day}
+            >
               {day}
             </div>
           ))}
-          {Array.from({ length: offset + days }, (_, i) => {
-            const day = i - offset + 1;
-            return (
-              <div
-                className="min-h-20 border-b border-r border-line p-2"
-                key={i}
-              >
-                {day > 0 && (
-                  <>
-                    <span>{day}</span>
-                    {shoots
-                      .filter((e) => {
-                        const dayDate =
-                          month + '-' + String(day).padStart(2, '0');
-                        return (
-                          dayDate >= e.date && dayDate <= (e.endDate || e.date)
-                        );
-                      })
-                      .map((e) => (
-                        <Link
-                          className="mt-1 block rounded-sm bg-low p-1 text-xs text-accent hover:underline"
-                          key={e.id}
-                          to={'/calendar/' + e.id}
-                        >
-                          {e.date === month + '-' + String(day).padStart(2, '0')
-                            ? e.start
-                            : 'Continues'}{' '}
-                          {e.name}
-                        </Link>
-                      ))}
-                  </>
-                )}
-              </div>
-            );
-          })}
+          {monthDays(month).map((day, i) => (
+            <div className="min-h-16 border-b border-r border-line p-2" key={i}>
+              {day && (
+                <>
+                  <span className="text-sm font-medium">
+                    {Number(day.slice(-2))}
+                  </span>
+                  {shoots
+                    .filter((e) => {
+                      return day >= e.date && day <= (e.endDate || e.date);
+                    })
+                    .map((e) => (
+                      <Link
+                        className="mt-1 block rounded-sm bg-surface-muted p-1 text-xs text-accent hover:underline"
+                        key={e.id}
+                        to={'/calendar/' + e.id}
+                      >
+                        {e.date === day ? e.start : 'Continues'} {e.name}
+                      </Link>
+                    ))}
+                </>
+              )}
+            </div>
+          ))}
         </div>
       </section>
       <div className="stack md:hidden">
@@ -180,7 +179,7 @@ export function Calendar() {
         )}
       </div>
       {add && (
-        <Dialog title="Add Shoot" onClose={() => setAdd(false)}>
+        <Dialog size="default" title="Add Shoot" onClose={() => setAdd(false)}>
           {data.clients.length === 0 ? (
             <Action to="/clients">Create a client first</Action>
           ) : (
@@ -197,6 +196,7 @@ export function Calendar() {
                     date: String(fields.get('date')),
                     start: String(fields.get('start')),
                     end: String(fields.get('end')),
+                    endDate: String(fields.get('endDate') || '') || undefined,
                     venue: String(fields.get('venue')),
                     coverage: ['Photography'],
                   },
@@ -205,32 +205,37 @@ export function Calendar() {
               }}
             >
               <Field label="Client">
-                <select name="client" required>
+                <Combobox name="client" required>
                   {data.clients.map((c) => (
-                    <option key={c.id} value={c.id}>
+                    <Option key={c.id} value={c.id}>
                       {c.name}
-                    </option>
+                    </Option>
                   ))}
-                </select>
+                </Combobox>
               </Field>
               <Field label="Shoot name">
-                <input name="name" required />
+                <Input name="name" required />
               </Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Date">
-                  <input type="date" name="date" required />
+                  <DatePicker name="date" required />
                 </Field>
                 <Field label="Venue">
-                  <input name="venue" />
+                  <Input name="venue" />
                 </Field>
                 <Field label="Start time">
-                  <input name="start" type="time" required />
+                  <TimePicker name="start" required />
                 </Field>
                 <Field label="End time">
-                  <input name="end" type="time" required />
+                  <TimePicker name="end" required />
+                </Field>
+                <Field label="End date (if different)">
+                  <DatePicker name="endDate" />
                 </Field>
               </div>
-              <button className="btn primary">Save Shoot</button>
+              <DialogActions>
+                <Button className="btn primary">Save Shoot</Button>
+              </DialogActions>
             </form>
           )}
         </Dialog>
@@ -259,9 +264,9 @@ export function ShootDetails() {
         title={shoot.name}
         eyebrow="Shoot Details"
         actions={
-          <button className="btn primary" onClick={() => setAssign(true)}>
+          <Button className="btn primary" onClick={() => setAssign(true)}>
             Assign Crew
-          </button>
+          </Button>
         }
       />
       <Panel title={scheduleLabel(shoot)}>

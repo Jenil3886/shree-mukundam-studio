@@ -1,3 +1,4 @@
+import { Input, Button } from '../components/controls/Fields';
 import { studioBrand } from '../data/model';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -11,25 +12,31 @@ export function AccessPanel({
   title,
   description,
   children,
+  setup = false,
 }: {
   title: string;
   description?: string;
   children: ReactNode;
+  setup?: boolean;
 }) {
   return (
     <main className="mx-auto min-h-screen max-w-7xl px-5 py-6 md:px-12">
-      <a className="text-accent hover:underline" href={portfolioUrl}>
-        ← Back to Public Portfolio
-      </a>
+      {!setup && (
+        <a className="text-accent hover:underline" href={portfolioUrl}>
+          ← Back to Public Portfolio
+        </a>
+      )}
       <div className="panel mx-auto mt-12 max-w-md md:mt-20 md:p-10">
-        <p className="eyebrow">Private Studio Access</p>
+        {!setup && <p className="eyebrow">Private Studio Access</p>}
         <h1 className="mt-2">{title}</h1>
         {description && <p className="quiet mb-6 mt-2">{description}</p>}
         {children}
       </div>
-      <p className="quiet mt-8 text-center text-xs">
-        {studioBrand.name} · Private Studio
-      </p>
+      {!setup && (
+        <p className="quiet mt-8 text-center text-xs">
+          {studioBrand.name} · Private Studio
+        </p>
+      )}
     </main>
   );
 }
@@ -56,7 +63,9 @@ export default function SignIn({
       });
       if (
         !session.authenticated ||
-        (session.role !== 'owner' && session.role !== 'editor')
+        !['owner', 'manager', 'editor', 'portfolio-editor'].includes(
+          session.role,
+        )
       ) {
         throw new Error('Studio sign-in required.');
       }
@@ -84,7 +93,7 @@ export default function SignIn({
       <form className="stack" onSubmit={submit}>
         <label className="grid gap-2">
           Studio email address
-          <input
+          <Input
             required
             type="email"
             name="email"
@@ -94,7 +103,7 @@ export default function SignIn({
         </label>
         <label className="grid gap-2">
           Password
-          <input
+          <Input
             required
             type="password"
             name="password"
@@ -102,11 +111,11 @@ export default function SignIn({
             maxLength={256}
           />
         </label>
-        <button className="btn primary" disabled={busy}>
+        <Button className="btn primary" disabled={busy}>
           {busy ? 'Signing in…' : 'Sign in'}
-        </button>
+        </Button>
         {error && (
-          <p role="alert" className="text-red-800">
+          <p role="alert" className="text-danger">
             {error}
           </p>
         )}
@@ -115,9 +124,6 @@ export default function SignIn({
         aria-label="Account access"
         className="mt-5 flex flex-wrap justify-between gap-3 text-sm"
       >
-        <Link className="text-accent underline" to="/studio/setup">
-          First-time setup
-        </Link>
         <Link className="text-accent underline" to="/studio/forgot-password">
           Forgot password?
         </Link>

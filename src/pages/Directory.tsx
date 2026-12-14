@@ -1,3 +1,6 @@
+import { Tabs } from '../components/controls/Fields';
+import { Button, Input, Textarea } from '../components/controls/Fields';
+import { DatePicker, Combobox, Option, Select } from '../components/controls';
 import { useState } from 'react';
 import {
   Link,
@@ -9,6 +12,7 @@ import {
   Action,
   Chip,
   Dialog,
+  DialogActions,
   Field,
   Heading,
   Metric,
@@ -43,14 +47,14 @@ export function Clients() {
         title="Clients"
         eyebrow="Client Directory"
         actions={
-          <button className="btn primary" onClick={() => setAdd(true)}>
+          <Button className="btn primary" onClick={() => setAdd(true)}>
             + New Client
-          </button>
+          </Button>
         }
       />
       <Panel>
         <Field label="Search clients">
-          <input
+          <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Name, mobile or city"
@@ -104,18 +108,22 @@ export function Clients() {
             }}
           >
             <Field label="Client name">
-              <input name="name" required />
+              <Input name="name" required />
             </Field>
-            <Field label="Mobile number">
-              <input name="phone" type="tel" />
-            </Field>
-            <Field label="Couple">
-              <input name="couple" />
-            </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Mobile number">
+                <Input name="phone" type="tel" />
+              </Field>
+              <Field label="Couple">
+                <Input name="couple" />
+              </Field>
+            </div>
             <Field label="Address">
-              <textarea name="address" />
+              <Textarea name="address" />
             </Field>
-            <button className="btn primary">Save Client</button>
+            <DialogActions>
+              <Button className="btn primary">Save Client</Button>
+            </DialogActions>
           </form>
         </Dialog>
       )}
@@ -241,31 +249,21 @@ export function Enquiries() {
         title="Enquiries & Follow-ups"
         eyebrow="Lead Tracking"
         actions={
-          <button className="btn primary" onClick={() => setDialog(true)}>
+          <Button className="btn primary" onClick={() => setDialog(true)}>
             + Log Manual Enquiry
-          </button>
+          </Button>
         }
       />
       <Panel>
-        <div className="actions">
-          {['All Enquiries', 'Website', 'WhatsApp', 'Phone', 'Walk-in'].map(
-            (tab) => (
-              <button
-                className={
-                  'btn ' + (!target && filter === tab ? 'primary' : '')
-                }
-                aria-pressed={!target && filter === tab}
-                key={tab}
-                onClick={() => {
-                  setFilter(tab);
-                  if (target) setParams({});
-                }}
-              >
-                {tab}
-              </button>
-            ),
-          )}
-        </div>
+        <Tabs
+          values={['All Enquiries', 'Website', 'WhatsApp', 'Phone', 'Walk-in']}
+          value={target ? '' : filter}
+          onChange={(tab) => {
+            setFilter(tab);
+            if (target) setParams({});
+          }}
+          label="Enquiry source"
+        />
         <Rows
           head={[
             'Client & Source',
@@ -293,13 +291,13 @@ export function Enquiries() {
                   <small className="quiet">{lead.followupNote}</small>
                 )}
                 {!q?.bookingId && (
-                  <button
+                  <Button
                     type="button"
                     className="justify-self-start text-xs text-accent underline"
                     onClick={() => setFollowupId(lead.id)}
                   >
                     Update Follow-up
-                  </button>
+                  </Button>
                 )}
               </div>,
               <Chip>
@@ -359,22 +357,28 @@ export function Enquiries() {
             }}
           >
             <Field label="Next follow-up date">
-              <input
+              <DatePicker
                 name="date"
-                type="date"
+
                 defaultValue={followup.followup}
                 required
               />
             </Field>
             <Field label="Follow-up note">
-              <textarea name="note" defaultValue={followup.followupNote} />
+              <Textarea name="note" defaultValue={followup.followupNote} />
             </Field>
-            <button className="btn primary">Save Follow-up</button>
+            <DialogActions>
+              <Button className="btn primary">Save Follow-up</Button>
+            </DialogActions>
           </form>
         </Dialog>
       )}
       {dialog && (
-        <Dialog title="Log Manual Enquiry" onClose={() => setDialog(false)}>
+        <Dialog
+          size="default"
+          title="Log Manual Enquiry"
+          onClose={() => setDialog(false)}
+        >
           <form
             className="stack"
             onSubmit={async (e) => {
@@ -412,57 +416,59 @@ export function Enquiries() {
             }}
           >
             <Field label="Existing client">
-              <select
+              <Combobox
                 name="clientId"
                 value={linkedClient}
-                onChange={(e) => setLinkedClient(e.target.value)}
+                onValueChange={(selectedValue) =>
+                  setLinkedClient(selectedValue)
+                }
               >
-                <option value="">Create new client</option>
+                <Option value="">Create new client</Option>
                 {data.clients.map((c) => (
-                  <option key={c.id} value={c.id}>
+                  <Option key={c.id} value={c.id}>
                     {c.name}
-                  </option>
+                  </Option>
                 ))}
-              </select>
+              </Combobox>
             </Field>
             {!linkedClient && (
               <Field label="Client name">
-                <input name="name" required />
+                <Input name="name" required />
               </Field>
             )}
             <div className="grid grid-cols-2 gap-3">
               {!linkedClient && (
                 <>
                   <Field label="Mobile number">
-                    <input type="tel" name="phone" required />
+                    <Input type="tel" name="phone" required />
                   </Field>
                   <Field label="City">
-                    <input name="city" />
+                    <Input name="city" />
                   </Field>
                 </>
               )}
               <Field label="Enquiry source">
-                <select name="source">
-                  <option>WhatsApp</option>
-                  <option>Phone</option>
-                  <option>Walk-in</option>
-                </select>
+                <Select name="source">
+                  <Option>WhatsApp</Option>
+                  <Option>Phone</Option>
+                  <Option>Walk-in</Option>
+                </Select>
               </Field>
               <Field label="Next follow-up date">
-                <input type="date" name="date" required />
+                <DatePicker name="date" required />
               </Field>
             </div>
             <Field label="Requested shoot">
-              <textarea name="request" required />
+              <Textarea name="request" required />
             </Field>
-            <div className="actions">
-              <button className="btn" type="submit">
+            <DialogActions>
+              <Button className="btn" type="submit">
                 Save Enquiry
-              </button>
-              <button className="btn primary" name="convert" value="yes">
+              </Button>
+              <Button className="btn primary" name="convert" value="yes">
                 Save &amp; Create Estimate
-              </button>
-            </div>
+              </Button>
+            </DialogActions>
           </form>
         </Dialog>
       )}

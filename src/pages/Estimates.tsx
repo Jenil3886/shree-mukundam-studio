@@ -1,3 +1,16 @@
+import { Tabs } from '../components/controls/Fields';
+import {
+  Input,
+  Button,
+  Checkbox,
+  Textarea,
+} from '../components/controls/Fields';
+import {
+  Combobox,
+  Option,
+  DatePicker,
+  TimePicker,
+} from '../components/controls';
 import { studioBrand } from '../data/model';
 import { DeliverablesEditor } from '../components/DeliverablesEditor';
 import {
@@ -15,6 +28,7 @@ import {
   Action,
   Chip,
   Dialog,
+  DialogActions,
   Field,
   Heading,
   Metric,
@@ -56,7 +70,7 @@ export function Bookings() {
       />
       <Panel>
         <Field label="Search records">
-          <input
+          <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Client, event or document number"
@@ -165,24 +179,18 @@ export function Estimates() {
       />
       <Panel>
         <Field label="Search estimates">
-          <input
+          <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Client or estimate number"
           />
         </Field>
-        <div className="actions">
-          {['All Estimates', 'Drafts', 'Accepted'].map((tab) => (
-            <button
-              key={tab}
-              className={'btn ' + (filter === tab ? 'primary' : '')}
-              aria-pressed={filter === tab}
-              onClick={() => setFilter(tab)}
-            >
-              {tab}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          values={['All Estimates', 'Drafts', 'Accepted']}
+          value={filter}
+          onChange={setFilter}
+          label="Estimate status"
+        />
         <Rows
           head={['Estimate', 'Client', 'Date', 'Amount', 'Status']}
           filtered={!!query.trim() || filter !== 'All Estimates'}
@@ -356,30 +364,30 @@ function EstimateForm({
         }
       />
       <form
-        className="estimate-form grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]"
+        className="estimate-form grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]"
         onSubmit={submit}
       >
         <div className="stack">
           <Panel title="1. Client Details">
             {!quote && !clientId && data.clients.length > 0 && (
               <Field label="Select existing client">
-                <select
+                <Combobox
                   value=""
-                  onChange={(e) => {
-                    const id = e.target.value;
+                  onValueChange={(selectedValue) => {
+                    const id = selectedValue;
                     if (!id) return;
                     const next = new URLSearchParams(params);
                     next.set('client', id);
                     setParams(next);
                   }}
                 >
-                  <option value="">Enter new client</option>
+                  <Option value="">Enter new client</Option>
                   {data.clients.map((client) => (
-                    <option key={client.id} value={client.id}>
+                    <Option key={client.id} value={client.id}>
                       {client.name}
-                    </option>
+                    </Option>
                   ))}
-                </select>
+                </Combobox>
               </Field>
             )}
 
@@ -393,7 +401,7 @@ function EstimateForm({
                 ] as const
               ).map(([key, label]) => (
                 <Field key={key} label={label} error={errors['client-' + key]}>
-                  <input
+                  <Input
                     value={c[key]}
                     id={'client-' + key}
                     onChange={(e) => setClient({ ...c, [key]: e.target.value })}
@@ -405,7 +413,7 @@ function EstimateForm({
           <Panel
             title="2. Events & Coverage"
             action={
-              <button
+              <Button
                 type="button"
                 className="btn"
                 onClick={() =>
@@ -413,7 +421,7 @@ function EstimateForm({
                 }
               >
                 + Add Event
-              </button>
+              </Button>
             }
           >
             {v.events.map((item, index) => (
@@ -424,18 +432,17 @@ function EstimateForm({
                 <legend className="eyebrow">Event {index + 1}</legend>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field label="Event name" error={errors[item.id + '-name']}>
-                    <input
+                    <Input
                       id={item.id + '-name'}
                       value={item.name}
                       onChange={(e) => event(item.id, { name: e.target.value })}
                     />
                   </Field>
                   <Field label="Date">
-                    <input
-                      type="date"
+                    <DatePicker
                       value={item.date}
-                      onChange={(e) => {
-                        const date = e.target.value;
+                      onValueChange={(selectedValue) => {
+                        const date = selectedValue;
                         event(item.id, {
                           date,
                           endDate:
@@ -451,25 +458,24 @@ function EstimateForm({
                     />
                   </Field>
                   <Field label="Start time">
-                    <input
-                      type="time"
+                    <TimePicker
                       value={item.start}
-                      onChange={(e) =>
-                        event(item.id, { start: e.target.value })
+                      onValueChange={(selectedValue) =>
+                        event(item.id, { start: selectedValue })
                       }
                     />
                   </Field>
                   <Field label="End time" error={errors[item.id + '-end']}>
-                    <input
-                      type="time"
+                    <TimePicker
                       id={item.id + '-end'}
                       value={item.end}
-                      onChange={(e) => event(item.id, { end: e.target.value })}
+                      onValueChange={(selectedValue) =>
+                        event(item.id, { end: selectedValue })
+                      }
                     />
                   </Field>
                   <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       disabled={!nextDay(item.date)}
                       checked={Boolean(
                         item.date && item.endDate === nextDay(item.date),
@@ -488,12 +494,12 @@ function EstimateForm({
                     label="Choose an end date (optional)"
                     error={errors[item.id + '-end-date']}
                   >
-                    <input
+                    <DatePicker
                       id={item.id + '-end-date'}
-                      type="date"
+
                       value={item.endDate ?? ''}
-                      onChange={(e) =>
-                        event(item.id, { endDate: e.target.value || undefined })
+                      onValueChange={(selectedValue) =>
+                        event(item.id, { endDate: selectedValue || undefined })
                       }
                     />
                   </Field>
@@ -501,7 +507,7 @@ function EstimateForm({
                     <p className="quiet sm:col-span-2">{scheduleLabel(item)}</p>
                   )}
                   <Field label="Venue (or TBC)">
-                    <input
+                    <Input
                       value={item.venue}
                       onChange={(e) =>
                         event(item.id, { venue: e.target.value })
@@ -513,8 +519,7 @@ function EstimateForm({
                   {['Photography', 'Video', 'Drone'].map(
                     (check, coverageIndex) => (
                       <label key={check} className="flex gap-1">
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           id={
                             coverageIndex === 0
                               ? item.id + '-coverage'
@@ -541,14 +546,14 @@ function EstimateForm({
                   {errors[item.id + '-coverage'] && (
                     <p
                       id={item.id + '-coverage-error'}
-                      className="text-red-800"
+                      className="text-danger"
                       role="alert"
                     >
                       {errors[item.id + '-coverage']}
                     </p>
                   )}
                   {v.events.length > 1 && (
-                    <button
+                    <Button
                       type="button"
                       className="btn ml-auto"
                       onClick={() =>
@@ -559,7 +564,7 @@ function EstimateForm({
                       }
                     >
                       Remove event
-                    </button>
+                    </Button>
                   )}
                 </div>
               </fieldset>
@@ -582,7 +587,7 @@ function EstimateForm({
                   label={label + ' (₹)'}
                   error={errors['price-' + key]}
                 >
-                  <input
+                  <Input
                     required
                     id={'price-' + key}
                     type="number"
@@ -597,14 +602,14 @@ function EstimateForm({
               ))}
             </div>
             <Field label="Notes & Studio Terms">
-              <textarea
+              <Textarea
                 value={v.terms}
                 onChange={(e) => setVersion({ ...v, terms: e.target.value })}
               />
             </Field>
             {prior && (
               <Field label="What changed?">
-                <input
+                <Input
                   required
                   value={v.change}
                   onChange={(e) => setVersion({ ...v, change: e.target.value })}
@@ -623,12 +628,12 @@ function EstimateForm({
           <p>
             {c.name || 'Client pending'} · {v.events.length} event(s)
           </p>
-          <button
+          <Button
             className="btn primary hidden lg:inline-flex"
             disabled={saving}
           >
             {prior ? 'Save Revision' : 'Save Draft'}
-          </button>
+          </Button>
           {quote && (
             <Action to={'/estimates/' + quote.id}>Version History</Action>
           )}
@@ -638,9 +643,9 @@ function EstimateForm({
             <p className="text-xs text-muted">Estimate total</p>
             <strong className="tabular-nums">{money(quoteTotal(v))}</strong>
           </div>
-          <button className="btn primary" disabled={saving}>
+          <Button className="btn primary" disabled={saving}>
             {saving ? 'Saving…' : prior ? 'Save Revision' : 'Save Draft'}
-          </button>
+          </Button>
         </div>
       </form>
     </>
@@ -700,9 +705,9 @@ export function EstimateDetails() {
         }
         actions={
           <>
-            <button className="btn" onClick={preview}>
+            <Button className="btn" onClick={preview}>
               Preview Estimate
-            </button>
+            </Button>
             {q.bookingId ? (
               <Action to={'/bookings/' + q.bookingId} primary>
                 Open Booking
@@ -712,7 +717,7 @@ export function EstimateDetails() {
                 <Action to={'/estimates/' + q.id + '/edit'}>
                   Create Revision
                 </Action>
-                <button
+                <Button
                   className="btn primary"
                   onClick={() => {
                     clearError();
@@ -727,7 +732,7 @@ export function EstimateDetails() {
                   }}
                 >
                   Accept This Version
-                </button>
+                </Button>
               </>
             )}
           </>
@@ -763,7 +768,7 @@ export function EstimateDetails() {
             .slice()
             .reverse()
             .map((version) => (
-              <button
+              <Button
                 className={
                   'btn ' + (v.number === version.number ? 'primary' : '')
                 }
@@ -772,14 +777,18 @@ export function EstimateDetails() {
               >
                 V{version.number} · {money(quoteTotal(version))}
                 {q.accepted === version.number ? ' · Accepted' : ''}
-              </button>
+              </Button>
             ))}
           {v.change && <p>{v.change}</p>}
           <Metric title="Total Estimate" value={money(quoteTotal(v))} />
         </Panel>
       </div>
       {confirm && (
-        <Dialog title="Accept this version" onClose={() => setConfirm(false)}>
+        <Dialog
+          size="wide"
+          title="Accept this version"
+          onClose={() => setConfirm(false)}
+        >
           <p className="mb-4">
             Create a booking and order form from version {v.number} for{' '}
             {money(quoteTotal(v))}?
@@ -791,7 +800,7 @@ export function EstimateDetails() {
           <div className="mb-4 grid gap-3">
             {milestoneLabels.map((label, index) => (
               <Field key={index} label={`Milestone ${index + 1} label`}>
-                <input
+                <Input
                   value={label}
                   onChange={(event) =>
                     setMilestoneLabels((current) =>
@@ -805,41 +814,45 @@ export function EstimateDetails() {
             ))}
           </div>
           {hasAlbum !== hasAlbumMilestone && (
-            <p role="alert" className="mb-4 text-red-800">
+            <p role="alert" className="mb-4 text-danger">
               {hasAlbum
                 ? 'This package includes an album. Add an album-specific milestone before issuing the order form.'
                 : 'The milestone mentions an album, but this package has no album deliverable. Correct the label before issuing the order form.'}
             </p>
           )}
           {incomplete.length > 0 && (
-            <p role="alert" className="mb-4 text-red-800">
+            <p role="alert" className="mb-4 text-danger">
               Add a date, start time and end time for{' '}
               {incomplete.map((item) => item.name).join(', ')} in a revision
               before confirming the booking.
             </p>
           )}
           {error && (
-            <p className="mb-4 text-red-800" role="alert">
+            <p className="mb-4 text-danger" role="alert">
               {error}
             </p>
           )}
-          <button
-            className="btn primary"
-            disabled={
-              saving || incomplete.length > 0 || hasAlbum !== hasAlbumMilestone
-            }
-            onClick={async () => {
-              const result = await run({
-                type: 'quote.accept',
-                id: q.id,
-                version: v.number,
-                milestoneLabels,
-              });
-              if (result?.id) navigate('/bookings/' + result.id);
-            }}
-          >
-            Confirm Acceptance
-          </button>
+          <DialogActions>
+            <Button
+              className="btn primary"
+              disabled={
+                saving ||
+                incomplete.length > 0 ||
+                hasAlbum !== hasAlbumMilestone
+              }
+              onClick={async () => {
+                const result = await run({
+                  type: 'quote.accept',
+                  id: q.id,
+                  version: v.number,
+                  milestoneLabels,
+                });
+                if (result?.id) navigate('/bookings/' + result.id);
+              }}
+            >
+              Confirm Acceptance
+            </Button>
+          </DialogActions>
         </Dialog>
       )}
     </>

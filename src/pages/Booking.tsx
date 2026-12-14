@@ -1,3 +1,12 @@
+import { Tabs } from '../components/controls/Fields';
+import { Button, Input, Checkbox } from '../components/controls/Fields';
+import {
+  Combobox,
+  Option,
+  DatePicker,
+  Select,
+  TimePicker,
+} from '../components/controls';
 import { useState } from 'react';
 import {
   Link,
@@ -9,6 +18,7 @@ import {
   Action,
   Chip,
   Dialog,
+  DialogActions,
   Field,
   Heading,
   Metric,
@@ -66,7 +76,7 @@ export function DeliveryList({ booking }: { booking: Booking }) {
           d.owner + ' · ' + dateLabel(d.due),
           d.selected,
           <Chip>{d.stage}</Chip>,
-          <button
+          <Button
             disabled={
               booking.status !== 'Confirmed' ||
               (role === 'editor' && stages.indexOf(d.stage) > 2)
@@ -79,7 +89,7 @@ export function DeliveryList({ booking }: { booking: Booking }) {
             }}
           >
             Update Delivery
-          </button>,
+          </Button>,
         ])}
       />
       {active && (
@@ -108,7 +118,7 @@ export function DeliveryList({ booking }: { booking: Booking }) {
             }}
           >
             <Field label="Selected photos">
-              <input
+              <Input
                 name="selected"
                 type="number"
                 min="0"
@@ -120,20 +130,20 @@ export function DeliveryList({ booking }: { booking: Booking }) {
             {role === 'owner' && (
               <>
                 <Field label="Owner">
-                  <select name="owner" defaultValue={active.owner}>
-                    <option value="">Unassigned</option>
+                  <Combobox name="owner" defaultValue={active.owner}>
+                    <Option value="">Unassigned</Option>
                     {data.settings.team.map((m) => (
-                      <option key={m.id}>{m.name}</option>
+                      <Option key={m.id}>{m.name}</Option>
                     ))}
-                  </select>
+                  </Combobox>
                 </Field>
                 <Field label="Due date">
-                  <input name="due" type="date" defaultValue={active.due} />
+                  <DatePicker name="due" defaultValue={active.due} />
                 </Field>
               </>
             )}
             <Field label="Delivery status">
-              <select name="stage" defaultValue={active.stage}>
+              <Select name="stage" defaultValue={active.stage}>
                 {stages
                   .filter(
                     (_, i) =>
@@ -142,12 +152,14 @@ export function DeliveryList({ booking }: { booking: Booking }) {
                       (role === 'owner' || i <= 2),
                   )
                   .map((s) => (
-                    <option key={s}>{s}</option>
+                    <Option key={s}>{s}</Option>
                   ))}
-              </select>
+              </Select>
             </Field>
             {error && <p role="alert">{error}</p>}
-            <button className="btn primary">Save Delivery</button>
+            <DialogActions>
+              <Button className="btn primary">Save Delivery</Button>
+            </DialogActions>
           </form>
         </Dialog>
       )}
@@ -212,7 +224,11 @@ function ChangeDialog({
   const [reason, setReason] = useState('');
   const updated = original && { ...original, ...draft };
   return (
-    <Dialog title={change} onClose={onClose}>
+    <Dialog
+      size={change === 'Reschedule' ? 'wide' : 'default'}
+      title={change}
+      onClose={onClose}
+    >
       <form
         className="stack"
         onSubmit={async (e) => {
@@ -250,34 +266,33 @@ function ChangeDialog({
         {change !== 'Cancel Booking' && original && updated && (
           <>
             <Field label="Event">
-              <select
+              <Select
                 value={eventId}
-                onChange={(e) => {
-                  setEventId(e.target.value);
+                onValueChange={(selectedValue) => {
+                  setEventId(selectedValue);
                   setDraft({});
                 }}
               >
                 {booking.events.map((e) => (
-                  <option value={e.id} key={e.id}>
+                  <Option value={e.id} key={e.id}>
                     {e.name}
-                  </option>
+                  </Option>
                 ))}
-              </select>
+              </Select>
             </Field>
             {change === 'Reschedule' ? (
               <div className="grid grid-cols-2 gap-3">
                 <Field label="New date">
-                  <input
-                    type="date"
+                  <DatePicker
                     required
                     value={updated.date}
-                    onChange={(e) =>
-                      setDraft({ ...draft, date: e.target.value })
+                    onValueChange={(selectedValue) =>
+                      setDraft({ ...draft, date: selectedValue })
                     }
                   />
                 </Field>
                 <Field label="New venue">
-                  <input
+                  <Input
                     value={updated.venue}
                     onChange={(e) =>
                       setDraft({ ...draft, venue: e.target.value })
@@ -285,32 +300,31 @@ function ChangeDialog({
                   />
                 </Field>
                 <Field label="New start time">
-                  <input
+                  <TimePicker
                     required
-                    type="time"
+
                     value={updated.start}
-                    onChange={(e) =>
-                      setDraft({ ...draft, start: e.target.value })
+                    onValueChange={(selectedValue) =>
+                      setDraft({ ...draft, start: selectedValue })
                     }
                   />
                 </Field>
                 <Field label="New end time">
-                  <input
+                  <TimePicker
                     required
-                    type="time"
+
                     value={updated.end}
-                    onChange={(e) =>
-                      setDraft({ ...draft, end: e.target.value })
+                    onValueChange={(selectedValue) =>
+                      setDraft({ ...draft, end: selectedValue })
                     }
                   />
                 </Field>
                 <Field label="New end date (optional)">
-                  <input
-                    type="date"
+                  <DatePicker
                     min={updated.date}
                     value={updated.endDate ?? ''}
-                    onChange={(e) =>
-                      setDraft({ ...draft, endDate: e.target.value })
+                    onValueChange={(selectedValue) =>
+                      setDraft({ ...draft, endDate: selectedValue })
                     }
                   />
                 </Field>
@@ -320,8 +334,7 @@ function ChangeDialog({
                 <legend>New coverage</legend>
                 {['Photography', 'Video', 'Drone'].map((name) => (
                   <label key={name} className="flex gap-2">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={updated.coverage.includes(name)}
                       onChange={(e) =>
                         setDraft({
@@ -340,7 +353,7 @@ function ChangeDialog({
           </>
         )}
         <Field label="Reason">
-          <input
+          <Input
             required
             value={reason}
             onChange={(e) => setReason(e.target.value)}
@@ -382,7 +395,9 @@ function ChangeDialog({
           updated.start >= updated.end && (
             <p role="alert">End time must be after start time.</p>
           )}
-        <button className="btn primary">Confirm Change</button>
+        <DialogActions>
+          <Button className="btn primary">Confirm Change</Button>
+        </DialogActions>
       </form>
     </Dialog>
   );
@@ -459,48 +474,43 @@ export default function BookingDetails() {
         {b.status === 'Confirmed' &&
           (['Reschedule', 'Revise Coverage', 'Cancel Booking'] as const).map(
             (item) => (
-              <button
+              <Button
                 key={item}
                 className="btn"
                 onClick={() => setChange(item)}
               >
                 {item}
-              </button>
+              </Button>
             ),
           )}
-        <button
+        <Button
           className={outstanding(data, b) > 0 ? 'btn primary' : 'btn'}
           onClick={() => setPay(true)}
         >
           Record Payment
-        </button>
+        </Button>
         <Action
           to={'/documents/' + b.orderId}
           primary={outstanding(data, b) === 0}
         >
           View Order Form
         </Action>
-        <button className="btn" onClick={issueBill}>
+        <Button className="btn" onClick={issueBill}>
           Issue Final Bill
-        </button>
+        </Button>
       </div>
-      <div className="booking-tabs actions border-b border-line pb-3">
-        {[
+      <Tabs
+        values={[
           ['overview', 'Overview & Schedule'],
           ['delivery', 'Editing & Delivery'],
           ['payments', 'Payments & Schedule'],
           ['activity', 'Activity & Documents'],
-        ].map(([key, label]) => (
-          <button
-            className={'btn ' + (key === tab ? 'primary' : '')}
-            aria-pressed={key === tab}
-            key={key}
-            onClick={() => setParams({ tab: key })}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+        ]}
+        value={tab}
+        onChange={(key) => setParams({ tab: key })}
+        label="Booking sections"
+        className="booking-tabs border-b border-line pb-3"
+      />
       {tab === 'overview' && (
         <>
           <Panel
@@ -553,12 +563,12 @@ export default function BookingDetails() {
           {b.status === 'Confirmed' &&
             b.deliverables.length > 0 &&
             b.deliverables.every((d) => d.stage === 'Delivered') && (
-              <button
+              <Button
                 className="btn"
                 onClick={() => void run({ type: 'booking.complete', id: b.id })}
               >
                 Mark Booking Completed
-              </button>
+              </Button>
             )}
         </Panel>
       )}

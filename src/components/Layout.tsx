@@ -1,6 +1,9 @@
+import { Button, Drawer } from './controls/Fields';
+import type { OwnerSession } from '../data/api';
 import { studioBrand } from '../data/model';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
+import ProfileMenu from './ProfileMenu';
 import { portfolioUrl } from '../pages/SignIn';
 
 const navPaths: Record<string, string> = {
@@ -15,6 +18,8 @@ const navPaths: Record<string, string> = {
   '/payments': 'M3 6h18v14H3z M3 10h18 M7 15h4',
   '/expenses': 'M5 3h14v18l-3-2-4 2-4-2-3 2z M9 7h6 M9 11h6 M9 15h3',
   '/profit-loss': 'M4 3v18h17 M8 16l4-5 4 2 5-7',
+  '/team':
+    'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M16 3a4 4 0 0 1 0 8 M18 8h4 M20 6v4 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
   '/settings':
     'M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2 M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
 };
@@ -61,19 +66,30 @@ const groups = [
       ['Profit & Loss', '/profit-loss'],
     ],
   },
-  { label: 'Administration', links: [['Settings', '/settings']] },
+  {
+    label: 'Administration',
+    links: [
+      ['Team & Access', '/team'],
+      ['Settings', '/settings'],
+    ],
+  },
 ];
 
 function Navigation({
   editor,
+  owner,
   onNavigate,
 }: {
   editor: boolean;
+  owner: boolean;
   onNavigate?: () => void;
 }) {
+  const availableGroups = owner
+    ? groups
+    : groups.filter((group) => group.label !== 'Administration');
   const sections = editor
     ? [{ label: 'Shoot work', links: [['Editing & Delivery', '/delivery']] }]
-    : groups;
+    : availableGroups;
   return (
     <nav aria-label="Studio navigation" className="grid gap-4">
       {sections.map(({ label, links }) => (
@@ -87,8 +103,8 @@ function Navigation({
                   className={({ isActive }) =>
                     'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ' +
                     (isActive
-                      ? 'bg-espresso font-semibold text-white shadow-sm'
-                      : 'text-muted hover:bg-ivory hover:text-espresso')
+                      ? 'bg-selected font-semibold text-selected-ink shadow-sm'
+                      : 'text-muted hover:bg-workspace hover:text-ink')
                   }
                   onClick={onNavigate}
                 >
@@ -106,17 +122,22 @@ function Navigation({
 
 function StudioBrand({ editor }: { editor: boolean }) {
   return (
-    <Link to={editor ? '/delivery' : '/dashboard'} className="block">
-      <span className="flex items-center gap-2.5 font-sans text-lg font-semibold tracking-tight">
-        <span
-          className="flex h-9 w-9 items-center justify-center rounded-lg bg-espresso text-xs tracking-wide text-white"
-          aria-hidden="true"
-        >
-          SC
-        </span>
-        {studioBrand.name}
-      </span>
-      <span className="ml-[46px] block text-[10px] tracking-widest text-muted">
+    <Link
+      to={editor ? '/delivery' : '/dashboard'}
+      className="inline-block"
+      aria-label={studioBrand.name + ' Private Studio'}
+    >
+      <img
+        className="studio-logo-dark h-11 w-auto max-w-[122px] object-contain object-left lg:h-14 lg:max-w-[156px]"
+        src="/brand/shree-capture-dark.png"
+        alt=""
+      />
+      <img
+        className="studio-logo-light h-11 w-auto max-w-[122px] object-contain object-left lg:h-14 lg:max-w-[156px]"
+        src="/brand/shree-capture-light.png"
+        alt=""
+      />
+      <span className="block text-[10px] tracking-widest text-muted">
         PRIVATE STUDIO
       </span>
     </Link>
@@ -124,12 +145,18 @@ function StudioBrand({ editor }: { editor: boolean }) {
 }
 
 export default function Layout({
+  session,
   editor,
+  owner,
   onSignOut,
+  onSignOutAll,
   children,
 }: {
   editor: boolean;
+  owner: boolean;
+  session: OwnerSession;
   onSignOut: () => void;
+  onSignOutAll: () => void;
   children: ReactNode;
 }) {
   const drawer = useRef<HTMLDialogElement>(null);
@@ -150,70 +177,62 @@ export default function Layout({
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
-      <aside className="print-hidden sticky top-0 hidden h-screen overflow-y-auto border-r border-line bg-paper px-4 py-6 lg:block">
-        <div className="mb-7 px-3">
+      <aside className="print-hidden sticky top-0 hidden h-screen overflow-y-auto border-r border-line bg-surface px-4 py-6 lg:block">
+        <div className="mb-5 px-3">
           <StudioBrand editor={editor} />
         </div>
-        <Navigation editor={editor} />
+        <Navigation editor={editor} owner={owner} />
       </aside>
       <div className="flex min-w-0 flex-col">
-        <header className="workspace-topbar print-hidden flex items-center justify-between gap-3 border-b border-line px-5 py-3">
+        <header className="workspace-topbar print-hidden flex items-center justify-between gap-3 border-b border-line px-5 py-2">
           <div className="lg:hidden">
             <StudioBrand editor={editor} />
           </div>
           <p className="hidden text-sm text-muted lg:block">
             Private workspace <span className="mx-2 text-line">/</span>
-            <span className="font-medium text-espresso">
+            <span className="font-medium text-ink">
               {groups
                 .flatMap((group) => group.links)
                 .find(([, path]) => location.pathname.startsWith(path))?.[0] ??
                 'Studio'}
             </span>
           </p>
-          <div className="actions">
-            <button
-              className="btn lg:hidden"
-              aria-haspopup="dialog"
-              aria-controls="studio-menu"
-              onClick={() => drawer.current?.showModal()}
-            >
-              Menu
-            </button>
-            <button className="btn hidden lg:inline-flex" onClick={onSignOut}>
-              Sign out
-            </button>
-          </div>
+          <ProfileMenu
+            session={session}
+            onSignOut={onSignOut}
+            onSignOutAll={onSignOutAll}
+          />
+          <Button
+            className="btn lg:hidden"
+            aria-haspopup="dialog"
+            aria-controls="studio-menu"
+            onClick={() => drawer.current?.showModal()}
+          >
+            Menu
+          </Button>
         </header>
-        <dialog
-          ref={drawer}
+        <Drawer
+          closeRef={drawer}
           id="studio-menu"
-          aria-labelledby="studio-menu-title"
-          className="print-hidden fixed inset-y-0 left-0 right-auto m-0 h-full max-h-none w-72 max-w-[90vw] border-r border-line bg-paper p-5 text-inherit backdrop:bg-black/40"
+          title="Studio menu"
+          onClose={() => drawer.current?.close()}
         >
-          <div className="mb-6 flex items-center justify-between gap-2">
-            <h2
-              id="studio-menu-title"
-              className="font-sans text-xl font-semibold"
-            >
-              Studio menu
-            </h2>
-            <button className="btn" onClick={() => drawer.current?.close()}>
+          <div className="mb-4">
+            <Button className="btn" onClick={() => drawer.current?.close()}>
               Close
-            </button>
+            </Button>
           </div>
           <Navigation
             editor={editor}
+            owner={owner}
             onNavigate={() => drawer.current?.close()}
           />
-          <button className="btn mt-6" onClick={onSignOut}>
-            Sign out
-          </button>
-        </dialog>
-        <main className="workspace-main mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-5 px-4 py-6 md:px-7 xl:px-9">
+        </Drawer>
+        <main className="workspace-main mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-4 px-4 py-5 md:px-5 xl:px-6">
           {children}
         </main>
         <footer className="print-hidden border-t border-line">
-          <div className="mx-auto flex max-w-7xl flex-wrap justify-between gap-3 px-5 py-4 text-xs text-muted xl:px-10">
+          <div className="mx-auto flex max-w-7xl flex-wrap justify-between gap-3 px-5 py-3 text-xs text-muted xl:px-10">
             <span>{studioBrand.name} · Private Studio</span>
             <a className="underline" href={portfolioUrl}>
               Public Portfolio

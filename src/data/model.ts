@@ -1,3 +1,4 @@
+import { shiftDay } from './calendar';
 export const studioBrand = {
   name: 'Shree Capture',
   email: 'shreemukundamcapture@gmail.com',
@@ -277,8 +278,7 @@ export function nextDay(date: string) {
   const day = new Date(date + 'T00:00:00Z');
   if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== date)
     return '';
-  day.setUTCDate(day.getUTCDate() + 1);
-  return day.toISOString().slice(0, 10);
+  return shiftDay(date, 1);
 }
 
 export function scheduleLabel(shoot: Shoot) {

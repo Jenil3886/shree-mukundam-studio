@@ -1,6 +1,8 @@
+import { Input, Button } from './controls/Fields';
+import { Select, Option, Combobox, DatePicker } from './controls';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Dialog, Field } from './ui';
+import { Dialog, DialogActions, Field } from './ui';
 import { useStudio } from '../data/store';
 import {
   money,
@@ -46,7 +48,7 @@ export default function PaymentDialog({
       ? `Enter an amount from ₹0.01 to ${money(Math.max(0, maximum))} for this milestone.`
       : undefined;
   return (
-    <Dialog title="Record Payment" onClose={onClose}>
+    <Dialog size="default" title="Record Payment" onClose={onClose}>
       <form
         className="stack"
         onSubmit={async (e) => {
@@ -68,52 +70,54 @@ export default function PaymentDialog({
           navigate('/documents/' + result.id);
         }}
       >
-        <div className="rounded-sm border border-line bg-low p-3">
+        <div className="rounded-sm border border-line bg-surface-muted p-3">
           <p className="font-semibold">{client?.name}</p>
           <p className="text-sm text-muted">
             {order?.number} · Package {money(booking.total)}
           </p>
         </div>
         <Field label="Transaction type">
-          <select
+          <Select
             value={type}
-            onChange={(e) => setType(e.target.value as Payment['kind'])}
+            onValueChange={(selectedValue) =>
+              setType(selectedValue as Payment['kind'])
+            }
           >
-            <option>Payment</option>
-            <option>Correction</option>
-            <option>Refund</option>
-          </select>
+            <Option>Payment</Option>
+            <Option>Correction</Option>
+            <Option>Refund</Option>
+          </Select>
         </Field>
         <Field label="Milestone">
-          <select
+          <Combobox
             name="milestone"
             required
             value={milestoneId}
-            onChange={(e) => setMilestoneId(e.target.value)}
+            onValueChange={(selectedValue) => setMilestoneId(selectedValue)}
           >
             {booking.milestones.map((m) => (
-              <option key={m.id} value={m.id}>
+              <Option key={m.id} value={m.id}>
                 {m.label} ·{' '}
                 {money(m.amount - onMilestone(data, booking.id, m.id))} left
-              </option>
+              </Option>
             ))}
-          </select>
+          </Combobox>
         </Field>
         {type === 'Correction' && (
           <Field label="Adjust recorded amount">
-            <select
+            <Select
               name="direction"
               value={direction}
-              onChange={(e) => setDirection(e.target.value)}
+              onValueChange={(selectedValue) => setDirection(selectedValue)}
             >
-              <option value="increase">Increase</option>
-              <option value="decrease">Decrease</option>
-            </select>
+              <Option value="increase">Increase</Option>
+              <Option value="decrease">Decrease</Option>
+            </Select>
           </Field>
         )}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Amount (₹)" error={amountError}>
-            <input
+            <Input
               type="number"
               required
               min=".01"
@@ -124,19 +128,19 @@ export default function PaymentDialog({
             />
           </Field>
           <Field label="Date">
-            <input type="date" name="date" required defaultValue={today()} />
+            <DatePicker name="date" required defaultValue={today()} />
           </Field>
         </div>
         <Field label="Payment mode">
-          <select name="mode">
-            <option>UPI</option>
-            <option>Bank Transfer</option>
-            <option>Cash</option>
-            <option>Card</option>
-          </select>
+          <Select name="mode">
+            <Option>UPI</Option>
+            <Option>Bank Transfer</Option>
+            <Option>Cash</Option>
+            <Option>Card</Option>
+          </Select>
         </Field>
         <Field label="Reference or reason">
-          <input name="note" required={type !== 'Payment'} />
+          <Input name="note" required={type !== 'Payment'} />
         </Field>
         <div className="finance-preview" aria-live="polite">
           <p>
@@ -160,9 +164,11 @@ export default function PaymentDialog({
             </strong>
           </p>
         </div>
-        <button className="btn primary" disabled={!!amountError}>
-          Save &amp; Issue Receipt
-        </button>
+        <DialogActions>
+          <Button className="btn primary" disabled={!!amountError}>
+            Save &amp; Issue Receipt
+          </Button>
+        </DialogActions>
       </form>
     </Dialog>
   );

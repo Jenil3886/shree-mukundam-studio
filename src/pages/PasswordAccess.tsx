@@ -1,3 +1,4 @@
+import { Button, Input } from '../components/controls/Fields';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -8,13 +9,15 @@ import {
 import { AccessPanel } from './SignIn';
 import { portfolioReturn } from '../data/portfolioReturn';
 
-type Purpose = 'setup' | 'reset';
+type Purpose = 'setup' | 'reset' | 'invite';
 const linkClass = 'text-accent underline';
 const loginPath = '/studio/login';
 const requestPath = (purpose: Purpose, suffix: string) =>
-  (purpose === 'setup' ? '/studio/setup' : '/studio/forgot-password') + suffix;
+  (purpose === 'setup' ? loginPath : '/studio/forgot-password') + suffix;
 const requestApi = (purpose: Purpose, action: string) =>
-  `access/${purpose}/${action}`;
+  purpose === 'invite'
+    ? `access/invite/${action}`
+    : `access/${purpose}/${action}`;
 
 function errorMessage(error: unknown) {
   return error instanceof StudioRequestError
@@ -22,10 +25,15 @@ function errorMessage(error: unknown) {
     : 'Could not reach the Studio server. Please try again.';
 }
 
-export function RequestAccessLink({ purpose }: { purpose: Purpose }) {
+export function RequestAccessLink({
+  purpose,
+  onSetupRequested,
+}: {
+  purpose: 'setup' | 'reset';
+  onSetupRequested?: () => void;
+}) {
   const { search } = useLocation();
   const portfolioLogin = portfolioReturn(search, 'login');
-  const suffix = portfolioLogin ? '?returnTo=portfolio' : '';
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -38,11 +46,21 @@ export function RequestAccessLink({ purpose }: { purpose: Purpose }) {
     setBusy(true);
     setError('');
     try {
-      await studioRequest(requestApi(purpose, 'request'), {
-        email,
-        ...(portfolioLogin && { returnTo: 'portfolio' }),
-      });
+      const result = await studioRequest<{ accepted?: boolean }>(
+        requestApi(purpose, 'request'),
+        {
+          email,
+          ...(portfolioLogin && { returnTo: 'portfolio' }),
+        },
+      );
+      if (setup && result?.accepted !== true) {
+        setError(
+          'The Studio server did not confirm that it sent the setup link.',
+        );
+        return;
+      }
       setSent(true);
+      onSetupRequested?.();
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -52,71 +70,72 @@ export function RequestAccessLink({ purpose }: { purpose: Purpose }) {
 
   return (
     <AccessPanel
+      setup={setup}
       title={
         sent
           ? 'Check your email'
           : setup
-            ? 'First-time setup'
+            ? 'Set up your Studio'
             : 'Forgot password?'
       }
       description={
-        sent
-          ? 'If this address is eligible, a one-time link will arrive shortly.'
-          : setup
-            ? 'Enter the approved Owner email address. We’ll email a link to set your password.'
-            : 'Enter the email address you use to sign in. We’ll email a link if the account is eligible.'
+        setup || sent
+          ? undefined
+          : 'Enter the email address you use to sign in. We’ll email a link if the account is eligible.'
       }
     >
       {sent ? (
         <div className="stack">
           <p role="status">
-            Check your inbox and spam folder. The link expires after 20 minutes.
+            {setup
+              ? 'The mail server accepted your setup email. Open the link to set your password. It expires after 20 minutes.'
+              : 'If this address is eligible, a link will arrive shortly. It expires after 20 minutes.'}
           </p>
           <p className="quiet text-sm">
             If nothing arrives after a few minutes, check the address and
             request another link.
           </p>
-          <button type="button" className="btn" onClick={() => setSent(false)}>
+          <Button type="button" className="btn" onClick={() => setSent(false)}>
             Request another link
-          </button>
+          </Button>
         </div>
       ) : (
         <form className="stack" onSubmit={submit}>
           <label className="grid gap-2">
-            {setup ? 'Owner email address' : 'Studio email address'}
-            <input
+            {setup ? 'Email address' : 'Studio email address'}
+            <Input
               required
               type="email"
               autoComplete="email"
               maxLength={254}
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                setError('');
+              }}
             />
           </label>
           {error && (
-            <p role="alert" className="text-red-800">
+            <p role="alert" className="text-danger">
               {error}
             </p>
           )}
-          <button className="btn primary" disabled={busy}>
+          <Button className="btn primary" disabled={busy}>
             {busy
-              ? 'Checking email service…'
+              ? 'Sending link…'
               : setup
-                ? 'Email setup link'
+                ? 'Send setup link'
                 : 'Email reset link'}
-          </button>
+          </Button>
         </form>
       )}
-      <div className="mt-5 flex flex-wrap gap-4 text-sm">
-        <Link className={linkClass} to={portfolioLogin ?? loginPath}>
-          Back to sign in
-        </Link>
-        {setup && (
-          <Link className={linkClass} to={requestPath('reset', suffix)}>
-            Already have an account? Reset password
+      {!setup && (
+        <div className="mt-5 text-sm">
+          <Link className={linkClass} to={portfolioLogin ?? loginPath}>
+            Back to sign in
           </Link>
-        )}
-      </div>
+        </div>
+      )}
     </AccessPanel>
   );
 }
@@ -137,26 +156,37 @@ export function SetAccessPassword({
     token: string;
     error?: string;
     invalid?: boolean;
+    role?: string;
   }>();
+  const [invitedRole, setInvitedRole] = useState<string>();
   const [attempt, setAttempt] = useState(0);
-  const [completed, setCompleted] = useState<OwnerSession['role']>();
+  const [completed, setCompleted] = useState<
+    OwnerSession['role'] | 'invited'
+  >();
   const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const confirmation = useRef<HTMLInputElement>(null);
   const setup = purpose === 'setup';
-  const title = setup ? 'Set password' : 'Reset password';
+  const title = setup
+    ? 'Set password'
+    : purpose === 'invite'
+      ? 'Accept invitation'
+      : 'Reset password';
 
   useEffect(() => {
     if (!token || completed) return;
     const controller = new AbortController();
-    void studioRequest(
+    void studioRequest<{ role?: string } | undefined>(
       requestApi(purpose, 'verify'),
       { token },
       controller.signal,
     )
-      .then(() => {
-        if (!controller.signal.aborted) setCheck({ token });
+      .then((details) => {
+        if (!controller.signal.aborted) {
+          setCheck({ token, role: details?.role });
+          if (purpose === 'invite') setInvitedRole(details?.role);
+        }
       })
       .catch((cause) => {
         if (!controller.signal.aborted)
@@ -193,6 +223,28 @@ export function SetAccessPassword({
     }
     setBusy(true);
     try {
+      if (purpose === 'invite') {
+        const accepted = await studioRequest<
+          OwnerSession | { accepted: boolean }
+        >(requestApi(purpose, 'accept'), {
+          token,
+          password,
+          confirmation: repeated,
+        });
+        form.reset();
+        if ('authenticated' in accepted) {
+          onAccess(accepted);
+          const portfolio =
+            accepted.role === 'portfolio-editor'
+              ? portfolioReturn('?returnTo=portfolio', 'editor')
+              : undefined;
+          if (portfolio) window.location.assign(portfolio);
+          else navigate('/', { replace: true });
+        } else {
+          setCompleted('invited');
+        }
+        return;
+      }
       const owner = await studioRequest<OwnerSession>(
         requestApi(purpose, 'complete'),
         { token, password, confirmation: repeated },
@@ -213,8 +265,27 @@ export function SetAccessPassword({
   }
 
   if (completed) {
+    if (completed === 'invited') {
+      const portfolioLogin = portfolioReturn('?returnTo=portfolio', 'login');
+      const destination =
+        invitedRole === 'portfolio-editor' && portfolioLogin
+          ? portfolioLogin
+          : '/studio/login';
+      return (
+        <AccessPanel
+          title="Invitation accepted"
+          description="Your account is ready. Sign in with your email and the password you just created."
+        >
+          <a className="btn primary" href={destination}>
+            Go to sign in
+          </a>
+        </AccessPanel>
+      );
+    }
     const portfolioEditor =
-      completed === 'owner' ? portfolioReturn(search, 'editor') : undefined;
+      completed === 'owner' || completed === 'portfolio-editor'
+        ? portfolioReturn(search, 'editor')
+        : undefined;
     return (
       <AccessPanel
         title={setup ? 'Setup complete' : 'Password reset complete'}
@@ -261,10 +332,10 @@ export function SetAccessPassword({
       {!currentCheck && <p role="status">Checking your link…</p>}
       {currentCheck?.error && (
         <div className="stack">
-          <p role="alert" className="text-red-800">
+          <p role="alert" className="text-danger">
             {currentCheck.error}
           </p>
-          <button
+          <Button
             type="button"
             className="btn"
             onClick={() => {
@@ -273,14 +344,14 @@ export function SetAccessPassword({
             }}
           >
             Try again
-          </button>
+          </Button>
         </div>
       )}
       {currentCheck && !currentCheck.error && (
         <form className="stack" onSubmit={submit}>
           <label className="grid gap-2">
             New password
-            <input
+            <Input
               id="studio-new-password"
               required
               type={shown ? 'text' : 'password'}
@@ -290,7 +361,7 @@ export function SetAccessPassword({
           </label>
           <label className="grid gap-2">
             Confirm password
-            <input
+            <Input
               id="studio-confirm-password"
               required
               type={shown ? 'text' : 'password'}
@@ -299,22 +370,22 @@ export function SetAccessPassword({
               ref={confirmation}
             />
           </label>
-          <button
+          <Button
             type="button"
             className={`justify-self-start ${linkClass}`}
             aria-controls="studio-new-password studio-confirm-password"
             onClick={() => setShown((value) => !value)}
           >
             {shown ? 'Hide passwords' : 'Show passwords'}
-          </button>
+          </Button>
           {error && (
-            <p role="alert" className="text-red-800">
+            <p role="alert" className="text-danger">
               {error}
             </p>
           )}
-          <button className="btn primary" disabled={busy}>
+          <Button className="btn primary" disabled={busy}>
             {busy ? 'Saving password…' : title}
-          </button>
+          </Button>
         </form>
       )}
       <Link

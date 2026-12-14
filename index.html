@@ -4,6 +4,31 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="referrer" content="no-referrer" />
+    <script>
+      try {
+        const appearance = localStorage.getItem('studio-appearance');
+        if (appearance === 'dark' || appearance === 'system') {
+          document.documentElement.dataset.appearance = appearance;
+        }
+      } catch {}
+    </script>
+    <style>
+      :root {
+        --workspace: 247 245 241;
+        background: rgb(var(--workspace));
+        color-scheme: light;
+      }
+      :root[data-appearance='dark'] {
+        --workspace: 25 25 27;
+        color-scheme: dark;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root[data-appearance='system'] {
+          --workspace: 25 25 27;
+          color-scheme: dark;
+        }
+      }
+    </style>
     <title>Shree Capture Studio</title>
   </head>
   <body>

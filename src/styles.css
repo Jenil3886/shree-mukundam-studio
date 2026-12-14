@@ -1,9 +1,97 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+:root {
+  --surface: 255 255 255;
+  --surface-muted: 250 248 244;
+  --ink: 43 39 35;
+  --muted: 96 89 80;
+  --line: 222 216 206;
+  --control-line: 146 136 123;
+  --accent: 111 82 31;
+  --focus: 141 104 46;
+  --selected: 243 232 211;
+  --selected-ink: 89 62 20;
+  --action: 89 65 31;
+  --action-hover: 111 82 39;
+  --action-ink: 255 251 243;
+  --overlay: 24 20 15;
+  --canvas: 230 226 216;
+  --success: 35 96 59;
+  --success-surface: 235 246 237;
+  --success-line: 162 193 169;
+  --danger: 157 38 45;
+  --danger-surface: 255 239 238;
+  --danger-line: 213 154 153;
+  --logo-light: none;
+  --logo-dark: block;
+}
+
+:root[data-appearance='dark'] {
+  --surface: 34 35 37;
+  --surface-muted: 44 45 48;
+  --ink: 241 235 224;
+  --muted: 185 178 166;
+  --line: 77 76 76;
+  --control-line: 129 123 112;
+  --accent: 222 190 129;
+  --focus: 207 169 103;
+  --selected: 64 53 38;
+  --selected-ink: 248 222 172;
+  --action: 213 176 113;
+  --action-hover: 234 199 140;
+  --action-ink: 38 28 15;
+  --overlay: 0 0 0;
+  --canvas: 19 19 20;
+  --success: 161 223 177;
+  --success-surface: 32 57 42;
+  --success-line: 81 123 94;
+  --danger: 255 164 165;
+  --danger-surface: 68 37 40;
+  --danger-line: 156 86 90;
+  --logo-light: block;
+  --logo-dark: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-appearance='system'] {
+    --surface: 34 35 37;
+    --surface-muted: 44 45 48;
+    --ink: 241 235 224;
+    --muted: 185 178 166;
+    --line: 77 76 76;
+    --control-line: 129 123 112;
+    --accent: 222 190 129;
+    --focus: 207 169 103;
+    --selected: 64 53 38;
+    --selected-ink: 248 222 172;
+    --action: 213 176 113;
+    --action-hover: 234 199 140;
+    --action-ink: 38 28 15;
+    --overlay: 0 0 0;
+    --canvas: 19 19 20;
+    --success: 161 223 177;
+    --success-surface: 32 57 42;
+    --success-line: 81 123 94;
+    --danger: 255 164 165;
+    --danger-surface: 68 37 40;
+    --danger-line: 156 86 90;
+    --logo-light: block;
+    --logo-dark: none;
+  }
+}
+
 @layer base {
+  :root {
+    --control-height: 44px;
+  }
+  @media (min-width: 768px) {
+    :root {
+      --control-height: 38px;
+    }
+  }
   body {
-    @apply bg-ivory font-sans text-[15px] leading-relaxed text-espresso antialiased;
+    @apply bg-workspace font-sans text-sm leading-normal text-ink antialiased;
   }
   h1,
   h2,
@@ -11,7 +99,7 @@
     @apply font-sans font-semibold tracking-tight;
   }
   h1 {
-    @apply text-2xl leading-tight md:text-[28px];
+    @apply text-[22px] leading-tight md:text-2xl;
   }
   h2 {
     @apply text-lg leading-tight;
@@ -20,15 +108,15 @@
     @apply text-base;
   }
   :focus-visible {
-    @apply outline outline-2 outline-offset-2 outline-gold;
+    @apply outline outline-2 outline-offset-2 outline-focus;
   }
   input,
   select,
   textarea {
-    @apply min-h-11 w-full rounded-lg border border-line bg-white px-3 py-2.5 text-espresso;
+    @apply min-h-[var(--control-height)] w-full rounded-lg border border-control-line bg-surface px-3 py-1.5 text-ink placeholder:text-muted;
   }
   input[type='checkbox'] {
-    @apply h-4 min-h-0 w-4 shrink-0 accent-espresso;
+    @apply h-4 min-h-0 w-4 shrink-0 accent-accent;
   }
   a {
     @apply underline-offset-4;
@@ -36,19 +124,19 @@
 }
 @layer components {
   .btn {
-    @apply inline-flex min-h-11 items-center justify-center rounded-lg border border-line bg-paper px-4 py-2 font-medium hover:border-gold disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-[var(--control-height)] items-center justify-center rounded-lg border border-line bg-surface px-3 py-1.5 font-medium hover:border-focus disabled:cursor-not-allowed disabled:opacity-50;
   }
   .primary {
-    @apply border-espresso bg-espresso text-ivory hover:bg-muted;
+    @apply border-action bg-action text-action-ink hover:bg-action-hover;
   }
   .panel {
-    @apply rounded-lg border border-line bg-paper p-4 md:p-5;
+    @apply rounded-lg border border-line bg-surface p-4;
   }
   .eyebrow {
     @apply text-xs font-medium uppercase tracking-widest text-accent;
   }
   .stack {
-    @apply flex flex-col gap-4;
+    @apply flex flex-col gap-3;
   }
   .actions {
     @apply flex flex-wrap items-center gap-2;
@@ -59,6 +147,7 @@
 }
 @page {
   size: A4;
+  background: white;
   margin: 12mm;
   @bottom-right {
     content: 'Page ' counter(page) ' of ' counter(pages);
@@ -67,8 +156,10 @@
   }
 }
 @media print {
+  :root,
   body {
     background: white;
+    color-scheme: only light !important;
     print-color-adjust: exact;
   }
   #root > div,
@@ -123,7 +214,7 @@
 
 @layer components {
   .record-list tbody tr {
-    @apply transition-colors md:hover:bg-ivory/70;
+    @apply transition-colors md:hover:bg-workspace/70;
   }
   .record-list th {
     @apply font-semibold text-muted;
@@ -132,28 +223,28 @@
     @apply align-middle;
   }
   .record-list td:first-child a {
-    @apply font-semibold text-espresso underline decoration-gold/40 underline-offset-4 hover:decoration-gold;
+    @apply font-semibold text-ink underline decoration-focus/40 underline-offset-4 hover:decoration-focus;
   }
   .record-list td:last-child .btn {
     @apply whitespace-nowrap;
   }
   .empty-state {
-    @apply rounded-lg border border-dashed border-line bg-low/50 p-6 text-center;
+    @apply rounded-lg border border-dashed border-line bg-surface-muted/50 p-6 text-center;
   }
   .status-chip {
     @apply inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold leading-normal;
   }
   .status-positive {
-    @apply border-emerald-200 bg-emerald-50 text-emerald-900;
+    @apply border-success-line bg-success-surface text-success;
   }
   .status-alert {
-    @apply border-red-200 bg-red-50 text-red-900;
+    @apply border-danger-line bg-danger-surface text-danger;
   }
   .status-pending {
-    @apply border-gold/30 bg-low text-accent;
+    @apply border-focus/30 bg-surface-muted text-accent;
   }
   .finance-preview {
-    @apply grid gap-2 rounded-lg border border-gold/40 bg-ivory p-4;
+    @apply grid gap-2 rounded-lg border border-focus/40 bg-workspace p-4;
   }
   .finance-preview p {
     @apply flex flex-wrap justify-between gap-2;
@@ -162,16 +253,16 @@
     @apply lg:sticky lg:top-5;
   }
   .deliverable-option {
-    @apply rounded-lg border border-line bg-low/40 p-3;
+    @apply rounded-lg border border-line bg-surface-muted/40 p-3;
   }
   .deliverable-option:has(input:checked) {
-    @apply border-gold bg-ivory;
+    @apply border-focus bg-workspace;
   }
   .deliverable-option > label {
     @apply min-h-8 font-semibold;
   }
   .studio-dialog {
-    box-shadow: 0 20px 80px #2b211830;
+    box-shadow: 0 20px 80px rgb(var(--overlay) / 0.48);
   }
   .booking-tabs {
     @apply flex-nowrap overflow-x-auto;
@@ -185,7 +276,7 @@
     padding-bottom: 96px;
   }
   .estimate-save-bar {
-    @apply fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-3 border-t border-gold/40 bg-paper px-4 py-3 shadow-lg;
+    @apply fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-3 border-t border-focus/40 bg-surface px-4 py-3 shadow-lg;
     padding-bottom: max(12px, env(safe-area-inset-bottom));
   }
   .estimate-save-bar .btn {
@@ -200,7 +291,7 @@
 
 @layer components {
   .panel {
-    @apply border-line bg-white p-5 shadow-sm md:p-6;
+    @apply border-line bg-surface p-4 shadow-sm lg:p-[18px];
   }
   .panel .panel {
     @apply border-0 bg-transparent p-0 shadow-none;
@@ -218,7 +309,7 @@
     @apply gap-2 rounded-lg text-sm transition-colors;
   }
   .btn:not(.primary) {
-    @apply bg-white hover:bg-low;
+    @apply bg-surface hover:bg-surface-muted;
   }
   .primary {
     @apply shadow-sm;
@@ -227,16 +318,16 @@
     @apply -mx-2;
   }
   .record-list th {
-    @apply border-b border-line bg-low py-3 text-[11px] uppercase tracking-wide;
+    @apply border-b border-line bg-surface-muted py-2 text-[11px] uppercase tracking-wide;
   }
   .record-list td {
-    @apply py-4 text-sm;
+    @apply py-2.5 text-sm;
   }
   .record-list td:first-child a {
     @apply no-underline hover:underline;
   }
   .record-list td .btn {
-    @apply min-h-9 px-3 py-1.5 text-xs;
+    @apply min-h-[var(--control-height)] px-2.5 py-1 text-xs;
   }
   .record-list tr:last-child {
     @apply md:border-b-0;
@@ -245,25 +336,20 @@
     @apply whitespace-nowrap rounded-md px-2 py-1;
   }
   .empty-state {
-    @apply border-0 bg-low p-5 text-left;
+    @apply border-0 bg-surface-muted p-4 text-left;
   }
   .empty-state p + p {
     @apply mt-1;
   }
-  .studio-dialog {
-    @apply rounded-xl border-0 p-6;
-  }
-  .studio-dialog h2 {
-    @apply text-xl;
-  }
+
   .finance-preview {
-    @apply rounded-lg border-line bg-low;
+    @apply rounded-lg border-line bg-surface-muted;
   }
   .deliverable-option {
-    @apply gap-3 rounded-lg bg-white p-4;
+    @apply gap-3 rounded-lg bg-surface p-4;
   }
   .deliverable-option:has(input:checked) {
-    @apply border-gold/60 bg-amber-50/30;
+    @apply border-focus bg-selected;
   }
   .deliverable-option > div {
     @apply pl-6;
@@ -272,22 +358,22 @@
     @apply gap-1 rounded-lg border-0 bg-line/50 p-1;
   }
   .booking-tabs .btn {
-    @apply min-h-10 border-0 bg-transparent text-muted shadow-none;
+    @apply min-h-[var(--control-height)] border-0 bg-transparent text-muted shadow-none;
   }
   .booking-tabs .primary {
-    @apply bg-white text-espresso shadow-sm;
+    @apply bg-selected text-selected-ink shadow-sm;
   }
   .dashboard-queues {
-    @apply grid gap-5 xl:grid-cols-2;
+    @apply grid gap-4 xl:grid-cols-2;
   }
   .queue-link {
-    @apply flex items-center justify-between gap-4 border-b border-line py-4 text-sm last:border-b-0;
+    @apply flex items-center justify-between gap-3 border-b border-line py-3 text-sm last:border-b-0;
   }
   .queue-link:hover {
     @apply text-accent;
   }
   .metric-strip {
-    @apply grid grid-cols-2 gap-0 divide-x divide-line rounded-xl border border-line bg-white py-5 shadow-sm lg:grid-cols-4;
+    @apply grid grid-cols-2 gap-0 divide-x divide-line rounded-xl border border-line bg-surface py-4 shadow-sm lg:grid-cols-4;
   }
   .metric-strip > a {
     @apply px-5;
@@ -305,10 +391,10 @@
     @apply text-2xl;
   }
   .workspace-main {
-    @apply gap-6;
+    @apply gap-4;
   }
   .workspace-topbar {
-    @apply min-h-16 bg-white;
+    @apply min-h-14 bg-surface;
   }
   .document-paper h1,
   .document-paper h2,
@@ -327,9 +413,130 @@
     @apply border-l-0;
   }
   .record-list tbody tr {
-    @apply gap-2 rounded-lg bg-white;
+    @apply gap-2 rounded-lg bg-surface;
   }
   .record-list td {
     @apply py-0;
+  }
+}
+
+.studio-logo-dark {
+  display: var(--logo-dark);
+}
+.studio-logo-light {
+  display: var(--logo-light);
+}
+
+.document-paper {
+  /* The document uses the issued template palette under either workspace theme. */
+  color-scheme: light;
+  --workspace: 243 244 246;
+  --surface: 255 255 255;
+  --surface-muted: 248 249 251;
+  --ink: 43 33 24;
+  --muted: 98 105 118;
+  --line: 227 230 235;
+  --focus: 165 133 73;
+  --accent: 118 90 34;
+}
+
+@layer components {
+  .profile-menu summary::-webkit-details-marker {
+    display: none;
+  }
+  .profile-action {
+    @apply min-h-[var(--control-height)] rounded-md px-3 py-1.5 text-left hover:bg-surface-muted;
+  }
+  .appearance-option input:checked + span {
+    @apply border-focus bg-selected font-semibold text-selected-ink;
+  }
+  .appearance-option input:focus-visible + span {
+    @apply outline outline-2 outline-offset-2 outline-focus;
+  }
+}
+
+@layer components {
+  .control-trigger {
+    @apply flex min-h-[var(--control-height)] w-full min-w-0 items-center justify-between gap-3 rounded-lg border border-control-line bg-surface px-3 py-1.5 text-left text-sm font-normal text-ink hover:border-focus disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .control-trigger > span:first-child {
+    @apply min-w-0 truncate;
+  }
+  .control-trigger[aria-expanded='true'],
+  .control-trigger[aria-invalid='true'] {
+    @apply border-focus;
+  }
+  .control-trigger[aria-invalid='true'] {
+    @apply border-danger-line;
+  }
+  .control-popup {
+    @apply fixed inset-auto m-0 w-max max-w-[min(24rem,calc(100vw-1rem))] overflow-auto rounded-lg border border-control-line bg-surface p-2 text-sm text-ink shadow-xl;
+    overscroll-behavior: contain;
+  }
+  .control-option {
+    @apply min-h-[var(--control-height)] w-full rounded-md px-3 py-1.5 text-left hover:bg-surface-muted disabled:opacity-50;
+  }
+  .control-option[data-highlighted='true'],
+  .control-option[aria-selected='true'],
+  .picker-cell[aria-pressed='true'] {
+    @apply bg-selected font-semibold text-selected-ink;
+  }
+  .calendar-picker {
+    @apply grid w-[20rem] max-w-full gap-2;
+  }
+  .picker-heading,
+  .picker-footer {
+    @apply flex items-center justify-between gap-1;
+  }
+  .picker-footer {
+    @apply border-t border-line pt-1 text-accent;
+  }
+  .picker-cell {
+    @apply min-h-[var(--control-height)] min-w-0 rounded-md px-2 py-1 hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  .picker-cell[aria-current='date'] {
+    @apply ring-1 ring-inset ring-focus;
+  }
+}
+
+@layer components {
+  .studio-dialog {
+    --dialog-padding: 16px;
+    @apply max-h-[calc(100dvh-2rem)] w-[min(94vw,500px)] overflow-auto rounded-xl border border-line bg-surface text-ink backdrop:bg-overlay/55;
+    padding: 0 var(--dialog-padding);
+    overscroll-behavior: contain;
+    scroll-padding-block: 64px;
+  }
+  .studio-dialog:not(:has(.dialog-actions)) {
+    padding-bottom: var(--dialog-padding);
+  }
+  .studio-dialog-default {
+    @apply w-[min(94vw,580px)];
+  }
+  .studio-dialog-wide {
+    @apply w-[min(94vw,680px)];
+  }
+  .studio-dialog-small {
+    @apply w-[min(94vw,420px)];
+  }
+  .dialog-header {
+    @apply sticky top-0 z-10 mb-3 flex items-center justify-between gap-3 border-b border-line bg-surface py-2;
+    margin-inline: calc(-1 * var(--dialog-padding));
+    padding-inline: var(--dialog-padding);
+  }
+  .dialog-header h2 {
+    @apply text-lg;
+  }
+  .dialog-close {
+    @apply shrink-0 px-0 text-lg leading-none;
+    width: var(--control-height);
+  }
+  .dialog-actions {
+    @apply sticky bottom-0 z-[5] flex flex-wrap justify-end gap-2 border-t border-line bg-surface py-2.5;
+    margin-inline: calc(-1 * var(--dialog-padding));
+    padding-inline: var(--dialog-padding);
+  }
+  .dialog-description {
+    @apply mb-4 text-muted;
   }
 }

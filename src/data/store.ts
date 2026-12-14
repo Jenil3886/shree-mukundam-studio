@@ -75,7 +75,7 @@ export type CommandResult = { id?: string; clientId?: string };
 export type WorkspaceRecords = { revision: number; data: StudioData };
 export const StudioContext = createContext<{
   data: StudioData;
-  role: 'owner' | 'editor';
+  role: 'owner' | 'manager' | 'editor';
   saving: boolean;
   error: string;
   clearError: () => void;

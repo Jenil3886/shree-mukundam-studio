@@ -1,9 +1,11 @@
+import { Tabs } from '../components/controls/Fields';
+import { Button, Input, Textarea } from '../components/controls/Fields';
+import { Select, Option } from '../components/controls';
 import { studioBrand } from '../data/model';
 import { DeliverablesEditor } from '../components/DeliverablesEditor';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Action, Dialog, Field, Heading, Panel, Rows } from '../components/ui';
-import { studioRequest } from '../data/api';
+import { Action, Field, Heading, Panel } from '../components/ui';
 import { useStudio } from '../data/store';
 import {
   allShoots,
@@ -143,7 +145,7 @@ export function Dashboard() {
             </Link>
           ))}
           {!due.length && (
-            <div className="rounded-lg bg-low p-4 text-sm text-muted">
+            <div className="rounded-lg bg-surface-muted p-4 text-sm text-muted">
               You're up to date. No follow-ups due.
             </div>
           )}
@@ -191,27 +193,24 @@ export function StudioSettings() {
         title="Studio Settings & Team Access"
         eyebrow="Studio Configuration"
         actions={
-          <button form="settings" className="btn primary" disabled={saving}>
+          <Button form="settings" className="btn primary" disabled={saving}>
             Save Settings
-          </button>
+          </Button>
         }
       />
-      <div className="actions">
-        {['Branding & Numbering', 'Service Packages', 'Team & Role Views'].map(
-          (label) => (
-            <button
-              className={'btn ' + (tab === label ? 'primary' : '')}
-              key={label}
-              onClick={() => {
-                setTab(label);
-                setMessage('');
-              }}
-            >
-              {label}
-            </button>
-          ),
-        )}
-      </div>
+      <Tabs
+        values={[
+          'Branding & Numbering',
+          'Service Packages',
+          'Team & Role Views',
+        ]}
+        value={tab}
+        onChange={(label) => {
+          setTab(label);
+          setMessage('');
+        }}
+        label="Settings sections"
+      />
       {message && <p role="status">{message}</p>}
       <form
         id="settings"
@@ -236,7 +235,7 @@ export function StudioSettings() {
                   ] as const
                 ).map(([key, label]) => (
                   <Field key={key} label={label}>
-                    <input
+                    <Input
                       required={key === 'name'}
                       type={key === 'email' ? 'email' : 'text'}
                       value={draft[key]}
@@ -257,7 +256,7 @@ export function StudioSettings() {
                   ] as const
                 ).map(([key, label]) => (
                   <Field label={label} key={key}>
-                    <input
+                    <Input
                       required
                       maxLength={32}
                       value={draft[key]}
@@ -267,7 +266,7 @@ export function StudioSettings() {
                 ))}
               </div>
               <Field label="Default Estimate & Order Terms">
-                <textarea
+                <Textarea
                   value={draft.terms}
                   onChange={(e) => set({ terms: e.target.value })}
                 />
@@ -279,7 +278,7 @@ export function StudioSettings() {
           <Panel
             title="Service Packages"
             action={
-              <button
+              <Button
                 type="button"
                 className="btn"
                 onClick={() =>
@@ -292,7 +291,7 @@ export function StudioSettings() {
                 }
               >
                 Add Package
-              </button>
+              </Button>
             }
           >
             <p>Package updates apply to future estimates.</p>
@@ -302,7 +301,7 @@ export function StudioSettings() {
                 key={p.id}
               >
                 <Field label="Package name">
-                  <input
+                  <Input
                     required
                     value={p.name}
                     onChange={(e) =>
@@ -315,7 +314,7 @@ export function StudioSettings() {
                   />
                 </Field>
                 <Field label="Package price (₹)">
-                  <input
+                  <Input
                     type="number"
                     required
                     min="0"
@@ -351,7 +350,7 @@ export function StudioSettings() {
                     Use in New Estimate
                   </Action>
                 )}
-                <button
+                <Button
                   type="button"
                   className="btn"
                   onClick={() =>
@@ -361,7 +360,7 @@ export function StudioSettings() {
                   }
                 >
                   Remove
-                </button>
+                </Button>
               </div>
             ))}
           </Panel>
@@ -370,7 +369,7 @@ export function StudioSettings() {
           <Panel
             title="Team & Access"
             action={
-              <button
+              <Button
                 className="btn"
                 type="button"
                 onClick={() =>
@@ -383,7 +382,7 @@ export function StudioSettings() {
                 }
               >
                 Add Team Member
-              </button>
+              </Button>
             }
           >
             <p>
@@ -396,7 +395,7 @@ export function StudioSettings() {
                 className="grid items-end gap-3 md:grid-cols-[1fr_1fr_auto]"
               >
                 <Field label="Name">
-                  <input
+                  <Input
                     required
                     value={member.name}
                     onChange={(e) =>
@@ -411,24 +410,24 @@ export function StudioSettings() {
                   />
                 </Field>
                 <Field label="Role">
-                  <select
+                  <Select
                     value={member.role}
-                    onChange={(e) =>
+                    onValueChange={(selectedValue) =>
                       set({
                         team: draft.team.map((x) =>
                           x.id === member.id
-                            ? { ...x, role: e.target.value }
+                            ? { ...x, role: selectedValue }
                             : x,
                         ),
                       })
                     }
                   >
-                    <option>Owner</option>
-                    <option>Editor</option>
-                    <option>Freelancer</option>
-                  </select>
+                    <Option>Owner</Option>
+                    <Option>Editor</Option>
+                    <Option>Freelancer</Option>
+                  </Select>
                 </Field>
-                <button
+                <Button
                   type="button"
                   className="btn"
                   onClick={() =>
@@ -436,175 +435,12 @@ export function StudioSettings() {
                   }
                 >
                   Remove
-                </button>
+                </Button>
               </div>
             ))}
           </Panel>
         )}
       </form>
-      {tab === 'Team & Role Views' && <EditorAccess />}
     </>
-  );
-}
-
-function EditorAccess() {
-  const { data } = useStudio();
-  const [accounts, setAccounts] = useState<
-    { email: string; memberId: string }[]
-  >([]);
-  const [error, setError] = useState('');
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    void studioRequest<typeof accounts>('editors', undefined, controller.signal)
-      .then(setAccounts)
-      .catch(() => {
-        if (!controller.signal.aborted)
-          setError('Could not load editor accounts.');
-      });
-    return () => controller.abort();
-  }, [reload]);
-  const available = data.settings.team.filter(
-    (m) => m.role === 'Editor' && !accounts.some((a) => a.memberId === m.id),
-  );
-  async function revoke(email: string) {
-    if (!window.confirm('Revoke Studio sign-in for this editor?')) return;
-    setBusy(true);
-    setError('');
-    try {
-      await studioRequest('editors/revoke', { email });
-      setAccounts((current) => current.filter((a) => a.email !== email));
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : 'Could not revoke access.',
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <Panel
-      title="Editor Sign-in"
-      action={
-        <button
-          className="btn"
-          type="button"
-          disabled={!available.length || busy}
-          onClick={() => {
-            setOpen(true);
-            setError('');
-          }}
-        >
-          Grant Editor Access
-        </button>
-      }
-    >
-      {!available.length && (
-        <p>Save a team member with the Editor role to enable editor sign-in.</p>
-      )}
-      {error && !open && (
-        <p role="alert">
-          {error}{' '}
-          <button
-            type="button"
-            className="underline"
-            onClick={() => {
-              setError('');
-              setReload((n) => n + 1);
-            }}
-          >
-            Refresh
-          </button>
-        </p>
-      )}
-      <Rows
-        head={['Team member', 'Email', 'Action']}
-        rows={accounts.map((a) => [
-          data.settings.team.find((m) => m.id === a.memberId)?.name ??
-            'Former editor',
-          a.email,
-          <button
-            className="btn"
-            disabled={busy}
-            onClick={() => void revoke(a.email)}
-          >
-            Revoke Access
-          </button>,
-        ])}
-      />
-      {open && (
-        <Dialog
-          title="Grant Editor Access"
-          onClose={() => {
-            if (!busy) setOpen(false);
-          }}
-        >
-          <form
-            className="stack"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (busy) return;
-              const form = e.currentTarget,
-                fields = new FormData(form);
-              setBusy(true);
-              setError('');
-              try {
-                const account = await studioRequest<(typeof accounts)[number]>(
-                  'editors',
-                  {
-                    email: fields.get('email'),
-                    memberId: fields.get('member'),
-                    password: fields.get('password'),
-                  },
-                );
-                form.reset();
-                setAccounts([...accounts, account]);
-                setOpen(false);
-              } catch (cause) {
-                setError(
-                  cause instanceof Error
-                    ? cause.message
-                    : 'Could not grant access.',
-                );
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            <Field label="Editor">
-              <select name="member" required>
-                {available.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Editor email">
-              <input name="email" type="email" required />
-            </Field>
-            <Field label="Initial password">
-              <input
-                name="password"
-                type="password"
-                autoComplete="new-password"
-                minLength={8}
-                maxLength={256}
-                required
-              />
-            </Field>
-            <p className="quiet">
-              Share the initial password privately with the assigned editor.
-            </p>
-            {error && <p role="alert">{error}</p>}
-            <button className="btn primary" disabled={busy}>
-              Create Editor Sign-in
-            </button>
-          </form>
-        </Dialog>
-      )}
-    </Panel>
   );
 }
