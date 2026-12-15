@@ -1,7 +1,13 @@
 import Media from './pages/Media';
 import PasswordConfirmation from './components/PasswordConfirmation';
 import { Button } from './components/controls/Fields';
-import { useEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   Navigate,
   Route,
@@ -12,6 +18,7 @@ import {
 import Layout from './components/Layout';
 import { Missing, Panel } from './components/ui';
 import {
+  readWithRetry,
   studioRequest,
   StudioRequestError,
   type OwnerSession,
@@ -23,6 +30,7 @@ import {
   type WorkspaceRecords,
 } from './data/store';
 import { useOwnerSession } from './data/useOwnerSession';
+import type { SessionStatus } from './data/useSession';
 import SignIn, { AccessPanel } from './pages/SignIn';
 import { RequestAccessLink, SetAccessPassword } from './pages/PasswordAccess';
 import { Clients, ClientProfile, Enquiries } from './pages/Directory';
@@ -86,7 +94,9 @@ function returnPath(search: string) {
 function Workspace({
   role,
   accountEmail,
+  verified,
 }: {
+  verified: boolean;
   role: 'owner' | 'manager' | 'editor';
   accountEmail: string;
 }) {
@@ -102,9 +112,14 @@ function Workspace({
     undefined,
   );
   useEffect(() => {
+    if (!verified) return;
     const controller = new AbortController();
+    let pending = false;
+    let timer: number | undefined;
     const refresh = () => {
-      if (active.current) return;
+      window.clearTimeout(timer);
+      if (pending || active.current || document.hidden) return;
+      pending = true;
       void studioRequest<WorkspaceRecords>(
         'records',
         undefined,
@@ -118,6 +133,8 @@ function Workspace({
                 : previous,
             );
             setLoadError('');
+            if (pathname === '/enquiries' && !document.hidden)
+              timer = window.setTimeout(refresh, 30_000);
           }
         })
         .catch((cause) => {
@@ -128,19 +145,22 @@ function Workspace({
           setLoadError(
             'Could not load the workspace. Check the connection and try again.',
           );
+        })
+        .finally(() => {
+          pending = false;
         });
     };
     refresh();
-    const interval =
-      pathname === '/enquiries' ? window.setInterval(refresh, 3000) : undefined;
+    document.addEventListener('visibilitychange', refresh);
     return () => {
       controller.abort();
-      window.clearInterval(interval);
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
     };
-  }, [attempt, pathname]);
+  }, [attempt, pathname, verified]);
 
   async function run(command: Command) {
-    if (active.current || !records) return;
+    if (!verified || active.current || !records) return;
     active.current = true;
     setSaving(true);
     setError('');
@@ -241,6 +261,7 @@ function Workspace({
         saving,
         error,
         clearError: () => setError(''),
+        refresh: () => setAttempt((n) => n + 1),
       }}
     >
       {confirmation && (
@@ -311,7 +332,9 @@ function Workspace({
 
 function StudioEntry({
   onAccess,
+  expired,
 }: {
+  expired: boolean;
   onAccess: (session: OwnerSession) => void;
 }) {
   const [status, setStatus] = useState<'loading' | 'setup' | 'login' | 'error'>(
@@ -321,33 +344,27 @@ function StudioEntry({
 
   useEffect(() => {
     const lifecycle = new AbortController();
-    let pending = false;
-    async function check() {
-      if (pending) return;
-      pending = true;
-      try {
-        const result = await studioRequest<{ setupRequired: boolean }>(
-          'access/bootstrap-status',
-          undefined,
-          lifecycle.signal,
-        );
-        if (!lifecycle.signal.aborted)
-          setStatus(result.setupRequired ? 'setup' : 'login');
-      } catch {
-        if (!lifecycle.signal.aborted)
-          setStatus((current) => (current === 'loading' ? 'error' : current));
-      } finally {
-        pending = false;
-      }
-    }
-    void check();
-    window.addEventListener('focus', check);
-    const timer = window.setInterval(check, 5_000);
-    return () => {
-      lifecycle.abort();
-      window.removeEventListener('focus', check);
-      window.clearInterval(timer);
-    };
+    const { signal } = lifecycle;
+    queueMicrotask(() => {
+      if (signal.aborted) return;
+      void readWithRetry(
+        () =>
+          studioRequest<{ setupRequired: boolean }>(
+            'access/bootstrap-status',
+            undefined,
+            signal,
+          ),
+        signal,
+      )
+        .then((result) => {
+          if (!signal.aborted)
+            setStatus(result.setupRequired ? 'setup' : 'login');
+        })
+        .catch(() => {
+          if (!signal.aborted) setStatus('error');
+        });
+    });
+    return () => lifecycle.abort();
   }, [attempt]);
 
   if (status === 'setup') {
@@ -358,7 +375,8 @@ function StudioEntry({
       />
     );
   }
-  if (status === 'login') return <SignIn onAccess={onAccess} />;
+  if (status === 'login')
+    return <SignIn onAccess={onAccess} expired={expired} />;
   return (
     <AccessPanel title="Studio access">
       {status === 'loading' ? (
@@ -382,18 +400,92 @@ function StudioEntry({
   );
 }
 
+function SessionProblem({
+  status,
+  retry,
+}: {
+  status: SessionStatus;
+  retry: () => void;
+}) {
+  const message = {
+    checking: 'Checking Studio access…',
+    network: 'Could not reach Studio. Check your connection and try again.',
+    unavailable: 'Studio is temporarily unavailable. Try again shortly.',
+    forbidden:
+      'This request was denied. Check that you are using the configured Studio address.',
+    error: 'Studio could not verify your access. Try again.',
+  }[status as 'checking' | 'network' | 'unavailable' | 'forbidden' | 'error'];
+  return (
+    <AccessPanel title="Studio access">
+      <p role={status === 'checking' ? 'status' : 'alert'}>{message}</p>
+      {status !== 'checking' && (
+        <Button className="btn" type="button" onClick={retry}>
+          Try again
+        </Button>
+      )}
+    </AccessPanel>
+  );
+}
+
+function ProtectedStudio({
+  verified,
+  status,
+  retry,
+  children,
+}: {
+  verified: boolean;
+  status: SessionStatus;
+  retry: () => void;
+  children: ReactNode;
+}) {
+  const region = useRef<HTMLDivElement>(null);
+  const suspended = useRef<HTMLDialogElement[]>([]);
+  useLayoutEffect(() => {
+    if (!verified) {
+      // Modal dialogs in the top layer escape their ancestor's inert state.
+      suspended.current = Array.from(
+        region.current?.querySelectorAll<HTMLDialogElement>('dialog[open]') ??
+          [],
+      );
+      suspended.current.forEach((dialog) => dialog.close());
+    } else {
+      suspended.current.forEach((dialog) => {
+        if (dialog.isConnected && !dialog.open) dialog.showModal();
+      });
+      suspended.current = [];
+    }
+  }, [verified]);
+  return (
+    <>
+      {!verified && <SessionProblem status={status} retry={retry} />}
+      <div ref={region} hidden={!verified} inert={!verified}>
+        {children}
+      </div>
+    </>
+  );
+}
+
 export default function App() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { session, update } = useOwnerSession(
-    location.pathname + location.search,
-  );
+  const accessPath = location.pathname.replace(/\/$/, '');
+  const standalone = [
+    '/studio/setup',
+    '/studio/forgot-password',
+    '/studio/set-password',
+    '/studio/reset-password',
+    '/studio/invitations/accept',
+  ].includes(accessPath);
+  const { session, status, refresh, update } = useOwnerSession(!standalone);
+  const verified = status === 'authenticated';
   const [error, setError] = useState('');
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
 
   async function signOut() {
     try {
       await studioRequest('logout', {});
       setError('');
+      setConfirmSignOut(false);
       update(null);
       navigate('/studio/login', { replace: true });
     } catch {
@@ -401,7 +493,6 @@ export default function App() {
     }
   }
 
-  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const signOutAll = () => setConfirmSignOut(true);
   const signOutDialog = confirmSignOut && session && (
     <PasswordConfirmation
@@ -409,13 +500,13 @@ export default function App() {
       onClose={() => setConfirmSignOut(false)}
       onConfirm={async (currentPassword) => {
         await studioRequest('sessions/revoke-all', { currentPassword });
+        setConfirmSignOut(false);
         update(null);
         navigate('/studio/login', { replace: true });
       }}
     />
   );
 
-  const accessPath = location.pathname.replace(/\/$/, '');
   if (accessPath === '/studio/setup')
     return <Navigate replace to={'/studio/login' + location.search} />;
   if (accessPath === '/studio/forgot-password')
@@ -429,14 +520,15 @@ export default function App() {
       <SetAccessPassword key="invite" purpose="invite" onAccess={update} />
     );
 
-  if (session === undefined)
-    return <main className="p-8">Checking studio access…</main>;
-
+  const signedOut = status === 'signed-out' || status === 'expired';
   const login = /^\/studio\/login\/?$/i.test(location.pathname);
   const switching = new URLSearchParams(location.search).get('switch') === '1';
-  if (login && (!session || switching))
+  if (!signedOut && !verified && (!session || login))
+    return <SessionProblem status={status} retry={refresh} />;
+  if (login && (signedOut || switching))
     return (
       <StudioEntry
+        expired={status === 'expired'}
         onAccess={(account) => {
           setError('');
           update(account);
@@ -451,8 +543,8 @@ export default function App() {
     return <Navigate replace to={'/studio/login?' + next.toString()} />;
   }
   if (login) return <Navigate replace to={returnPath(location.search)} />;
-  if (session.role === 'portfolio-editor')
-    return (
+  const protectedContent =
+    session.role === 'portfolio-editor' ? (
       <Layout
         session={session}
         editor={false}
@@ -467,20 +559,31 @@ export default function App() {
           <Route path="*" element={<Navigate to="/media" replace />} />
         </Routes>
       </Layout>
+    ) : (
+      <Layout
+        session={session}
+        editor={session.role === 'editor'}
+        owner={session.role === 'owner'}
+        onSignOut={() => void signOut()}
+        onSignOutAll={() => void signOutAll()}
+      >
+        {error && <p role="alert">{error}</p>}
+        {signOutDialog}
+        <Workspace
+          role={session.role}
+          accountEmail={session.email}
+          verified={verified}
+        />
+      </Layout>
     );
-
   return (
-    <Layout
+    <ProtectedStudio
       key={session.email + ':' + session.role + ':' + session.expiresAt}
-      session={session}
-      editor={session.role === 'editor'}
-      owner={session.role === 'owner'}
-      onSignOut={() => void signOut()}
-      onSignOutAll={() => void signOutAll()}
+      verified={verified}
+      status={status}
+      retry={refresh}
     >
-      {error && <p role="alert">{error}</p>}
-      {signOutDialog}
-      <Workspace role={session.role} accountEmail={session.email} />
-    </Layout>
+      {protectedContent}
+    </ProtectedStudio>
   );
 }

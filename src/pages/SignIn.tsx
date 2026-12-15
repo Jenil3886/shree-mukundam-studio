@@ -40,7 +40,9 @@ export function AccessPanel({
 
 export default function SignIn({
   onAccess,
+  expired,
 }: {
+  expired: boolean;
   onAccess: (session: OwnerSession) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -87,6 +89,11 @@ export default function SignIn({
       title={`${studioBrand.name} Studio`}
       description="Bookings, clients and accounts for your studio"
     >
+      {expired && (
+        <p role="status">
+          Your Studio session ended. Sign in again to continue.
+        </p>
+      )}
       <form className="stack" onSubmit={submit}>
         <label className="grid gap-2">
           Studio email address

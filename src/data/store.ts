@@ -79,6 +79,7 @@ export const StudioContext = createContext<{
   saving: boolean;
   error: string;
   clearError: () => void;
+  refresh: () => void;
   run: (command: Command) => Promise<CommandResult | undefined>;
 } | null>(null);
 

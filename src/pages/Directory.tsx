@@ -226,7 +226,7 @@ export function ClientProfile() {
 }
 
 export function Enquiries() {
-  const { data, run } = useStudio();
+  const { data, run, refresh } = useStudio();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All Enquiries');
@@ -258,9 +258,14 @@ export function Enquiries() {
         title="Enquiries & Follow-ups"
         eyebrow="Lead Tracking"
         actions={
-          <Button className="btn primary" onClick={() => setDialog(true)}>
-            + Log Manual Enquiry
-          </Button>
+          <>
+            <Button className="btn" onClick={refresh}>
+              Refresh enquiries
+            </Button>
+            <Button className="btn primary" onClick={() => setDialog(true)}>
+              + Log Manual Enquiry
+            </Button>
+          </>
         }
       />
       <Panel>

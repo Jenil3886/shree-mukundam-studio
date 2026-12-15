@@ -1,7 +1,8 @@
+import { portfolioReturn } from '../data/portfolioReturn';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button, Input } from '../components/controls/Fields';
 import { Dialog, DialogActions, Field, Heading } from '../components/ui';
-import { studioApiBase } from '../data/api';
+import { photoRequest } from '../data/api';
 import { portfolioUrl } from './SignIn';
 
 const positions = ['center', 'top', 'bottom', 'left', 'right'] as const;
@@ -54,20 +55,6 @@ function describe(id: string) {
 
 function publicPhotoUrl(src: string) {
   return new URL(src, new URL(portfolioUrl, window.location.href)).href;
-}
-
-async function photoRequest<T>(path = '', options?: RequestInit): Promise<T> {
-  const response = await fetch(studioApiBase + '/photos' + path, {
-    ...options,
-    credentials: 'include',
-  });
-  if (!response.ok) {
-    const payload = await response.json().catch(() => null);
-    throw new Error(
-      payload?.message || 'Could not load website photos. Try again.',
-    );
-  }
-  return response.json() as Promise<T>;
 }
 
 function PhotoDetails({
@@ -224,6 +211,7 @@ function PhotoDetails({
 }
 
 export default function Media() {
+  const editor = portfolioReturn('?returnTo=portfolio', 'editor');
   const [photos, setPhotos] = useState<Placement[]>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -263,9 +251,16 @@ export default function Media() {
       <Heading
         title="Website photos"
         actions={
-          <a className="btn" href={portfolioUrl}>
-            View public website ↗
-          </a>
+          <>
+            {editor && (
+              <a className="btn primary" href={editor}>
+                Open portfolio editor ↗
+              </a>
+            )}
+            <a className="btn" href={portfolioUrl}>
+              View public website ↗
+            </a>
+          </>
         }
       />
       <p className="quiet">

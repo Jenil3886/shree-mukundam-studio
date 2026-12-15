@@ -5,8 +5,37 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import './styles.css';
-createRoot(document.getElementById('root')!).render(
-  <BrowserRouter>
-    <App />
-  </BrowserRouter>,
-);
+function canonicalStudioDestination() {
+  const configured = import.meta.env.VITE_STUDIO_CANONICAL_URL;
+  if (!configured) return;
+  try {
+    const target = new URL(configured);
+    if (
+      target.protocol !== 'https:' ||
+      target.username ||
+      target.password ||
+      target.pathname !== '/' ||
+      target.search ||
+      target.hash ||
+      target.origin === window.location.origin
+    )
+      return;
+    target.pathname = window.location.pathname;
+    target.search = window.location.search;
+    target.hash = window.location.hash;
+    return target.href;
+  } catch {
+    return;
+  }
+}
+
+const destination = canonicalStudioDestination();
+if (destination) {
+  window.location.replace(destination);
+} else {
+  createRoot(document.getElementById('root')!).render(
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>,
+  );
+}
