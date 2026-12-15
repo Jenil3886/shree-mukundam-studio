@@ -11,7 +11,121 @@ import {
   type DocumentRecord,
 } from '../data/model';
 
+function FinancialPaper({ d }: { d: DocumentRecord }) {
+  const receipt = d.kind === 'Payment Receipt',
+    statement = d.kind === 'Client Statement';
+  const { data } = useStudio();
+  const voided = data.finance?.some((e) => e.type === 'void' && e.doc === d.id);
+  return (
+    <article className="document-paper mx-auto min-h-[1123px] w-[794px] bg-surface px-12 py-10 text-[13px] leading-relaxed text-ink shadow-md [overflow-wrap:anywhere]">
+      <header className="flex items-center justify-between border-b-2 border-accent pb-5">
+        <img
+          src="/brand/shree-capture-dark.png"
+          width="184"
+          alt={d.studio.name}
+        />
+        <div className="text-right">
+          <h1 className="text-2xl">
+            {voided ? 'VOID · ' : ''}
+            {d.jobId ? 'Editing invoice' : d.kind}
+          </h1>
+          <p>
+            {d.number} · {dateLabel(d.date)}
+          </p>
+        </div>
+      </header>
+      <div className="my-6 grid grid-cols-2 gap-6">
+        <div>
+          <p className="eyebrow">Client</p>
+          <h2>{d.client.name}</h2>
+          {d.client.phone}
+          <p>{d.client.address}</p>
+        </div>
+        <div className="text-right">
+          <strong>{d.studio.name}</strong>
+          <p>{d.studio.address}</p>
+          {d.studio.email}
+        </div>
+      </div>
+      <h2 className="mb-3">
+        {d.deliverables[0] ||
+          (receipt ? d.transaction?.kind : 'Account summary')}
+      </h2>
+      <table className="w-full table-fixed text-left">
+        <thead className="bg-surface-muted">
+          <tr>
+            <th className="p-2">
+              {receipt
+                ? 'Allocation'
+                : statement
+                  ? 'Project / transaction'
+                  : 'Service'}
+            </th>
+            {d.jobId && (
+              <>
+                <th className="w-32 p-2">Quantity</th>
+                <th className="w-28 p-2 text-right">Rate</th>
+              </>
+            )}
+            <th className="w-36 p-2 text-right">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {d.rows.map((r, i) => (
+            <tr key={i} className="border-b border-line">
+              <td className="px-2 py-1">{r.label}</td>
+              {d.jobId && (
+                <>
+                  <td className="px-2 py-1">
+                    {r.units} {r.unit}
+                  </td>
+                  <td className="px-2 py-1 text-right">
+                    {r.rate != null && money(r.rate)}
+                  </td>
+                </>
+              )}
+              <td className="px-2 py-1 text-right tabular-nums">
+                {money(r.value)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="break-inside-avoid">
+        <section className="mt-5 text-right tabular-nums">
+          {d.subtotal != null && <p>Subtotal · {money(d.subtotal)}</p>}
+          <strong className="text-lg">
+            {statement ? 'Billed' : receipt ? 'Transaction' : 'Invoice total'} ·{' '}
+            {money(d.total)}
+          </strong>
+          {!receipt && (
+            <>
+              <p>
+                {statement ? 'Net received' : 'Applied at issue'} ·{' '}
+                {money(d.received)}
+              </p>
+              {statement && <p>Client advance · {money(d.advance || 0)}</p>}
+              <strong>
+                Invoice due · {money(d.balance ?? d.total - d.received)}
+              </strong>
+            </>
+          )}
+          {d.due && <p>Due by {dateLabel(d.due)}</p>}
+          <p className="mt-4 text-left text-muted">{d.note}</p>
+        </section>
+        <footer className="mt-4 border-t border-line pt-3 text-center text-xs text-muted">
+          <strong>{d.studio.name}</strong>
+          <p className="whitespace-pre-line">{d.studio.contacts}</p>
+        </footer>
+      </div>
+    </article>
+  );
+}
+
 function A4Document({ document: d }: { document: DocumentRecord }) {
+  const { data } = useStudio();
+  const voided = data.finance?.some((e) => e.type === 'void' && e.doc === d.id);
+  if (d.financial) return <FinancialPaper d={d} />;
   const modern = d.templateVersion === 2;
   const estimate = d.kind === 'Estimate / Quotation';
   const orderForm = d.kind === 'Booking Order Form';
@@ -31,7 +145,10 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
           {d.studio.name}
         </p>
         <p className="eyebrow mt-1">Portrait · Wedding · Travel</p>
-        <h1 className="mt-5 text-3xl uppercase">{d.kind}</h1>
+        <h1 className="mt-5 text-3xl uppercase">
+          {voided ? 'VOID · ' : ''}
+          {d.kind}
+        </h1>
         <p className="mt-2">
           {d.number}
           {modern &&
@@ -242,11 +359,15 @@ export default function DocumentPreview() {
   const [error, setError] = useState('');
   if (!d) return <Missing label="Document not found" />;
   const snapshot = d;
-  const back = d.bookingId
-    ? '/bookings/' + d.bookingId
-    : d.estimateId
-      ? '/estimates/' + d.estimateId
-      : '/bookings';
+  const back = d.jobId
+    ? '/delivery/' + d.jobId + '?tab=Billing'
+    : d.financial
+      ? '/clients/' + d.client.id
+      : d.bookingId
+        ? '/bookings/' + d.bookingId
+        : d.estimateId
+          ? '/estimates/' + d.estimateId
+          : '/bookings';
   const linked = data.documents.filter(
     (other) =>
       other.id !== id &&
@@ -258,6 +379,11 @@ export default function DocumentPreview() {
     try {
       await studioRequest<DocumentRecord>('documents/' + snapshot.id);
       await document.fonts.ready;
+      await Promise.all(
+        Array.from(
+          document.querySelectorAll<HTMLImageElement>('.document-paper img'),
+        ).map((im) => im.decode()),
+      );
       const previousTitle = document.title;
       document.title = snapshot.number;
       window.addEventListener(
@@ -336,6 +462,36 @@ export default function DocumentPreview() {
           Print and PDF use this same searchable document. Choose “Save as PDF”
           in the browser print dialog to download a copy.
         </p>
+        {d.financial && (
+          <details>
+            <summary className="cursor-pointer text-accent">
+              Share document
+            </summary>
+            <p>
+              Save the PDF, then attach it to the client conversation. No
+              private Studio link is shared.
+            </p>
+            <a
+              className="btn"
+              target="_blank"
+              rel="noreferrer"
+              href={
+                'https://wa.me/?text=' +
+                encodeURIComponent(
+                  'Hello ' +
+                    d.client.name +
+                    ', please find ' +
+                    d.number +
+                    ' from ' +
+                    d.studio.name +
+                    ' attached.',
+                )
+              }
+            >
+              Open WhatsApp
+            </a>
+          </details>
+        )}
         {error && <p role="alert">{error}</p>}
       </div>
       <div className="overflow-x-auto bg-canvas py-5 md:p-6 print:overflow-visible print:bg-white print:p-0">

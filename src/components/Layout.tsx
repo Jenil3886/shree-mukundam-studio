@@ -15,11 +15,16 @@ const navPaths: Record<string, string> = {
     'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M16 3a4 4 0 0 1 0 8 M22 21v-2a4 4 0 0 0-3-3.9 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
   '/estimates': 'M5 3h10l4 4v14H5z M9 11h6 M9 15h6 M9 7h2',
   '/bookings': 'M4 5h16v16H4z M8 3v4 M16 3v4 M4 11h16 M8 15l2 2 5-3',
+  '/assignments': 'M5 5h14v16H5z M9 3h6v4H9z M8 13l3 3 5-6',
   '/calendar': 'M4 5h16v16H4z M8 3v4 M16 3v4 M4 11h16',
   '/delivery': 'M3 7h18v14H3z M3 7l3-4h12l3 4 M9 12l3 3 4-4',
   '/payments': 'M3 6h18v14H3z M3 10h18 M7 15h4',
+  '/team-payments': 'M3 6h18v14H3z M3 11h18 M8 6V3h8v3 M10 15h4',
   '/expenses': 'M5 3h14v18l-3-2-4 2-4-2-3 2z M9 7h6 M9 11h6 M9 15h3',
   '/profit-loss': 'M4 3v18h17 M8 16l4-5 4 2 5-7',
+  '/team-members':
+    'M14 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M2 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2 M17 5a3 3 0 0 1 0 6 M18 14q4 1 4 6',
+  '/activity-log': 'M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v5l4 2',
   '/team':
     'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M16 3a4 4 0 0 1 0 8 M18 8h4 M20 6v4 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
   '/settings':
@@ -58,13 +63,16 @@ const groups = [
     label: 'Shoot work',
     links: [
       ['Calendar', '/calendar'],
+      ['Work Assignments', '/assignments'],
       ['Editing & Delivery', '/delivery'],
+      ['Team Members', '/team-members'],
     ],
   },
   {
     label: 'Accounts',
     links: [
       ['Payments', '/payments'],
+      ['Team Payments', '/team-payments'],
       ['Expenses', '/expenses'],
       ['Profit & Loss', '/profit-loss'],
     ],
@@ -73,6 +81,7 @@ const groups = [
     label: 'Administration',
     links: [
       ['Team & Access', '/team'],
+      ['Activity Log', '/activity-log'],
       ['Settings', '/settings'],
     ],
   },
@@ -108,20 +117,22 @@ function Navigation({
             <h2 className="eyebrow mb-2 px-3">{label}</h2>
           )}
           <ul className="space-y-0.5">
-            {links.map(([title, to]) => (
-              <li key={to}>
-                <NavLink
-                  to={to}
-                  className={({ isActive }) =>
-                    'studio-nav-link' + (isActive ? ' is-active' : '')
-                  }
-                  onClick={onNavigate}
-                >
-                  <NavIcon path={to} />
-                  {title}
-                </NavLink>
-              </li>
-            ))}
+            {links
+              .filter(([, to]) => owner || to !== '/team-payments')
+              .map(([title, to]) => (
+                <li key={to}>
+                  <NavLink
+                    to={to}
+                    className={({ isActive }) =>
+                      'studio-nav-link' + (isActive ? ' is-active' : '')
+                    }
+                    onClick={onNavigate}
+                  >
+                    <NavIcon path={to} />
+                    {title}
+                  </NavLink>
+                </li>
+              ))}
           </ul>
         </div>
       ))}
@@ -177,7 +188,9 @@ export default function Layout({
   const section = groups.find((group) =>
     group.links.some(
       ([, path]) =>
-        location.pathname === path || location.pathname.startsWith(path + '/'),
+        (owner || path !== '/team-payments') &&
+        (location.pathname === path ||
+          location.pathname.startsWith(path + '/')),
     ),
   );
 

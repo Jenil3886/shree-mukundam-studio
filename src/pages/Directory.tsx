@@ -1,3 +1,5 @@
+import { Billing } from './Billing';
+import { JobLinks } from './Editing';
 import { Tabs } from '../components/controls/Fields';
 import { Button, Input, Textarea } from '../components/controls/Fields';
 import { DatePicker, Combobox, Option, Select } from '../components/controls';
@@ -15,7 +17,6 @@ import {
   DialogActions,
   Field,
   Heading,
-  Metric,
   Missing,
   Panel,
   Rows,
@@ -64,8 +65,8 @@ export function Clients() {
           head={[
             'Client & Contact',
             'Linked Bookings',
-            'Total Paid',
-            'Outstanding',
+            'Booking payments',
+            'Booking balance',
           ]}
           filtered={!!query.trim()}
           emptyLabel="No clients yet."
@@ -137,9 +138,6 @@ export function ClientProfile() {
   const c = data.clients.find((c) => c.id === id);
   if (!c) return <Missing label="Client not found" />;
   const bookings = data.bookings.filter((b) => b.clientId === id);
-  const payments = data.payments.filter((p) =>
-    bookings.some((b) => b.id === p.bookingId),
-  );
   return (
     <>
       <Link to="/clients" className="text-accent">
@@ -154,27 +152,13 @@ export function ClientProfile() {
           </Action>
         }
       />
-      <p className="quiet">
-        {c.phone} · {c.couple} · {c.address}
-      </p>
-      <div className="grid grid-cols-3 gap-3">
-        <Metric
-          title="Total Billed"
-          value={money(
-            bookings
-              .filter((b) => b.status !== 'Cancelled')
-              .reduce((a, b) => a + b.total, 0),
-          )}
-        />
-        <Metric
-          title="Paid"
-          value={money(payments.reduce((a, p) => a + p.amount, 0))}
-        />
-        <Metric
-          title="Outstanding"
-          value={money(bookings.reduce((a, b) => a + outstanding(data, b), 0))}
-        />
-      </div>
+      <JobLinks clientId={c.id} />
+      {(c.phone || c.couple || c.address) && (
+        <p className="quiet">
+          {[c.phone, c.couple, c.address].filter(Boolean).join(' · ')}
+        </p>
+      )}
+      <Billing clientId={c.id} />
       <Panel title="Linked Bookings">
         <Rows
           head={['Booking', 'Schedule', 'Balance due']}
@@ -197,28 +181,6 @@ export function ClientProfile() {
               q.accepted ? 'Accepted' : 'Draft',
               money(quoteTotal(q.versions.at(-1)!)),
             ])}
-        />
-      </Panel>
-      <Panel
-        title="Payments"
-        action={
-          bookings[0] && (
-            <Action
-              to={'/bookings/' + bookings[0].id + '?tab=payments&payment=1'}
-            >
-              + Record Payment
-            </Action>
-          )
-        }
-      >
-        <Rows
-          head={['Date', 'Mode', 'Amount', 'Receipt']}
-          rows={payments.map((p) => [
-            dateLabel(p.date),
-            p.mode,
-            money(p.amount),
-            <Action to={'/documents/' + p.receiptId}>View Receipt</Action>,
-          ])}
         />
       </Panel>
     </>

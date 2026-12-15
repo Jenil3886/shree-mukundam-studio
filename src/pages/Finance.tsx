@@ -11,7 +11,6 @@ import { Select, Option, Combobox, DatePicker } from '../components/controls';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  Action,
   Dialog,
   DialogActions,
   Field,
@@ -21,17 +20,14 @@ import {
   Rows,
   csv,
 } from '../components/ui';
-import PaymentDialog from '../components/PaymentDialog';
+
 import {
-  dateLabel,
   expensesFor,
   expensesPaid,
   money,
   netReceived,
-  onMilestone,
   outstanding,
   today,
-  type Booking,
   type Expense,
 } from '../data/model';
 import { useStudio } from '../data/store';
@@ -46,162 +42,7 @@ const periods = [
 function inPeriod(date: string, { start, end }: DateRange) {
   return (!start || date >= start) && (!end || date <= end);
 }
-export function Payments() {
-  const { data } = useStudio();
-  const [period, setPeriod] = useState(allDates);
-  const [tab, setTab] = useState('Received');
-  const [booking, setBooking] = useState<Booking>();
-  const [params, setParams] = useSearchParams();
-  const [picker, setPicker] = useState(params.has('new'));
-  const list = data.payments.filter((p) => inPeriod(p.date, period));
-  const dues = data.bookings
-    .filter((b) => b.status !== 'Cancelled')
-    .flatMap((b) =>
-      b.milestones.map((m) => ({
-        booking: b,
-        m,
-        due: m.amount - onMilestone(data, b.id, m.id),
-      })),
-    )
-    .filter((item) => item.due > 0);
-  return (
-    <>
-      <Heading
-        title="Payments & Outstanding"
-        eyebrow="Collections & Milestones"
-        actions={
-          <>
-            <DateRangePicker
-              value={period}
-              onValueChange={setPeriod}
-              presets={periods}
-            />
-            <Button
-              className="btn"
-              onClick={() =>
-                csv('payments', [
-                  ['Date', 'Type', 'Receipt', 'Amount'],
-                  ...list.map((p) => [
-                    p.date,
-                    p.kind,
-                    data.documents.find((d) => d.id === p.receiptId)?.number ??
-                      '',
-                    p.amount,
-                  ]),
-                ])
-              }
-            >
-              Export CSV
-            </Button>
-            <Button className="btn primary" onClick={() => setPicker(true)}>
-              + Record Payment
-            </Button>
-          </>
-        }
-      />
-      <div className="grid grid-cols-2 gap-3">
-        <Metric
-          title="Total Received"
-          value={money(list.reduce((a, p) => a + p.amount, 0))}
-        />
-        <Metric
-          title="Balances to Collect"
-          value={money(dues.reduce((a, d) => a + d.due, 0))}
-        />
-      </div>
-      <Panel>
-        <Tabs
-          values={['Received', 'Balances to Collect']}
-          value={tab}
-          onChange={setTab}
-          label="Payment views"
-        />
-        {tab === 'Received' ? (
-          <Rows
-            head={['Date', 'Client & Booking', 'Method', 'Receipt', 'Amount']}
-            filtered={period.preset !== 0}
-            emptyLabel="No payments recorded yet."
-            rows={list
-              .slice()
-              .reverse()
-              .map((p) => {
-                const b = data.bookings.find((b) => b.id === p.bookingId);
-                return [
-                  dateLabel(p.date),
-                  <Link
-                    className="font-semibold hover:underline"
-                    to={'/bookings/' + p.bookingId}
-                  >
-                    {data.clients.find((c) => c.id === b?.clientId)?.name}
-                    <small className="quiet block">
-                      {data.documents.find((d) => d.id === b?.orderId)?.number}{' '}
-                      · {p.kind}
-                    </small>
-                  </Link>,
-                  p.mode,
-                  <Action to={'/documents/' + p.receiptId}>
-                    {data.documents.find((d) => d.id === p.receiptId)?.number ??
-                      'Receipt'}
-                  </Action>,
-                  money(p.amount),
-                ];
-              })}
-          />
-        ) : (
-          <Rows
-            head={['Client & Milestone', 'Agreed', 'Remaining', 'Action']}
-            rows={dues.map(({ booking, m, due }) => [
-              data.clients.find((c) => c.id === booking.clientId)?.name +
-                ' · ' +
-                m.label,
-              money(m.amount),
-              money(due),
-              <Button className="btn" onClick={() => setBooking(booking)}>
-                Record Payment
-              </Button>,
-            ])}
-          />
-        )}
-      </Panel>
-      {picker && (
-        <Dialog
-          title="Choose Booking"
-          onClose={() => {
-            setPicker(false);
-            setParams({});
-          }}
-        >
-          <div className="stack">
-            {data.bookings.map((b) => (
-              <Button
-                className="btn"
-                key={b.id}
-                onClick={() => {
-                  setPicker(false);
-                  setBooking(b);
-                }}
-              >
-                {data.clients.find((c) => c.id === b.clientId)?.name} ·{' '}
-                {data.documents.find((d) => d.id === b.orderId)?.number} ·{' '}
-                {money(outstanding(data, b))} due
-              </Button>
-            ))}
-            {!data.bookings.length && (
-              <Action to="/bookings">No bookings yet</Action>
-            )}
-          </div>
-        </Dialog>
-      )}
-      {booking && (
-        <PaymentDialog
-          booking={booking}
-          onClose={() => setBooking(undefined)}
-        />
-      )}
-    </>
-  );
-}
-
+export { Billing as Payments } from './Billing';
 export function Expenses() {
   const { data, run } = useStudio();
   const [params, setParams] = useSearchParams();
@@ -234,7 +75,7 @@ export function Expenses() {
     <>
       <Heading
         title="Expenses"
-        eyebrow="Cost Tracking & Vendor Payables"
+        eyebrow="Vendor costs only · Do not enter team reimbursements twice"
         actions={
           <>
             <DateRangePicker
@@ -306,7 +147,7 @@ export function Expenses() {
           rows={rows.map((e) => {
             const b = data.bookings.find((b) => b.id === e.bookingId);
             return [
-              e.vendor + ' · ' + e.category,
+              [e.vendor, e.category, e.reference].filter(Boolean).join(' · '),
               b ? (
                 <Link className="underline" to={'/bookings/' + b.id}>
                   {data.clients.find((c) => c.id === b.clientId)?.name}
@@ -341,6 +182,7 @@ export function Expenses() {
               if (!vendor || !Number.isFinite(total) || total <= 0) return;
               const result = await run({
                 type: 'expense.create',
+                reference: String(f.get('reference')).trim() || undefined,
                 bookingId: String(f.get('booking')),
                 vendor,
                 category: String(f.get('category')),
@@ -367,6 +209,9 @@ export function Expenses() {
                   </Option>
                 ))}
               </Combobox>
+            </Field>
+            <Field label="Receipt reference (optional)">
+              <Input name="reference" maxLength={300} />
             </Field>
             <Field label="Vendor name">
               <Input required name="vendor" />
@@ -517,7 +362,7 @@ export function ProfitLoss() {
     <>
       <Heading
         title="Profit & Loss"
-        eyebrow="Studio Profitability"
+        eyebrow="Photography only · Excludes standalone editing and private team costs"
         actions={
           <>
             <DateRangePicker
@@ -548,7 +393,7 @@ export function ProfitLoss() {
                   ['Completed booking value', completedValue],
                   ['Completed direct expenses', direct],
                   ['Studio overhead', overhead],
-                  ['Net Studio Profit', completedValue - direct - overhead],
+                  ['Photography result', completedValue - direct - overhead],
                   ['Vendor Payable', vendor],
                 ])
               }
@@ -591,13 +436,13 @@ export function ProfitLoss() {
               ['Completed bookings', money(completedValue)],
               ['Direct expenses', money(-direct)],
               ['Studio overhead', money(-overhead)],
-              ['Net Studio Profit', money(completedValue - direct - overhead)],
+              ['Photography result', money(completedValue - direct - overhead)],
             ]}
           />
         </Panel>
         <Panel title="Cash Collected & Vendor Payables">
           <Metric
-            title="Cash Received"
+            title="Net client cash · all projects and advances"
             value={money(
               data.payments
                 .filter((p) => inPeriod(p.date, period))

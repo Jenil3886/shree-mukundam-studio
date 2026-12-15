@@ -40,11 +40,16 @@ import {
   EstimateEditor,
   EstimateDetails,
 } from './pages/Estimates';
-import BookingDetails, { DeliveryPage } from './pages/Booking';
+import DeliveryPage, { EditingDetail } from './pages/Editing';
+import BookingDetails from './pages/Booking';
 import { Calendar, ShootDetails } from './pages/Calendar';
+import TeamPayments, { TeamDocument } from './pages/TeamPayments';
 import { Expenses, Payments, ProfitLoss } from './pages/Finance';
 import { Dashboard, StudioSettings } from './pages/Workspace';
 import Documents from './pages/Documents';
+import Assignments, { AssignmentDetails } from './pages/Assignments';
+import TeamMembers, { MemberProfile } from './pages/TeamMembers';
+import ActivityLog from './pages/ActivityLog';
 import TeamAccess from './pages/TeamAccess';
 
 const screens = [
@@ -58,9 +63,14 @@ const screens = [
   { path: '/estimates/new', title: 'New Estimate', Page: EstimateEditor },
   { path: '/estimates/:id', title: 'Estimate Details', Page: EstimateDetails },
   { path: '/estimates/:id/edit', title: 'Edit Estimate', Page: EstimateEditor },
+  { path: '/assignments', title: 'Work Assignments', Page: Assignments },
+  { path: '/assignments/:id', title: 'Assignment', Page: AssignmentDetails },
   { path: '/calendar', title: 'Shoot Calendar', Page: Calendar },
   { path: '/calendar/:id', title: 'Shoot Details', Page: ShootDetails },
+  { path: '/delivery/:id', title: 'Editing Job', Page: EditingDetail },
   { path: '/delivery', title: 'Editing & Delivery', Page: DeliveryPage },
+  { path: '/team-payments', title: 'Team Payments', Page: TeamPayments },
+  { path: '/team-payments/:id', title: 'Team document', Page: TeamDocument },
   { path: '/payments', title: 'Payments & Outstanding', Page: Payments },
   { path: '/expenses', title: 'Expenses', Page: Expenses },
   { path: '/profit-loss', title: 'Profit & Loss', Page: ProfitLoss },
@@ -69,6 +79,9 @@ const screens = [
     title: 'Studio Settings & Team Access',
     Page: StudioSettings,
   },
+  { path: '/team-members', title: 'Team Members', Page: TeamMembers },
+  { path: '/team-members/:id', title: 'Team Member', Page: MemberProfile },
+  { path: '/activity-log', title: 'Activity Log', Page: ActivityLog },
   { path: '/team', title: 'Team & Access', Page: TeamAccess },
   { path: '/documents/:id', title: 'Document Preview', Page: Documents },
 ];
@@ -300,6 +313,7 @@ function Workspace({
         {role === 'editor' ? (
           <>
             <Route path="/delivery" element={<DeliveryPage />} />
+            <Route path="/delivery/:id" element={<EditingDetail />} />
             <Route
               path="*"
               element={
@@ -317,7 +331,10 @@ function Workspace({
               .filter(
                 ({ path }) =>
                   role === 'owner' ||
-                  (path !== '/settings' && path !== '/team'),
+                  (path !== '/settings' &&
+                    path !== '/team' &&
+                    !path.startsWith('/team-payments') &&
+                    path !== '/activity-log'),
               )
               .map(({ path, Page }) => (
                 <Route key={path} path={path} element={<Page />} />

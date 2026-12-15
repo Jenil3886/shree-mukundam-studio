@@ -1,0 +1,72 @@
+/* The available panel width changes when the Studio sidebar opens. */
+.team-account {
+  container-type: inline-size;
+}
+.team-account .record-list :is(th, td):nth-child(n + 3):nth-child(-n + 7) {
+  font-variant-numeric: tabular-nums;
+}
+@container (width < 960px) {
+  .team-account .team-work .record-list table,
+  .team-account .team-work .record-list tbody {
+    display: grid;
+    gap: 12px;
+  }
+  .team-account .team-work .record-list thead {
+    display: none;
+  }
+  .team-account .team-work .record-list tr {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid rgb(var(--line));
+    border-radius: 8px;
+  }
+  .team-account .team-work .record-list tr td {
+    padding: 0;
+    text-align: left;
+    min-width: 0;
+  }
+  .team-account .team-work .record-list tr td:first-child {
+    grid-column: span 2;
+  }
+  .team-account .team-work .record-list tr td:nth-child(2) {
+    grid-column: span 1;
+  }
+  .team-account .team-work .record-list tr td:last-child {
+    grid-area: 1/4/2/6;
+    justify-self: end;
+  }
+  .team-account
+    .team-work
+    .record-list
+    tr
+    td:nth-child(n + 3):not(:last-child)
+    > span:first-child {
+    display: block;
+    margin: 0 0 2px;
+  }
+  .team-account .team-work .record-list tr td:nth-child(2) > span:first-child,
+  .team-account .team-work .record-list tr td:last-child > span:first-child {
+    display: none;
+  }
+}
+@container (width < 540px) {
+  .team-account .team-work .record-list tr {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .team-account .team-work .record-list tr td:last-child {
+    grid-area: auto/1/auto/-1;
+    justify-self: stretch;
+  }
+  .team-account .team-work .record-list tr td:last-child > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  .team-account .team-work .record-list tr td:last-child details[open] {
+    flex-basis: 100%;
+  }
+}

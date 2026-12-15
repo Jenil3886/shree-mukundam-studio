@@ -1,9 +1,10 @@
+import { useQuery } from '../data/directory';
 import { NumberInput } from '../components/controls/NumberInput';
 import { numericDraftError } from '../data/numericInput';
 import WorkspaceIcon from '../components/WorkspaceIcon';
 import { Tabs } from '../components/controls/Fields';
 import { Button, Input, Textarea } from '../components/controls/Fields';
-import { Select, Option } from '../components/controls';
+
 import { DeliverablesEditor } from '../components/DeliverablesEditor';
 import { useState } from 'react';
 import { portfolioUrl } from './SignIn';
@@ -35,13 +36,10 @@ export function Dashboard() {
   const received = data.payments
     .filter((p) => p.date.startsWith(currentMonth))
     .reduce((a, p) => a + p.amount, 0);
-  const deliveries = data.bookings
-    .filter((b) => b.status === 'Confirmed')
-    .flatMap((b) =>
-      b.deliverables
-        .filter((d) => d.stage !== 'Delivered')
-        .map((d) => ({ b, d })),
-    );
+  const queue = useQuery<{
+    items: { name: string; client: string; id: string; stage: string }[];
+  }>('editing?active=1');
+  const deliveries = queue.data?.items || [];
   const balanceBookings = data.bookings
     .filter((b) => outstanding(data, b) > 0)
     .sort((a, b) => outstanding(data, b) - outstanding(data, a));
@@ -65,7 +63,7 @@ export function Dashboard() {
       to: '/payments',
     },
     {
-      title: 'Outstanding payments',
+      title: 'Booking balances',
       value: money(balances),
       icon: 'balance',
       to: '/payments',
@@ -203,7 +201,7 @@ export function Dashboard() {
           <div className="crm-operation">
             <header>
               <WorkspaceIcon name="balance" />
-              <h3>Outstanding payments</h3>
+              <h3>Booking balances</h3>
               <Link to="/payments?new=1">
                 Record <span aria-hidden="true">↗</span>
               </Link>
@@ -237,7 +235,7 @@ export function Dashboard() {
                 </Link>
               ))
             ) : (
-              <p className="crm-empty">All client balances are settled.</p>
+              <p className="crm-empty">All booking balances are settled.</p>
             )}
           </div>
           <div className="crm-operation">
@@ -249,26 +247,26 @@ export function Dashboard() {
               </Link>
             </header>
             {deliveries.length ? (
-              deliveries.slice(0, 3).map(({ b, d }) => (
+              deliveries.slice(0, 3).map((d) => (
                 <Link
                   className="queue-link"
-                  key={b.id + d.id}
-                  to={'/bookings/' + b.id + '?tab=delivery'}
+                  key={d.id}
+                  to={'/delivery/' + d.id}
                 >
                   <span>
                     <strong className="block">{d.name}</strong>
-                    <small className="quiet">
-                      {
-                        data.clients.find((client) => client.id === b.clientId)
-                          ?.name
-                      }
-                    </small>
+                    <small className="quiet">{d.client}</small>
                   </span>
                   <span className="status-chip status-pending">{d.stage}</span>
                 </Link>
               ))
             ) : (
-              <p className="crm-empty">No delivery work pending.</p>
+              <p className="crm-empty">
+                {queue.error ||
+                  (queue.loading
+                    ? 'Checking jobs…'
+                    : 'No delivery work pending.')}
+              </p>
             )}
           </div>
         </section>
@@ -488,77 +486,15 @@ export function StudioSettings() {
         )}
         {tab === 'Team & Role Views' && (
           <Panel
-            title="Team & Access"
-            action={
-              <Button
-                className="btn"
-                type="button"
-                onClick={() =>
-                  set({
-                    team: [
-                      ...draft.team,
-                      { id: uid(), name: '', role: 'Editor' },
-                    ],
-                  })
-                }
-              >
-                Add Team Member
-              </Button>
-            }
+            title="Team Members"
+            action={<Action to="/team-members">Open directory</Action>}
           >
-            <p>
-              Editors can update their assigned selections and designs. Owner
-              approval is required for print and delivery.
-            </p>
-            {draft.team.map((member) => (
-              <div
-                key={member.id}
-                className="grid items-end gap-3 md:grid-cols-[1fr_1fr_auto]"
-              >
-                <Field label="Name">
-                  <Input
-                    required
-                    value={member.name}
-                    onChange={(e) =>
-                      set({
-                        team: draft.team.map((x) =>
-                          x.id === member.id
-                            ? { ...x, name: e.target.value }
-                            : x,
-                        ),
-                      })
-                    }
-                  />
-                </Field>
-                <Field label="Role">
-                  <Select
-                    value={member.role}
-                    onValueChange={(selectedValue) =>
-                      set({
-                        team: draft.team.map((x) =>
-                          x.id === member.id
-                            ? { ...x, role: selectedValue }
-                            : x,
-                        ),
-                      })
-                    }
-                  >
-                    <Option>Owner</Option>
-                    <Option>Editor</Option>
-                    <Option>Freelancer</Option>
-                  </Select>
-                </Field>
-                <Button
-                  type="button"
-                  className="btn"
-                  onClick={() =>
-                    set({ team: draft.team.filter((x) => x.id !== member.id) })
-                  }
-                >
-                  Remove
-                </Button>
-              </div>
-            ))}
+            Manage professional profiles and availability in Team Members.
+            Manage logins and Editor assignments in{' '}
+            <Link className="underline" to="/team">
+              Team & Access
+            </Link>
+            .
           </Panel>
         )}
       </form>

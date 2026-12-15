@@ -36,14 +36,6 @@ type Session = {
   createdAt?: string;
   expiresAt: string;
 };
-type Audit = {
-  actor?: string;
-  action: string;
-  target?: string;
-  result: string;
-  timestamp: string;
-};
-
 const roles = ['owner', 'manager', 'editor', 'portfolio-editor'] as const;
 const date = (value?: string) =>
   value ? new Date(value).toLocaleString() : '—';
@@ -60,7 +52,6 @@ export default function TeamAccess() {
   const [members, setMembers] = useState<Member[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
-  const [audit, setAudit] = useState<Audit[]>([]);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -81,21 +72,19 @@ export default function TeamAccess() {
         controller.signal,
       ),
       studioRequest<Session[]>('team/sessions', undefined, controller.signal),
-      studioRequest<Audit[]>('audit', undefined, controller.signal),
     ])
-      .then(([a, b, c, d]) => {
+      .then(([a, b, c]) => {
         if (controller.signal.aborted) return;
         setMembers(a);
         setInvitations(b);
         setSessions(c);
-        setAudit(d);
       })
       .catch((cause) => {
         if (!controller.signal.aborted)
           setError(
             cause instanceof Error
               ? cause.message
-              : 'Could not load access history.',
+              : 'Could not load team access.',
           );
       });
     return () => controller.abort();
@@ -290,6 +279,16 @@ export default function TeamAccess() {
               >
                 <Option value="">No editor assignment</Option>
                 {data.settings.team
+                  .filter(
+                    (person) =>
+                      person.id === member.memberId && person.role !== 'Editor',
+                  )
+                  .map((person) => (
+                    <Option key={person.id} value={person.id}>
+                      {'Linked · ' + person.name}
+                    </Option>
+                  ))}
+                {data.settings.team
                   .filter((person) => person.role === 'Editor')
                   .map((person) => (
                     <Option key={person.id} value={person.id}>
@@ -446,19 +445,6 @@ export default function TeamAccess() {
         >
           Sign out all my devices
         </Button>
-      </Panel>
-      <Panel title="Access history">
-        <div className="grid gap-2">
-          {audit.map((item, index) => (
-            <p
-              key={`${item.timestamp}-${index}`}
-              className="border-b border-line pb-2 text-sm"
-            >
-              {date(item.timestamp)} · {item.action} · {item.actor || 'System'}{' '}
-              → {item.target || '—'} · {item.result}
-            </p>
-          ))}
-        </div>
       </Panel>
     </div>
   );
