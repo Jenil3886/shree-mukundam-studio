@@ -1,3 +1,5 @@
+import { NumberInput } from './controls/NumberInput';
+import { draftAmount } from '../data/numericInput';
 import { Input, Button } from './controls/Fields';
 import { Select, Option, Combobox, DatePicker } from './controls';
 import { useState } from 'react';
@@ -24,7 +26,8 @@ export default function PaymentDialog({
   const { data, run } = useStudio();
   const navigate = useNavigate();
   const [type, setType] = useState<Payment['kind']>('Payment');
-  const [amount, setAmount] = useState(0);
+  const [amountDraft, setAmount] = useState('');
+  const amount = draftAmount(amountDraft);
   const [milestoneId, setMilestoneId] = useState(
     booking.milestones[0]?.id ?? '',
   );
@@ -117,14 +120,13 @@ export default function PaymentDialog({
         )}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Amount (₹)" error={amountError}>
-            <Input
-              type="number"
+            <NumberInput
               required
-              min=".01"
-              step=".01"
+              min={0.01}
+              decimals={2}
               max={Math.max(0, maximum)}
-              value={amount || ''}
-              onChange={(e) => setAmount(Number(e.target.value))}
+              value={amountDraft}
+              onChange={(e) => setAmount(e.target.value)}
             />
           </Field>
           <Field label="Date">

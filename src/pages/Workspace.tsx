@@ -1,3 +1,5 @@
+import { NumberInput } from '../components/controls/NumberInput';
+import { numericDraftError } from '../data/numericInput';
 import WorkspaceIcon from '../components/WorkspaceIcon';
 import { Tabs } from '../components/controls/Fields';
 import { Button, Input, Textarea } from '../components/controls/Fields';
@@ -278,6 +280,9 @@ export function Dashboard() {
 export function StudioSettings() {
   const { data, run, saving } = useStudio();
   const [draft, setDraft] = useState(data.settings);
+  const [packagePrices, setPackagePrices] = useState<Record<string, string>>(
+    {},
+  );
   const [tab, setTab] = useState('Branding & Numbering');
   const [message, setMessage] = useState('');
   const set = (patch: Partial<Settings>) => {
@@ -315,7 +320,29 @@ export function StudioSettings() {
         onSubmit={async (e) => {
           e.preventDefault();
           setMessage('');
-          if (await run({ type: 'settings.save', settings: draft }))
+          const packages = draft.packages.map((item) => ({
+            ...item,
+            price: Number(packagePrices[item.id] ?? item.price),
+          }));
+          if (
+            draft.packages.some((item) => {
+              const price = packagePrices[item.id];
+              return (
+                price !== undefined &&
+                (!price || numericDraftError(price, { decimals: 2 }))
+              );
+            })
+          ) {
+            setTab('Service Packages');
+            setMessage('Enter a valid price for each service package.');
+            return;
+          }
+          if (
+            await run({
+              type: 'settings.save',
+              settings: { ...draft, packages },
+            })
+          )
             setMessage('Settings saved.');
         }}
       >
@@ -411,21 +438,18 @@ export function StudioSettings() {
                   />
                 </Field>
                 <Field label="Package price (₹)">
-                  <Input
-                    type="number"
+                  <NumberInput
                     required
-                    min="0"
-                    step=".01"
-                    value={p.price}
-                    onChange={(e) =>
-                      set({
-                        packages: draft.packages.map((x) =>
-                          x.id === p.id
-                            ? { ...p, price: Number(e.target.value) }
-                            : x,
-                        ),
-                      })
-                    }
+                    decimals={2}
+                    value={packagePrices[p.id] ?? String(p.price)}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setPackagePrices((prices) => ({
+                        ...prices,
+                        [p.id]: value,
+                      }));
+                      setMessage('');
+                    }}
                   />
                 </Field>
                 <div className="md:col-span-full">

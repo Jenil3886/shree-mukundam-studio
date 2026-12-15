@@ -102,6 +102,17 @@ test(
           await month.press('Enter');
           await modal.getByRole('button', { name: 'Next year' }).click();
           await modal.getByRole('button', { name: 'Jan', exact: true }).click();
+          const startTime = modal.getByLabel('Start time', { exact: true });
+          assert.match(await startTime.textContent(), /11:30 PM/);
+          await startTime.press('Enter');
+          const clock = page.locator('.control-popup:popover-open');
+          await clock.getByLabel('Hour', { exact: true }).selectOption('12');
+          await clock.getByLabel('Minute', { exact: true }).selectOption('0');
+          await clock
+            .getByLabel('AM or PM', { exact: true })
+            .selectOption('PM');
+          await clock.getByRole('button', { name: 'Use time' }).click();
+          assert.match(await startTime.textContent(), /12:00 PM/);
           await modal.getByRole('button', { name: 'Save schedule' }).click();
           assert.deepEqual(
             JSON.parse(await modal.locator('output').textContent()),
@@ -110,7 +121,7 @@ test(
               client: 'second',
               date: '2024-02-29',
               month: '2025-01',
-              start: '23:30',
+              start: '12:00',
               end: '00:30',
             },
           );
@@ -166,7 +177,9 @@ test(
           await page.mouse.click(outside.x, outside.y);
           await modal.waitFor({ state: 'hidden' });
           await opener.click();
-          await modal.getByLabel('Start time', { exact: true }).fill('22:30');
+          await startTime.click();
+          await clock.getByLabel('Hour', { exact: true }).selectOption('10');
+          await clock.getByRole('button', { name: 'Use time' }).click();
           await modal
             .getByRole('button', { name: 'Close', exact: true })
             .click();

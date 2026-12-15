@@ -1,8 +1,13 @@
+import { NumberInput } from './controls/NumberInput';
 import { Checkbox, Input, Button } from './controls/Fields';
 import { useState } from 'react';
 import { Field } from './ui';
 import { uid, type DeliverableSelection } from '../data/model';
-import { deliverableOptions } from '../data/deliverables';
+import {
+  deliverableOptions,
+  durationLabel,
+  newDeliverable,
+} from '../data/deliverables';
 
 export function DeliverablesEditor({
   value,
@@ -38,12 +43,7 @@ export function DeliverablesEditor({
                 ]
               : [
                   ['quantity', 'Quantity'],
-                  [
-                    'duration',
-                    kind === 'Reels'
-                      ? 'Duration per reel (e.g. 30–60 seconds)'
-                      : 'Duration (e.g. 3–5 minutes)',
-                  ],
+                  ['duration', durationLabel(kind)],
                 ];
         return (
           <fieldset className="deliverable-option stack" key={kind}>
@@ -54,10 +54,8 @@ export function DeliverablesEditor({
                   if (e.target.checked)
                     onChange([
                       ...value,
-                      remembered.find((entry) => entry.kind === kind) ?? {
-                        id: uid(),
-                        kind,
-                      },
+                      remembered.find((entry) => entry.kind === kind) ??
+                        newDeliverable(kind, uid()),
                     ]);
                   else if (item) {
                     setRemembered((old) => [
@@ -71,13 +69,26 @@ export function DeliverablesEditor({
               {kind}
             </label>
             {item && (
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {fields.map(([key, label]) => (
                   <Field key={key} label={label}>
-                    <Input
-                      value={item[key] ?? ''}
-                      onChange={(e) => update(item, key, e.target.value)}
-                    />
+                    {key === 'quantity' ? (
+                      <NumberInput
+                        min={1}
+                        placeholder="1"
+                        value={item.quantity ?? ''}
+                        onChange={(e) => update(item, key, e.target.value)}
+                        onBlur={(e) => {
+                          if (!e.currentTarget.value && item.quantity === '')
+                            update(item, key, '1');
+                        }}
+                      />
+                    ) : (
+                      <Input
+                        value={item[key] ?? ''}
+                        onChange={(e) => update(item, key, e.target.value)}
+                      />
+                    )}
                   </Field>
                 ))}
               </div>

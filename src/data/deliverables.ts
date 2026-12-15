@@ -8,6 +8,52 @@ export const deliverableOptions = [
   'Edited Photos',
   'Photo Album',
 ] as const;
+type StandardDeliverable = (typeof deliverableOptions)[number];
+
+const guidance: Partial<
+  Record<StandardDeliverable, { label: string; minimum: string }>
+> = {
+  'Highlight Film': {
+    label: 'Duration (e.g. 3–5 minutes)',
+    minimum: '3 minutes',
+  },
+  Reels: {
+    label: 'Duration per reel (e.g. 30–60 seconds)',
+    minimum: '30 seconds',
+  },
+};
+
+export function durationLabel(kind: StandardDeliverable) {
+  return guidance[kind]?.label ?? 'Duration (include units)';
+}
+
+export function hasQuantity(kind: DeliverableSelection['kind']) {
+  return kind !== 'Custom' && kind !== 'Edited Photos';
+}
+
+export function newDeliverable(
+  kind: StandardDeliverable,
+  id: string,
+): DeliverableSelection {
+  const duration = guidance[kind]?.minimum;
+  return {
+    id,
+    kind,
+    ...(hasQuantity(kind) && { quantity: '1' }),
+    ...(duration && { duration }),
+  };
+}
+
+export function normalizeDeliverableQuantities(
+  items: DeliverableSelection[],
+): DeliverableSelection[] {
+  return items.map((item) =>
+    hasQuantity(item.kind) && !item.quantity?.trim()
+      ? { ...item, quantity: '1' }
+      : item,
+  );
+}
+
 export function deliverableSummary(item: DeliverableSelection): string {
   if (item.kind === 'Custom') return item.name?.trim() || '';
   if (item.kind === 'Edited Photos')

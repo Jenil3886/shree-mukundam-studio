@@ -1,3 +1,5 @@
+import { NumberInput } from '../components/controls/NumberInput';
+import { draftAmount } from '../data/numericInput';
 import { Tabs } from '../components/controls/Fields';
 import {
   DateRangePicker,
@@ -208,7 +210,7 @@ export function Expenses() {
   const [period, setPeriod] = useState(allDates);
   const [tab, setTab] = useState('All Expenses');
   const [error, setError] = useState('');
-  const [expenseAmount, setExpenseAmount] = useState(0);
+  const [expenseAmount, setExpenseAmount] = useState('');
   const [expenseBooking, setExpenseBooking] = useState(
     params.get('booking') ?? '',
   );
@@ -381,14 +383,13 @@ export function Expenses() {
             </Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Total cost (₹)">
-                <Input
+                <NumberInput
                   name="total"
-                  value={expenseAmount || ''}
-                  onChange={(e) => setExpenseAmount(Number(e.target.value))}
+                  value={expenseAmount}
+                  onChange={(e) => setExpenseAmount(e.target.value)}
                   required
-                  type="number"
-                  min=".01"
-                  step=".01"
+                  min={0.01}
+                  decimals={2}
                 />
               </Field>
               <Field label="Date">
@@ -431,7 +432,7 @@ export function Expenses() {
               )}
               <p>
                 <span>Cost / vendor payable</span>
-                <strong>{money(expenseAmount)}</strong>
+                <strong>{money(draftAmount(expenseAmount))}</strong>
               </p>
               <p className="text-sm text-muted">
                 Client balance stays unchanged. Record vendor payments
@@ -474,12 +475,11 @@ export function Expenses() {
               {pay.vendor} · {money(pay.total - expensesPaid(pay))} payable
             </p>
             <Field label="Amount (₹)">
-              <Input
+              <NumberInput
                 name="amount"
-                type="number"
                 required
-                min=".01"
-                step=".01"
+                min={0.01}
+                decimals={2}
                 max={pay.total - expensesPaid(pay)}
               />
             </Field>

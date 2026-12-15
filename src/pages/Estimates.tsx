@@ -1,3 +1,7 @@
+import { NumberInput } from '../components/controls/NumberInput';
+import { draftAmount } from '../data/numericInput';
+import { normalizeDeliverableQuantities } from '../data/deliverables';
+import { eventTimingError } from '../data/timeInput';
 import { Tabs } from '../components/controls/Fields';
 import {
   Input,
@@ -298,12 +302,38 @@ function EstimateForm({
           date: today(),
         },
   );
+  const [pricing, setPricing] = useState(() => ({
+    price: String(v.price),
+    extras: String(v.extras),
+    discount: String(v.discount),
+  }));
+  const pricedVersion = {
+    ...v,
+    price: draftAmount(pricing.price),
+    extras: draftAmount(pricing.extras),
+    discount: draftAmount(pricing.discount),
+  };
   const [selections, setSelections] = useState(() =>
     initialDeliverables(prior, pack?.deliverableSelections),
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const revision = (prior?.number ?? 0) + 1;
   function event(id: string, patch: Partial<Shoot>) {
+    const fieldErrors = [
+      ...('name' in patch ? [id + '-name'] : []),
+      ...('coverage' in patch ? [id + '-coverage'] : []),
+      ...('date' in patch || 'endDate' in patch
+        ? [id + '-end-date', id + '-end']
+        : []),
+      ...('start' in patch || 'end' in patch ? [id + '-end'] : []),
+    ];
+    if (fieldErrors.length)
+      setErrors((current) => {
+        if (!fieldErrors.some((key) => key in current)) return current;
+        const next = { ...current };
+        for (const key of fieldErrors) delete next[key];
+        return next;
+      });
     setVersion((current) => ({
       ...current,
       events: current.events.map((e) => (e.id === id ? { ...e, ...patch } : e)),
@@ -317,22 +347,18 @@ function EstimateForm({
     for (const item of v.events) {
       if (!item.name.trim())
         invalid[item.id + '-name'] = 'Enter the event name.';
-      if (item.endDate && (!item.date || item.endDate < item.date))
+      const timingError = eventTimingError(item);
+      if (timingError === 'end-date')
         invalid[item.id + '-end-date'] =
           'Choose an end date on or after the event date.';
-      if (
-        (!item.endDate || item.endDate === item.date) &&
-        item.start &&
-        item.end &&
-        item.start >= item.end
-      )
+      if (timingError === 'end')
         invalid[item.id + '-end'] =
           'Choose a later end time or select Ends next day.';
       if (!item.coverage.length)
         invalid[item.id + '-coverage'] =
           'Choose at least one type of coverage.';
     }
-    if (quoteTotal(v) < 0)
+    if (quoteTotal(pricedVersion) < 0)
       invalid['price-discount'] =
         'Discount cannot exceed the price and extras.';
     setErrors(invalid);
@@ -341,14 +367,15 @@ function EstimateForm({
       document.getElementById(first)?.focus();
       return;
     }
+    const deliverableSelections = normalizeDeliverableQuantities(
+      selections,
+    ).filter((item) => item.kind !== 'Custom' || item.name?.trim());
     onSave(c, {
-      ...v,
+      ...pricedVersion,
       number: revision,
       date: today(),
-      deliverables: deliverableSummaries(selections),
-      deliverableSelections: selections.filter(
-        (item) => item.kind !== 'Custom' || item.name?.trim(),
-      ),
+      deliverables: deliverableSummaries(deliverableSelections),
+      deliverableSelections,
     });
   }
   return (
@@ -601,16 +628,21 @@ function EstimateForm({
                   label={label + ' (₹)'}
                   error={errors['price-' + key]}
                 >
-                  <Input
-                    required
+                  <NumberInput
+                    required={key === 'price'}
                     id={'price-' + key}
-                    type="number"
-                    min="0"
-                    step=".01"
-                    value={v[key]}
-                    onChange={(e) =>
-                      setVersion({ ...v, [key]: Number(e.target.value) })
-                    }
+                    decimals={2}
+                    value={pricing[key]}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setPricing((current) => ({ ...current, [key]: value }));
+                      setErrors((current) => {
+                        if (!('price-discount' in current)) return current;
+                        const next = { ...current };
+                        delete next['price-discount'];
+                        return next;
+                      });
+                    }}
                   />
                 </Field>
               ))}
@@ -638,7 +670,10 @@ function EstimateForm({
               <li key={index}>{text}</li>
             ))}
           </ul>
-          <Metric title="Total Estimate" value={money(quoteTotal(v))} />
+          <Metric
+            title="Total Estimate"
+            value={money(quoteTotal(pricedVersion))}
+          />
           <p>
             {c.name || 'Client pending'} · {v.events.length} event(s)
           </p>
@@ -655,7 +690,9 @@ function EstimateForm({
         <div className="estimate-save-bar print-hidden">
           <div>
             <p className="text-xs text-muted">Estimate total</p>
-            <strong className="tabular-nums">{money(quoteTotal(v))}</strong>
+            <strong className="tabular-nums">
+              {money(quoteTotal(pricedVersion))}
+            </strong>
           </div>
           <Button className="btn primary" disabled={saving}>
             {saving ? 'Saving…' : prior ? 'Save Revision' : 'Save Draft'}

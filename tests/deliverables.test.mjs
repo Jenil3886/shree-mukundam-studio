@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import {
   deliverableSummaries,
   initialDeliverables,
+  newDeliverable,
+  normalizeDeliverableQuantities,
 } from '../src/data/deliverables.ts';
 
 test('deliverable summaries keep ranges, optional details, units and custom wording', () => {
@@ -64,5 +66,35 @@ test('legacy entries retain exact wording and package selections get independent
   assert.deepEqual(
     deliverableSummaries(items.filter((item) => item.kind !== 'Reels')),
     [],
+  );
+});
+
+test('new selections use existing duration guidance without inventing missing defaults', () => {
+  assert.deepEqual(newDeliverable('Highlight Film', 'film'), {
+    id: 'film',
+    kind: 'Highlight Film',
+    quantity: '1',
+    duration: '3 minutes',
+  });
+  assert.equal(newDeliverable('Reels', 'reels').duration, '30 seconds');
+  for (const kind of ['Full Video', 'Short Video', 'Photo Album']) {
+    const item = newDeliverable(kind, 'item');
+    assert.equal(item.quantity, '1');
+    assert.equal(item.duration, undefined);
+    assert.equal(item.size, undefined);
+  }
+  assert.deepEqual(newDeliverable('Edited Photos', 'photos'), {
+    id: 'photos',
+    kind: 'Edited Photos',
+  });
+  const prior = [
+    { id: 'a', kind: 'Highlight Film', quantity: '2', duration: '7 minutes' },
+  ];
+  assert.deepEqual(normalizeDeliverableQuantities(prior), prior);
+  assert.equal(
+    normalizeDeliverableQuantities([
+      { id: 'b', kind: 'Reels', quantity: '' },
+    ])[0].quantity,
+    '1',
   );
 });

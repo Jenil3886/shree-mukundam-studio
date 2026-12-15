@@ -1,3 +1,12 @@
+import {
+  formatClockTime,
+  hours,
+  minutes,
+  parseClockTime,
+  toApiTime,
+  twoDigits,
+  type Meridiem,
+} from '../../data/timeInput';
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Popup } from './Popup';
 import { FormValue, useFieldValue, type ValueProps } from './value';
@@ -456,16 +465,131 @@ export function MonthPicker(props: DateProps) {
   );
 }
 
-export function TimePicker({ onValueChange, ...props }: ValueProps) {
+function ClockOptions({
+  selected,
+  required,
+  pick,
+}: {
+  selected: string;
+  required?: boolean;
+  pick: (value: string) => void;
+}) {
+  const current = parseClockTime(selected);
+  const [hour, setHour] = useState(current?.hour ?? 9);
+  const [minute, setMinute] = useState(current?.minute ?? 0);
+  const [period, setPeriod] = useState<Meridiem>(current?.period ?? 'AM');
+
   return (
-    <input
-      {...props}
-      type="text"
-      placeholder={props.placeholder ?? 'HH:MM'}
-      maxLength={5}
-      pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]"
-      title="Use 24-hour time, for example 09:30 or 23:15."
-      onChange={(event) => onValueChange?.(event.target.value)}
-    />
+    <div className="grid gap-3 p-2">
+      <div className="grid grid-cols-3 gap-2">
+        <label className="grid gap-1 text-xs font-medium">
+          Hour
+          <select
+            data-initial-focus
+            aria-label="Hour"
+            value={hour}
+            onChange={(event) => setHour(Number(event.target.value))}
+          >
+            {hours.map((value) => (
+              <option key={value} value={value}>
+                {twoDigits(value)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="grid gap-1 text-xs font-medium">
+          Minute
+          <select
+            aria-label="Minute"
+            value={minute}
+            onChange={(event) => setMinute(Number(event.target.value))}
+          >
+            {minutes.map((value) => (
+              <option key={value} value={value}>
+                {twoDigits(value)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="grid gap-1 text-xs font-medium">
+          AM or PM
+          <select
+            aria-label="AM or PM"
+            value={period}
+            onChange={(event) => setPeriod(event.target.value as Meridiem)}
+          >
+            <option>AM</option>
+            <option>PM</option>
+          </select>
+        </label>
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        {!required && (
+          <button type="button" className="btn" onClick={() => pick('')}>
+            Clear
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn primary ml-auto"
+          onClick={() => pick(toApiTime(hour, minute, period))}
+        >
+          Use time
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function TimePicker(props: ValueProps) {
+  const field = useFieldValue(props);
+  const formatted = formatClockTime(field.value);
+  return (
+    <>
+      <Popup
+        id={field.id}
+        disabled={props.disabled}
+        aria-label={props['aria-label']}
+        aria-describedby={field.describedBy}
+        aria-invalid={props['aria-invalid'] || Boolean(field.invalid)}
+        trigger={
+          <>
+            <span className={formatted ? undefined : 'text-muted'}>
+              {formatted || field.value || props.placeholder || 'Choose a time'}
+            </span>
+            <svg
+              aria-hidden="true"
+              className="h-4 w-4 shrink-0 text-muted"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5l3 2" />
+            </svg>
+          </>
+        }
+      >
+        {(close) => (
+          <ClockOptions
+            selected={field.value}
+            required={props.required}
+            pick={(value) => {
+              field.change(value);
+              close();
+            }}
+          />
+        )}
+      </Popup>
+      <FormValue
+        field={field}
+        props={props}
+        constraint={
+          field.value && !formatted ? 'Choose a valid time.' : undefined
+        }
+      />
+    </>
   );
 }

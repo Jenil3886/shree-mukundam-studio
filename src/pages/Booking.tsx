@@ -1,3 +1,4 @@
+import { NumberInput } from '../components/controls/NumberInput';
 import { Tabs } from '../components/controls/Fields';
 import { Button, Input, Checkbox } from '../components/controls/Fields';
 import {
@@ -118,11 +119,8 @@ export function DeliveryList({ booking }: { booking: Booking }) {
             }}
           >
             <Field label="Selected photos">
-              <Input
+              <NumberInput
                 name="selected"
-                type="number"
-                min="0"
-                step="1"
                 required
                 defaultValue={active.selected}
               />
