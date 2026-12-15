@@ -3,7 +3,7 @@ import { DropdownMenu } from '../components/controls/Popup';
 import { Input, Button } from '../components/controls/Fields';
 import { Select, Option, Combobox } from '../components/controls';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Panel, Field, Dialog, DialogActions } from '../components/ui';
+import { Panel, Field, Dialog, DialogActions, Heading } from '../components/ui';
 import {
   announceSessionChange,
   sessionCheckEvent,
@@ -198,9 +198,9 @@ export default function TeamAccess() {
           onConfirm={confirmation.run}
         />
       )}
-      <Panel
+      <Heading
         title="Team & Access"
-        action={
+        actions={
           <Button
             type="button"
             className="btn primary"
@@ -209,7 +209,8 @@ export default function TeamAccess() {
             Invite member
           </Button>
         }
-      >
+      />
+      <Panel>
         <p className="quiet">
           Invite people by their own email address. They’ll set a password from
           a single-use link. Access changes require your current password.

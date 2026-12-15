@@ -43,7 +43,13 @@ export default function ProfileMenu({
         aria-label={`Profile for ${session.name || session.email}`}
         trigger={
           <>
-            <span className="min-w-0 text-left">
+            <span
+              className="grid h-6 w-6 shrink-0 place-items-center rounded bg-selected font-semibold text-selected-ink sm:hidden"
+              aria-hidden="true"
+            >
+              {(session.name || session.email).charAt(0).toUpperCase()}
+            </span>
+            <span className="hidden min-w-0 text-left sm:block">
               <span className="block max-w-32 truncate lg:max-w-56">
                 {session.name || session.email}
               </span>
@@ -51,17 +57,25 @@ export default function ProfileMenu({
                 {session.role.replaceAll('-', ' ')}
               </span>
             </span>
-            <span aria-hidden="true">▾</span>
+            <span className="hidden sm:inline" aria-hidden="true">
+              ▾
+            </span>
           </>
         }
       >
         {(close) => (
           <div className="w-60 max-w-full p-2">
-            {session.name && (
-              <p className="mb-3 break-all text-sm text-muted">
-                {session.email}
+            <div className="mb-3 border-b border-line pb-3">
+              <p className="break-all text-sm font-medium">
+                {session.name || session.email}
               </p>
-            )}
+              {session.name && (
+                <p className="break-all text-xs text-muted">{session.email}</p>
+              )}
+              <p className="text-xs capitalize text-muted">
+                {session.role.replaceAll('-', ' ')}
+              </p>
+            </div>
             <fieldset>
               <legend className="mb-2 text-sm font-semibold">Appearance</legend>
               <div className="grid grid-cols-3 gap-1">

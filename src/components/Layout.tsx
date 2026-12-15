@@ -1,3 +1,4 @@
+import StudioWordmark from './StudioWordmark';
 import { Button, Drawer } from './controls/Fields';
 import type { OwnerSession } from '../data/api';
 import { studioBrand } from '../data/model';
@@ -7,6 +8,7 @@ import ProfileMenu from './ProfileMenu';
 import { portfolioUrl } from '../pages/SignIn';
 
 const navPaths: Record<string, string> = {
+  '/media': 'M3 4h18v16H3z M3 16l5-5 4 4 3-3 6 5 M15 8h.01',
   '/dashboard': 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   '/enquiries': 'M4 4h16v12H8l-4 4z M8 8h8 M8 12h5',
   '/clients':
@@ -42,6 +44,7 @@ function NavIcon({ path }: { path: string }) {
 
 const groups = [
   { label: 'Overview', links: [['Dashboard', '/dashboard']] },
+  { label: 'Website', links: [['Website photos', '/media']] },
   {
     label: 'Clients & bookings',
     links: [
@@ -78,33 +81,39 @@ const groups = [
 function Navigation({
   editor,
   owner,
+  portfolioEditor,
   onNavigate,
 }: {
   editor: boolean;
   owner: boolean;
+  portfolioEditor: boolean;
   onNavigate?: () => void;
 }) {
   const availableGroups = owner
     ? groups
-    : groups.filter((group) => group.label !== 'Administration');
+    : groups.filter(
+        (group) =>
+          group.label !== 'Administration' && group.label !== 'Website',
+      );
   const sections = editor
     ? [{ label: 'Shoot work', links: [['Editing & Delivery', '/delivery']] }]
-    : availableGroups;
+    : portfolioEditor
+      ? groups.filter((group) => group.label === 'Website')
+      : availableGroups;
   return (
     <nav aria-label="Studio navigation" className="grid gap-4">
       {sections.map(({ label, links }) => (
         <div key={label}>
-          <h2 className="eyebrow mb-2 px-3">{label}</h2>
+          {label !== 'Overview' && (
+            <h2 className="eyebrow mb-2 px-3">{label}</h2>
+          )}
           <ul className="space-y-0.5">
             {links.map(([title, to]) => (
               <li key={to}>
                 <NavLink
                   to={to}
                   className={({ isActive }) =>
-                    'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ' +
-                    (isActive
-                      ? 'bg-selected font-semibold text-selected-ink shadow-sm'
-                      : 'text-muted hover:bg-workspace hover:text-ink')
+                    'studio-nav-link' + (isActive ? ' is-active' : '')
                   }
                   onClick={onNavigate}
                 >
@@ -120,26 +129,14 @@ function Navigation({
   );
 }
 
-function StudioBrand({ editor }: { editor: boolean }) {
+function StudioBrand({ home }: { home: string }) {
   return (
     <Link
-      to={editor ? '/delivery' : '/dashboard'}
-      className="inline-block"
-      aria-label={studioBrand.name + ' Private Studio'}
+      to={home}
+      className="studio-brand"
+      aria-label={studioBrand.name + ' Studio'}
     >
-      <img
-        className="studio-logo-dark h-11 w-auto max-w-[122px] object-contain object-left lg:h-14 lg:max-w-[156px]"
-        src="/brand/shree-capture-dark.png"
-        alt=""
-      />
-      <img
-        className="studio-logo-light h-11 w-auto max-w-[122px] object-contain object-left lg:h-14 lg:max-w-[156px]"
-        src="/brand/shree-capture-light.png"
-        alt=""
-      />
-      <span className="block text-[10px] tracking-widest text-muted">
-        PRIVATE STUDIO
-      </span>
+      <StudioWordmark />
     </Link>
   );
 }
@@ -159,6 +156,8 @@ export default function Layout({
   onSignOutAll: () => void;
   children: ReactNode;
 }) {
+  const portfolioEditor = session.role === 'portfolio-editor';
+  const home = portfolioEditor ? '/media' : editor ? '/delivery' : '/dashboard';
   const drawer = useRef<HTMLDialogElement>(null);
   const location = useLocation();
   useEffect(() => {
@@ -175,41 +174,68 @@ export default function Layout({
     return () => desktop.removeEventListener('change', closeOnDesktop);
   }, []);
 
+  const section = groups.find((group) =>
+    group.links.some(
+      ([, path]) =>
+        location.pathname === path || location.pathname.startsWith(path + '/'),
+    ),
+  );
+
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
-      <aside className="print-hidden sticky top-0 hidden h-screen overflow-y-auto border-r border-line bg-surface px-4 py-6 lg:block">
-        <div className="mb-5 px-3">
-          <StudioBrand editor={editor} />
-        </div>
-        <Navigation editor={editor} owner={owner} />
+    <div className="studio-shell">
+      <a href="#studio-main" className="sr-only focus:not-sr-only">
+        Skip to workspace
+      </a>
+      <aside className="studio-sidebar print-hidden">
+        <StudioBrand home={home} />
+        <Navigation
+          editor={editor}
+          owner={owner}
+          portfolioEditor={portfolioEditor}
+        />
       </aside>
-      <div className="flex min-w-0 flex-col">
-        <header className="workspace-topbar print-hidden flex items-center justify-between gap-3 border-b border-line px-5 py-2">
-          <div className="lg:hidden">
-            <StudioBrand editor={editor} />
+      <div className="studio-stage">
+        <header className="workspace-topbar print-hidden">
+          <div className="studio-mobile-brand">
+            <StudioBrand home={home} />
           </div>
-          <p className="hidden text-sm text-muted lg:block">
-            Private workspace <span className="mx-2 text-line">/</span>
-            <span className="font-medium text-ink">
-              {groups
-                .flatMap((group) => group.links)
-                .find(([, path]) => location.pathname.startsWith(path))?.[0] ??
-                'Studio'}
-            </span>
-          </p>
-          <ProfileMenu
-            session={session}
-            onSignOut={onSignOut}
-            onSignOutAll={onSignOutAll}
-          />
-          <Button
-            className="btn lg:hidden"
-            aria-haspopup="dialog"
-            aria-controls="studio-menu"
-            onClick={() => drawer.current?.showModal()}
-          >
-            Menu
-          </Button>
+          <div className="studio-breadcrumb">
+            <Link to={home}>Workspace</Link>
+            <span aria-hidden="true">/</span>
+            <span>{section?.label ?? 'Records'}</span>
+            {section && section.links.length > 1 && (
+              <>
+                <span aria-hidden="true">/</span>
+                <span>
+                  {
+                    section.links.find(
+                      ([, path]) =>
+                        location.pathname === path ||
+                        location.pathname.startsWith(path + '/'),
+                    )?.[0]
+                  }
+                </span>
+              </>
+            )}
+          </div>
+          <div className="studio-header-actions">
+            <a className="btn studio-site-link" href={portfolioUrl}>
+              View website <span aria-hidden="true">↗</span>
+            </a>
+            <ProfileMenu
+              session={session}
+              onSignOut={onSignOut}
+              onSignOutAll={onSignOutAll}
+            />
+            <Button
+              className="btn lg:hidden"
+              aria-haspopup="dialog"
+              aria-controls="studio-menu"
+              onClick={() => drawer.current?.showModal()}
+            >
+              Menu
+            </Button>
+          </div>
         </header>
         <Drawer
           closeRef={drawer}
@@ -217,28 +243,23 @@ export default function Layout({
           title="Studio menu"
           onClose={() => drawer.current?.close()}
         >
-          <div className="mb-4">
-            <Button className="btn" onClick={() => drawer.current?.close()}>
-              Close
-            </Button>
-          </div>
+          <StudioBrand home={home} />
           <Navigation
             editor={editor}
             owner={owner}
+            portfolioEditor={portfolioEditor}
             onNavigate={() => drawer.current?.close()}
           />
+          <Button className="btn mt-4" onClick={() => drawer.current?.close()}>
+            Close menu
+          </Button>
+          <a className="btn mt-4" href={portfolioUrl}>
+            View public website ↗
+          </a>
         </Drawer>
-        <main className="workspace-main mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-4 px-4 py-5 md:px-5 xl:px-6">
+        <main id="studio-main" className="workspace-main" tabIndex={-1}>
           {children}
         </main>
-        <footer className="print-hidden border-t border-line">
-          <div className="mx-auto flex max-w-7xl flex-wrap justify-between gap-3 px-5 py-3 text-xs text-muted xl:px-10">
-            <span>{studioBrand.name} · Private Studio</span>
-            <a className="underline" href={portfolioUrl}>
-              Public Portfolio
-            </a>
-          </div>
-        </footer>
       </div>
     </div>
   );

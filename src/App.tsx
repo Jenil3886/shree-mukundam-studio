@@ -1,3 +1,4 @@
+import Media from './pages/Media';
 import PasswordConfirmation from './components/PasswordConfirmation';
 import { Button } from './components/controls/Fields';
 import { useEffect, useRef, useState } from 'react';
@@ -224,7 +225,7 @@ function Workspace({
     );
   if (!records)
     return (
-      <div className="empty-state animate-pulse" role="status">
+      <div className="studio-loading" role="status">
         <p className="font-semibold">Loading your workspace…</p>
         <p className="quiet text-sm">
           Getting clients, bookings and account totals.
@@ -244,7 +245,7 @@ function Workspace({
     >
       {confirmation && (
         <div
-          className="print-hidden flex items-center justify-between gap-3 rounded-sm border border-success-line bg-success-surface px-4 py-3 text-success"
+          className="print-hidden studio-feedback studio-feedback-success"
           role="status"
         >
           <p>{confirmation}</p>
@@ -259,7 +260,7 @@ function Workspace({
       {loadError && <p role="alert">{loadError}</p>}
       {error && (
         <p
-          className="print-hidden rounded-sm border border-line bg-surface p-3 text-danger"
+          className="print-hidden studio-feedback studio-feedback-error"
           role="status"
         >
           {error}
@@ -290,6 +291,7 @@ function Workspace({
           </>
         ) : (
           <>
+            {role === 'owner' && <Route path="/media" element={<Media />} />}
             {screens
               .filter(
                 ({ path }) =>
@@ -451,24 +453,20 @@ export default function App() {
   if (login) return <Navigate replace to={returnPath(location.search)} />;
   if (session.role === 'portfolio-editor')
     return (
-      <main className="p-8">
-        <p>{session.name || session.email} · Portfolio Editor</p>
-        <p>
-          Your account can edit portfolio photos. Studio workspace access
-          requires a different role.
-        </p>
-        <a className="btn" href="/studio/login?switch=1">
-          Switch account
-        </a>
-        <Button className="btn" onClick={() => void signOut()}>
-          Sign out
-        </Button>
-        <Button className="btn" onClick={() => void signOutAll()}>
-          Sign out all devices
-        </Button>
+      <Layout
+        session={session}
+        editor={false}
+        owner={false}
+        onSignOut={() => void signOut()}
+        onSignOutAll={() => void signOutAll()}
+      >
         {error && <p role="alert">{error}</p>}
         {signOutDialog}
-      </main>
+        <Routes>
+          <Route path="/media" element={<Media />} />
+          <Route path="*" element={<Navigate to="/media" replace />} />
+        </Routes>
+      </Layout>
     );
 
   return (

@@ -1,3 +1,4 @@
+import StudioWordmark from '../components/StudioWordmark';
 import { Input, Button } from '../components/controls/Fields';
 import { studioBrand } from '../data/model';
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -20,23 +21,19 @@ export function AccessPanel({
   setup?: boolean;
 }) {
   return (
-    <main className="mx-auto min-h-screen max-w-7xl px-5 py-6 md:px-12">
-      {!setup && (
-        <a className="text-accent hover:underline" href={portfolioUrl}>
-          ← Back to Public Portfolio
-        </a>
-      )}
-      <div className="panel mx-auto mt-12 max-w-md md:mt-20 md:p-10">
-        {!setup && <p className="eyebrow">Private Studio Access</p>}
-        <h1 className="mt-2">{title}</h1>
-        {description && <p className="quiet mb-6 mt-2">{description}</p>}
-        {children}
+    <main className="studio-access">
+      <div className="access-identity">
+        <StudioWordmark />
+        <span>Studio workspace</span>
+        {!setup && <a href={portfolioUrl}>View public website ↗</a>}
       </div>
-      {!setup && (
-        <p className="quiet mt-8 text-center text-xs">
-          {studioBrand.name} · Private Studio
-        </p>
-      )}
+      <section className="access-content">
+        <div className="access-form">
+          <h1>{title}</h1>
+          {description && <p className="quiet mb-6 mt-2">{description}</p>}
+          {children}
+        </div>
+      </section>
     </main>
   );
 }

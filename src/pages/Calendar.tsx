@@ -138,7 +138,11 @@ export function Calendar() {
             </div>
           ))}
           {monthDays(month).map((day, i) => (
-            <div className="min-h-16 border-b border-r border-line p-2" key={i}>
+            <div
+              className="calendar-day min-h-16 border-b border-r border-line"
+              aria-current={day === today() ? 'date' : undefined}
+              key={i}
+            >
               {day && (
                 <>
                   <span className="text-sm font-medium">

@@ -1,3 +1,4 @@
+import WorkspaceIcon from './WorkspaceIcon';
 import { snapshotFields, useBackdropDismiss } from './controls/overlay';
 import { Button } from './controls/Fields';
 import {
@@ -52,17 +53,19 @@ export function Action({
 }
 export function Panel({
   className = '',
+  id,
   title,
   children,
   action,
 }: {
   title?: string;
+  id?: string;
   className?: string;
   children: ReactNode;
   action?: ReactNode;
 }) {
   return (
-    <section className={'panel stack ' + className}>
+    <section id={id} className={'panel stack ' + className}>
       {(title || action) && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           {title && <h2>{title}</h2>}
@@ -214,15 +217,20 @@ export function Rows({
       </table>
     </div>
   ) : (
-    <div className="empty-state" role="status">
-      <p className="font-semibold">
-        {filtered ? 'No matching records' : emptyLabel}
-      </p>
-      <p className="quiet text-sm">
-        {filtered
-          ? 'Try a different search or clear the filters.'
-          : 'New records will appear here when added.'}
-      </p>
+    <div className="empty-state record-empty" role="status">
+      <span className="record-empty-icon">
+        <WorkspaceIcon name={filtered ? 'search' : 'inbox'} />
+      </span>
+      <div>
+        <p className="font-semibold">
+          {filtered ? 'No matching records' : emptyLabel}
+        </p>
+        <p className="quiet text-sm">
+          {filtered
+            ? 'Try a different search or clear the filters.'
+            : 'New records will appear here when added.'}
+        </p>
+      </div>
     </div>
   );
 }

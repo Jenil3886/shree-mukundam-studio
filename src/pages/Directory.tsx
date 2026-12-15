@@ -228,6 +228,7 @@ export function ClientProfile() {
 export function Enquiries() {
   const { data, run } = useStudio();
   const navigate = useNavigate();
+  const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All Enquiries');
   const [params, setParams] = useSearchParams();
   const target = params.get('lead');
@@ -242,7 +243,15 @@ export function Enquiries() {
       target
         ? l.id === target
         : filter === 'All Enquiries' || l.source === filter,
-    );
+    )
+    .filter((lead) => {
+      if (target || !query.trim()) return true;
+      const client = data.clients.find((item) => item.id === lead.clientId);
+      return [client?.name, client?.phone, lead.source, lead.request]
+        .join(' ')
+        .toLowerCase()
+        .includes(query.trim().toLowerCase());
+    });
   return (
     <>
       <Heading
@@ -255,15 +264,34 @@ export function Enquiries() {
         }
       />
       <Panel>
-        <Tabs
-          values={['All Enquiries', 'Website', 'WhatsApp', 'Phone', 'Walk-in']}
-          value={target ? '' : filter}
-          onChange={(tab) => {
-            setFilter(tab);
-            if (target) setParams({});
-          }}
-          label="Enquiry source"
-        />
+        <div className="enquiry-tools">
+          <Field label="Search enquiries">
+            <Input
+              type="search"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                if (target) setParams({});
+              }}
+              placeholder="Client, phone, or shoot"
+            />
+          </Field>
+          <Tabs
+            values={[
+              'All Enquiries',
+              'Website',
+              'WhatsApp',
+              'Phone',
+              'Walk-in',
+            ]}
+            value={target ? '' : filter}
+            onChange={(tab) => {
+              setFilter(tab);
+              if (target) setParams({});
+            }}
+            label="Enquiry source"
+          />
+        </div>
         <Rows
           head={[
             'Client & Source',
@@ -272,7 +300,7 @@ export function Enquiries() {
             'Status',
             'Action',
           ]}
-          filtered={!!target || filter !== 'All Enquiries'}
+          filtered={!!target || !!query.trim() || filter !== 'All Enquiries'}
           emptyLabel="No enquiries yet."
           rows={leads.map((lead) => {
             const c = data.clients.find((c) => c.id === lead.clientId);
@@ -286,7 +314,15 @@ export function Enquiries() {
               </Link>,
               lead.request,
               <div className="grid gap-1">
-                <span>{dateLabel(lead.followup)}</span>
+                <span
+                  className={
+                    !q?.bookingId && lead.followup && lead.followup < today()
+                      ? 'enquiry-followup-overdue'
+                      : undefined
+                  }
+                >
+                  {dateLabel(lead.followup)}
+                </span>
                 {lead.followupNote && (
                   <small className="quiet">{lead.followupNote}</small>
                 )}

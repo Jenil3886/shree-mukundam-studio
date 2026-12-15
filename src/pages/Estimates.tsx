@@ -76,42 +76,46 @@ export function Bookings() {
             placeholder="Client, event or document number"
           />
         </Field>
-        <Rows
-          head={[
-            'Client & Document',
-            'Next Event Date',
-            'Status',
-            'Amount / Balance Due',
-          ]}
-          filtered={!!query.trim()}
-          emptyLabel="No bookings yet."
-          rows={data.bookings
-            .map((b) => {
-              const c = data.clients.find((c) => c.id === b.clientId);
-              const doc = data.documents.find((d) => d.id === b.orderId);
-              return {
-                search: [
-                  c?.name,
-                  doc?.number,
-                  ...b.events.map((e) => e.name),
-                ].join(' '),
-                row: [
-                  <Link
-                    className="font-semibold hover:underline"
-                    to={'/bookings/' + b.id}
-                  >
-                    {c?.name}
-                    <small className="quiet block">{doc?.number}</small>
-                  </Link>,
-                  dateLabel(b.events[0]?.date ?? ''),
-                  <Chip>{b.status}</Chip>,
-                  money(outstanding(data, b)) + ' due',
-                ],
-              };
-            })
-            .filter((o) => o.search.toLowerCase().includes(query.toLowerCase()))
-            .map((o) => o.row)}
-        />
+        {data.bookings.length > 0 && (
+          <Rows
+            head={[
+              'Client & Document',
+              'Next Event Date',
+              'Status',
+              'Amount / Balance Due',
+            ]}
+            filtered={!!query.trim()}
+            emptyLabel="No bookings yet."
+            rows={data.bookings
+              .map((b) => {
+                const c = data.clients.find((c) => c.id === b.clientId);
+                const doc = data.documents.find((d) => d.id === b.orderId);
+                return {
+                  search: [
+                    c?.name,
+                    doc?.number,
+                    ...b.events.map((e) => e.name),
+                  ].join(' '),
+                  row: [
+                    <Link
+                      className="font-semibold hover:underline"
+                      to={'/bookings/' + b.id}
+                    >
+                      {c?.name}
+                      <small className="quiet block">{doc?.number}</small>
+                    </Link>,
+                    dateLabel(b.events[0]?.date ?? ''),
+                    <Chip>{b.status}</Chip>,
+                    money(outstanding(data, b)) + ' due',
+                  ],
+                };
+              })
+              .filter((o) =>
+                o.search.toLowerCase().includes(query.toLowerCase()),
+              )
+              .map((o) => o.row)}
+          />
+        )}
         {!data.bookings.length && (
           <div className="py-6 text-center">
             <h2>No bookings yet</h2>
@@ -363,12 +367,21 @@ function EstimateForm({
             : 'New Estimate'
         }
       />
+      <nav
+        className="estimate-sections print-hidden"
+        aria-label="Estimate sections"
+      >
+        <a href="#estimate-client">Client</a>
+        <a href="#estimate-events">Events</a>
+        <a href="#estimate-deliverables">Deliverables</a>
+        <a href="#estimate-pricing">Pricing</a>
+      </nav>
       <form
         className="estimate-form grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]"
         onSubmit={submit}
       >
         <div className="stack">
-          <Panel title="1. Client Details">
+          <Panel id="estimate-client" title="1. Client Details">
             {!quote && !clientId && data.clients.length > 0 && (
               <Field label="Select existing client">
                 <Combobox
@@ -411,6 +424,7 @@ function EstimateForm({
             </div>
           </Panel>
           <Panel
+            id="estimate-events"
             title="2. Events & Coverage"
             action={
               <Button
@@ -570,10 +584,10 @@ function EstimateForm({
               </fieldset>
             ))}
           </Panel>
-          <Panel title="3. Deliverables">
+          <Panel id="estimate-deliverables" title="3. Deliverables">
             <DeliverablesEditor value={selections} onChange={setSelections} />
           </Panel>
-          <Panel title="4. Pricing & Terms">
+          <Panel id="estimate-pricing" title="4. Pricing & Terms">
             <div className="grid gap-3 sm:grid-cols-3">
               {(
                 [
