@@ -62,6 +62,7 @@ export type Command =
   | ({ type: 'payment.record' } & Omit<Payment, 'id' | 'receiptId'>)
   | {
       type: 'expense.create';
+      jobId?: string;
       reference?: string;
       bookingId: string;
       vendor: string;

@@ -1,3 +1,4 @@
+import { ProjectProfit } from './Reports';
 import TeamPayments from './TeamPayments';
 import { useRef, useState, type FormEvent } from 'react';
 import {
@@ -1545,7 +1546,10 @@ export function EditingDetail() {
         </Panel>
       )}
       {tab === 'Team costs' && role === 'owner' && (
-        <TeamPayments project={j._id} />
+        <>
+          <ProjectProfit id={j.bookingId || j._id} />
+          <TeamPayments project={j._id} />
+        </>
       )}
       {tab !== 'Team costs' &&
         tab !== 'Billing' &&

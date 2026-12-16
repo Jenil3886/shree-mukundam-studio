@@ -1,3 +1,5 @@
+import { Reports } from './Reports';
+import { useQuery } from '../data/directory';
 import { NumberInput } from '../components/controls/NumberInput';
 import { draftAmount } from '../data/numericInput';
 import { Tabs } from '../components/controls/Fields';
@@ -55,13 +57,19 @@ export function Expenses() {
   const [expenseBooking, setExpenseBooking] = useState(
     params.get('booking') ?? '',
   );
+  const { data: ledger, error: loadError } = useQuery<{
+    projects: { kind: string; id: string; name: string }[];
+  }>('billing');
+  const jobs = ledger?.projects.filter((p) => p.kind === 'Editing') || [];
+  const selectedJob = jobs.find((j) => 'job:' + j.id === expenseBooking);
   const list = data.expenses.filter((e) => inPeriod(e.date, period));
   const rows = list.filter(
     (e) =>
       tab === 'All Expenses' ||
       (tab === 'Vendor Payables' && expensesPaid(e) < e.total) ||
+      (tab === 'Editing Expenses' && e.jobId) ||
       (tab === 'Booking Expenses' && e.bookingId) ||
-      (tab === 'Studio Overhead' && !e.bookingId),
+      (tab === 'Studio Overhead' && !e.bookingId && !e.jobId),
   );
   const sum = (predicate: (e: Expense) => boolean) =>
     list.filter(predicate).reduce((a, e) => a + e.total, 0);
@@ -109,12 +117,12 @@ export function Expenses() {
       />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         <Metric
-          title="Direct Booking Costs"
-          value={money(sum((e) => !!e.bookingId))}
+          title="Direct project costs"
+          value={money(sum((e) => !!(e.bookingId || e.jobId)))}
         />
         <Metric
           title="Studio Overhead"
-          value={money(sum((e) => !e.bookingId))}
+          value={money(sum((e) => !e.bookingId && !e.jobId))}
         />
         <Metric
           title="Vendor Payables"
@@ -126,6 +134,7 @@ export function Expenses() {
           values={[
             'All Expenses',
             'Booking Expenses',
+            'Editing Expenses',
             'Vendor Payables',
             'Studio Overhead',
           ]}
@@ -136,7 +145,7 @@ export function Expenses() {
         <Rows
           head={[
             'Vendor / Category',
-            'Linked Booking',
+            'Linked project',
             'Total Cost',
             'Paid',
             'Due',
@@ -151,6 +160,10 @@ export function Expenses() {
               b ? (
                 <Link className="underline" to={'/bookings/' + b.id}>
                   {data.clients.find((c) => c.id === b.clientId)?.name}
+                </Link>
+              ) : e.jobId ? (
+                <Link to={'/delivery/' + e.jobId}>
+                  {jobs.find((j) => j.id === e.jobId)?.name || 'Editing job'}
                 </Link>
               ) : (
                 'General Studio'
@@ -183,7 +196,8 @@ export function Expenses() {
               const result = await run({
                 type: 'expense.create',
                 reference: String(f.get('reference')).trim() || undefined,
-                bookingId: String(f.get('booking')),
+                bookingId: selectedJob ? '' : expenseBooking,
+                jobId: selectedJob?.id,
                 vendor,
                 category: String(f.get('category')),
                 total,
@@ -193,7 +207,7 @@ export function Expenses() {
               close();
             }}
           >
-            <Field label="Linked booking">
+            <Field label="Linked project">
               <Combobox
                 name="booking"
                 value={expenseBooking}
@@ -202,6 +216,11 @@ export function Expenses() {
                 }
               >
                 <Option value="">General Studio Overhead</Option>
+                {jobs.map((j) => (
+                  <Option key={j.id} value={'job:' + j.id}>
+                    {j.name}
+                  </Option>
+                ))}
                 {data.bookings.map((b) => (
                   <Option value={b.id} key={b.id}>
                     {data.clients.find((c) => c.id === b.clientId)?.name} ·{' '}
@@ -250,17 +269,19 @@ export function Expenses() {
               <p>
                 <span>Linked to</span>
                 <strong>
-                  {expenseBooking
-                    ? data.clients.find(
-                        (c) =>
-                          c.id ===
-                          data.bookings.find((b) => b.id === expenseBooking)
-                            ?.clientId,
-                      )?.name
-                    : 'Studio overhead'}
+                  {selectedJob?.name ||
+                    (expenseBooking
+                      ? data.clients.find(
+                          (c) =>
+                            c.id ===
+                            data.bookings.find((b) => b.id === expenseBooking)
+                              ?.clientId,
+                        )?.name
+                      : 'Studio overhead')}
                 </strong>
               </p>
-              {expenseBooking && (
+              {loadError && <p role="alert">{loadError}</p>}
+              {expenseBooking && !selectedJob && (
                 <p>
                   <span>Booking</span>
                   <strong>
@@ -343,6 +364,21 @@ export function Expenses() {
 }
 
 export function ProfitLoss() {
+  const { role } = useStudio();
+  const [legacy, setLegacy] = useState(false);
+  if (role !== 'owner') return <LegacyProfit />;
+  return legacy ? (
+    <>
+      <button className="btn" onClick={() => setLegacy(false)}>
+        ← Integrated report
+      </button>
+      <LegacyProfit />
+    </>
+  ) : (
+    <Reports legacy={() => setLegacy(true)} />
+  );
+}
+function LegacyProfit() {
   const { data } = useStudio();
   const [period, setPeriod] = useState(allDates);
   const bookings = data.bookings.filter(
@@ -353,7 +389,7 @@ export function ProfitLoss() {
   const completedValue = completed.reduce((a, b) => a + b.total, 0);
   const direct = completed.reduce((a, b) => a + expensesFor(data, b.id), 0);
   const overhead = data.expenses
-    .filter((e) => !e.bookingId && inPeriod(e.date, period))
+    .filter((e) => !e.bookingId && !e.jobId && inPeriod(e.date, period))
     .reduce((a, e) => a + e.total, 0);
   const vendor = data.expenses
     .filter((e) => inPeriod(e.date, period))

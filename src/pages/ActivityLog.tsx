@@ -1,3 +1,5 @@
+import { Link, useSearchParams } from 'react-router-dom';
+import { BusinessActivity } from './Operations';
 import { useState, useEffect } from 'react';
 import { Dialog } from '../components/ui';
 import { Button, Input } from '../components/controls/Fields';
@@ -183,6 +185,20 @@ function Details({ event, close }: { event: Activity; close: () => void }) {
   );
 }
 export default function ActivityLog() {
+  const [params] = useSearchParams();
+  return params.has('business') ? (
+    <div className="stack">
+      <h1>Activity Log</h1>
+      <Link className="btn" to="/activity-log">
+        Security history
+      </Link>
+      <BusinessActivity />
+    </div>
+  ) : (
+    <SecurityLog />
+  );
+}
+function SecurityLog() {
   const [filters, setFilters] = useState(defaults);
   const [search, setSearch] = useState('');
   const [selected, select] = useState<Activity>();
@@ -230,6 +246,9 @@ export default function ActivityLog() {
       <header className="flex items-start justify-between gap-2">
         <div>
           <h1>Activity Log</h1>
+          <Link className="text-accent underline" to="/activity-log?business=1">
+            Business history
+          </Link>
           <p className="mt-1 text-sm text-muted">
             Monitor account activity, security events and team access.
           </p>

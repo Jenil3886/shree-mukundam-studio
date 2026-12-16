@@ -1,0 +1,195 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { businessDay, useQuery } from '../data/directory';
+import { Panel, Rows } from '../components/ui';
+type Work = {
+  active: number;
+  backlog: { id: string; name: string; stage: string }[];
+  work: {
+    id: string;
+    name: string;
+    role: string;
+    member?: string;
+    today: boolean;
+  }[];
+  pending: number;
+  vacant: number;
+  bookings: number;
+  members: { id: string; name: string; status: string; count: number }[];
+  deadlines: { id: string; name: string; due: string }[];
+};
+export function Operations() {
+  const { data, error } = useQuery<Work>('dashboard');
+  if (!data) return <p>{error || 'Loading schedule…'}</p>;
+  const today = businessDay();
+  const overdue = data.deadlines.filter((d) => d.due < today);
+  return (
+    <div className="report-pair">
+      <Panel
+        title={'Editing · ' + data.active + ' active'}
+        action={
+          <Link className="btn" to="/delivery?new=1">
+            New job
+          </Link>
+        }
+      >
+        <p>
+          {overdue.length} overdue · {data.deadlines.length - overdue.length}{' '}
+          upcoming deadlines
+        </p>
+        <div className="max-h-56 overflow-auto">
+          <Rows
+            head={['Job', 'Next deadline']}
+            rows={data.deadlines.map((d) => [
+              <Link to={'/delivery/' + d.id}>{d.name}</Link>,
+              <span className={d.due < today ? 'text-danger' : ''}>
+                {d.due}
+              </span>,
+            ])}
+            emptyLabel="No delivery deadlines."
+          />
+        </div>
+        <details>
+          <summary>
+            {data.backlog.filter((j) => j.stage === 'On hold').length} on hold ·{' '}
+            {data.backlog.filter((j) => /review/i.test(j.stage)).length} under
+            review · All open jobs
+          </summary>
+          <div className="max-h-56 overflow-auto">
+            <Rows
+              head={['Job', 'Stage']}
+              rows={data.backlog.map((j) => [
+                <Link to={'/delivery/' + j.id}>{j.name}</Link>,
+                j.stage,
+              ])}
+            />
+          </div>
+        </details>
+      </Panel>
+      <Panel
+        title={'Crew · ' + data.pending + ' open assignments'}
+        action={
+          <Link className="btn" to="/assignments">
+            Plan work
+          </Link>
+        }
+      >
+        <p>
+          {data.bookings} confirmed bookings · {data.vacant} unassigned
+        </p>
+        <div className="max-h-56 overflow-auto">
+          <Rows
+            head={['Member', 'Today · IST', 'Open work']}
+            rows={data.members.map((m) => [
+              <Link to={'/team-members/' + m.id}>{m.name}</Link>,
+              m.status,
+              m.count,
+            ])}
+          />
+        </div>
+        <details>
+          <summary>
+            {data.work.filter((w) => w.today).length} scheduled today · All open
+            work
+          </summary>
+          <div className="max-h-56 overflow-auto">
+            <Rows
+              head={['Project', 'Role', 'Member']}
+              rows={data.work.map((w) => [
+                <Link to={'/assignments/' + w.id}>
+                  {w.name}
+                  {w.today ? ' · Today' : ''}
+                </Link>,
+                w.role,
+                w.member || 'Unassigned',
+              ])}
+            />
+          </div>
+        </details>
+      </Panel>
+    </div>
+  );
+}
+type Feed = {
+  items: {
+    _id: string;
+    timestamp: string;
+    action: string;
+    actor: string;
+    result: string;
+  }[];
+  more: boolean;
+};
+export function BusinessActivity({ compact = false }: { compact?: boolean }) {
+  const [page, setPage] = useState(1),
+    [category, setCategory] = useState('all');
+  const { data, error, loading, reload } = useQuery<Feed>(
+    'business-activity?page=' + page + '&category=' + category,
+  );
+  return (
+    <Panel
+      title="Recent business activity"
+      action={
+        compact ? (
+          <Link to="/activity-log?business=1">View history ↗</Link>
+        ) : (
+          <button className="btn" onClick={reload}>
+            Refresh
+          </button>
+        )
+      }
+    >
+      {!compact && (
+        <div className="activity-filter flex flex-wrap gap-2">
+          {['all', 'billing', 'editing', 'assignment', 'team'].map((k) => (
+            <button
+              className="btn capitalize"
+              key={k}
+              aria-pressed={category === k}
+              onClick={() => {
+                setPage(1);
+                setCategory(k);
+              }}
+            >
+              {k}
+            </button>
+          ))}
+        </div>
+      )}
+      {loading || !data ? (
+        <p>{error || 'Loading activity…'}</p>
+      ) : (
+        <Rows
+          head={['When', 'Action', 'Account', 'Result']}
+          rows={data.items
+            .slice(0, compact ? 5 : 20)
+            .map((e) => [
+              new Date(e.timestamp).toLocaleString('en-IN'),
+              e.action.replaceAll('.', ' · '),
+              e.actor,
+              e.result,
+            ])}
+        />
+      )}
+      {!compact && (
+        <div className="flex items-center gap-3">
+          <button
+            className="btn"
+            disabled={page === 1}
+            onClick={() => setPage(page - 1)}
+          >
+            Previous
+          </button>
+          {page}
+          <button
+            className="btn"
+            disabled={!data?.more}
+            onClick={() => setPage(page + 1)}
+          >
+            Next
+          </button>
+        </div>
+      )}
+    </Panel>
+  );
+}

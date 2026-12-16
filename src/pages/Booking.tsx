@@ -1,3 +1,4 @@
+import { ProjectProfit } from './Reports';
 import TeamPayments from './TeamPayments';
 import { Crew } from './Assignments';
 import { useQuery } from '../data/directory';
@@ -403,7 +404,12 @@ export default function BookingDetails() {
         label="Booking sections"
         className="booking-tabs border-b border-line pb-3"
       />
-      {tab === 'costs' && role === 'owner' && <TeamPayments project={b.id} />}
+      {tab === 'costs' && role === 'owner' && (
+        <>
+          <ProjectProfit id={b.id} />
+          <TeamPayments project={b.id} />
+        </>
+      )}
       {tab === 'crew' && (
         <Crew scope={{ projectId: b.id }} allow={b.status === 'Confirmed'} />
       )}

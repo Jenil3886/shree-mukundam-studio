@@ -200,6 +200,7 @@ export type Payment = {
   receiptId: string;
 };
 export type Expense = {
+  jobId?: string;
   reference?: string;
   id: string;
   bookingId: string;

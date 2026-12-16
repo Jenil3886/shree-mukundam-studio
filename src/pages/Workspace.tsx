@@ -1,3 +1,5 @@
+import { Operations, BusinessActivity } from './Operations';
+import { DashboardFinance } from './Reports';
 import { useQuery } from '../data/directory';
 import { NumberInput } from '../components/controls/NumberInput';
 import { numericDraftError } from '../data/numericInput';
@@ -105,6 +107,8 @@ export function Dashboard() {
           Open public website
         </a>
       </nav>
+      {role === 'owner' && <DashboardFinance />}
+      <Operations />
       <section className="crm-metrics" aria-label="Business metrics">
         {metrics.map(({ title, value, icon, to }) => (
           <Link to={to} key={title} className={'crm-metric crm-metric-' + icon}>
@@ -271,6 +275,7 @@ export function Dashboard() {
           </div>
         </section>
       </div>
+      {role === 'owner' && <BusinessActivity compact />}
     </div>
   );
 }
