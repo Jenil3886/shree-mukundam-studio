@@ -405,10 +405,9 @@ export default function BookingDetails() {
         className="booking-tabs border-b border-line pb-3"
       />
       {tab === 'costs' && role === 'owner' && (
-        <>
+        <TeamPayments project={b.id}>
           <ProjectProfit id={b.id} />
-          <TeamPayments project={b.id} />
-        </>
+        </TeamPayments>
       )}
       {tab === 'crew' && (
         <Crew scope={{ projectId: b.id }} allow={b.status === 'Confirmed'} />
@@ -453,7 +452,7 @@ export default function BookingDetails() {
                 value={money(expensesFor(data, b.id))}
               />
               <Metric
-                title="Booking Profit"
+                title="Value less direct expenses"
                 value={money(b.total - expensesFor(data, b.id))}
               />
             </div>

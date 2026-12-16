@@ -1546,10 +1546,9 @@ export function EditingDetail() {
         </Panel>
       )}
       {tab === 'Team costs' && role === 'owner' && (
-        <>
+        <TeamPayments project={j._id}>
           <ProjectProfit id={j.bookingId || j._id} />
-          <TeamPayments project={j._id} />
-        </>
+        </TeamPayments>
       )}
       {tab !== 'Team costs' &&
         tab !== 'Billing' &&

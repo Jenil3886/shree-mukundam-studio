@@ -1,5 +1,11 @@
 import './teamPayments.css';
-import { useState, useRef, type FormEvent } from 'react';
+import {
+  Fragment,
+  useState,
+  useRef,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { studioRequest } from '../data/api';
 import { businessDay, useQuery, professions } from '../data/directory';
@@ -786,6 +792,7 @@ function Modal({
 }
 
 type Context = {
+  children?: ReactNode;
   member?: string;
   rates?: boolean;
   project?: string;
@@ -807,6 +814,7 @@ export default function LedgerView({
   rates,
   project,
   assignment,
+  children,
 }: Context) {
   const { data: l, error, loading, reload } = useQuery<Ledger>('team-payments');
   const [modal, open] = useState<Action>();
@@ -1117,6 +1125,8 @@ export default function LedgerView({
   );
   return (
     <div className="team-account stack min-w-0 [overflow-wrap:anywhere]">
+      {/* Re-read project economics after the same ledger revision changes. */}
+      <Fragment key={l.version}>{children}</Fragment>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           {main ? <h1>Team Payments</h1> : <h2>Team compensation</h2>}
