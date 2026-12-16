@@ -79,7 +79,7 @@ export function Dashboard() {
         title="Studio overview"
         actions={
           <Action to="/estimates/new" primary>
-            + New estimate
+            New estimate
           </Action>
         }
       />
@@ -192,9 +192,9 @@ export function Dashboard() {
                   </span>
                   <span className="text-right">
                     {dateLabel(shoot.date)}
-                    <small className="quiet block">
-                      {shoot.start || 'Time to confirm'}
-                    </small>
+                    {shoot.start && (
+                      <small className="quiet block">{shoot.start}</small>
+                    )}
                   </span>
                 </Link>
               ))
@@ -392,6 +392,21 @@ export function StudioSettings() {
                   </Field>
                 ))}
               </div>
+              <Field label="Quotation validity (days, optional)">
+                <NumberInput
+                  min={1}
+                  max={365}
+                  placeholder="Not set"
+                  value={draft.quotationValidityDays?.toString() ?? ''}
+                  onChange={(e) =>
+                    set({
+                      quotationValidityDays: e.target.value
+                        ? Number(e.target.value)
+                        : undefined,
+                    })
+                  }
+                />
+              </Field>
               <Field label="Default Estimate & Order Terms">
                 <Textarea
                   value={draft.terms}

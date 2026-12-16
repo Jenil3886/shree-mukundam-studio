@@ -995,7 +995,7 @@ function MemberForm({
               period([...periods, { from: businessDay(), to: '' }])
             }
           >
-            + Add unavailable dates
+            Add unavailable dates
           </Button>
         </details>
         <details className="border-t border-line pt-3">

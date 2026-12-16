@@ -1,5 +1,6 @@
 import { useBackdropDismiss } from './overlay';
 import type { ComponentProps, ReactNode, Ref } from 'react';
+import WorkspaceIcon, { iconForAction } from '../WorkspaceIcon';
 
 export function Input(props: ComponentProps<'input'>) {
   return <input {...props} />;
@@ -14,10 +15,21 @@ export function Radio(props: Omit<ComponentProps<'input'>, 'type'>) {
   return <Input {...props} type="radio" />;
 }
 
-export function Button({ className = '', ...props }: ComponentProps<'button'>) {
+export function Button({
+  className = '',
+  children,
+  ...props
+}: ComponentProps<'button'>) {
   // Leave type unset when unspecified so existing form submit buttons keep
   // their normal HTML behaviour.
-  return <button {...props} className={className || 'btn'} />;
+  const icon = typeof children === 'string' ? iconForAction(children) : undefined;
+  const buttonClass = icon && className ? className + ' gap-2' : className || 'btn';
+  return (
+    <button {...props} className={buttonClass}>
+      {icon && <WorkspaceIcon name={icon} className="h-4 w-4 shrink-0" />}
+      {children}
+    </button>
+  );
 }
 
 export function Drawer({

@@ -1,4 +1,5 @@
 import TeamPayments from './TeamPayments';
+import { hasEventTimes, scheduleLabel } from '../data/model';
 import { Navigate } from 'react-router-dom';
 import { useRef, useState, type FormEvent } from 'react';
 import {
@@ -9,6 +10,8 @@ import {
 } from 'react-router-dom';
 import { studioRequest } from '../data/api';
 import { useStudio } from '../data/store';
+import { Staffing } from '../components/Staffing';
+import { crewTotal } from '../data/crew';
 import { businessDay, professions, useQuery } from '../data/directory';
 import {
   reportTime,
@@ -197,7 +200,11 @@ function Plan({
     const value = (k: string) => String(f.get(k) || '').trim();
     const change = { id: item?._id, revision: item?.revision };
     const brief = {
-      role: role === 'custom' ? value('custom') : role,
+      role: item?.crewSource
+        ? item.role
+        : role === 'custom'
+          ? value('custom')
+          : role,
       leadMinutes: Number(lead),
       responsibilities: value('responsibilities'),
       notes: value('notes'),
@@ -289,17 +296,15 @@ function Plan({
           <div className="grid max-h-40 gap-2 overflow-auto rounded-md bg-surface-muted p-3 text-sm">
             {events.map((s) => (
               <div key={s.id}>
-                <strong>{s.name}</strong> · {dateLabel(s.date)} · {s.start} –{' '}
-                {s.endDate && s.endDate !== s.date
-                  ? dateLabel(s.endDate) + ' '
-                  : ''}
-                {s.end} IST
+                <strong>{s.name}</strong> · {scheduleLabel(s)}
+                {hasEventTimes(s) && ' IST'}
                 <p className="text-xs text-muted">{s.venue || 'Venue TBC'}</p>
               </div>
             ))}
           </div>
         )}
-        {editing && (
+        {editing && item?.crewSource && <p>Role from estimate · {item.role}</p>}
+        {editing && !item?.crewSource && (
           <>
             <Field label="Professional role">
               <Select required value={role} onValueChange={setRole}>
@@ -495,7 +500,7 @@ export function Crew({
       action={
         allow && (
           <Button className="btn primary" onClick={() => setOpen(true)}>
-            + Add crew
+            Add crew
           </Button>
         )
       }
@@ -536,7 +541,12 @@ export function Crew({
                   !a.previousId &&
                   'Whole booking · '}
                 {slots(a)
-                  .map((i) => i.name + ' · Report ' + reportTime(i))
+                  .map(
+                    (i) =>
+                      i.name +
+                      ' · ' +
+                      (i.allDay ? slotLabel(i) : 'Report ' + reportTime(i)),
+                  )
                   .join(' / ')}
               </p>
             </div>
@@ -592,15 +602,15 @@ export function AssignmentDetails() {
   const message = [
     a.memberName,
     a.role,
-    ...a.intervals.map(
-      (i) =>
-        i.name +
-        ' · ' +
-        slotLabel(i) +
-        ' IST · Report ' +
-        reportTime(i) +
-        ' · ' +
+    ...a.intervals.map((i) =>
+      [
+        i.name,
+        slotLabel(i) + (i.allDay ? '' : ' IST'),
+        !i.allDay && 'Report ' + reportTime(i),
         i.venue,
+      ]
+        .filter(Boolean)
+        .join(' · '),
     ),
     a.responsibilities,
   ]
@@ -653,9 +663,13 @@ export function AssignmentDetails() {
                 {i.name}
                 {a.accepted?.includes(i.eventId) && ' · Accepted'}
               </strong>
-              <p>{slotLabel(i)} IST</p>
+              <p>
+                {slotLabel(i)}
+                {!i.allDay && ' IST'}
+              </p>
               <p className="text-sm text-muted">
-                Report {reportTime(i)} · {i.venue || 'Venue TBC'}
+                {!i.allDay && 'Report ' + reportTime(i) + ' · '}
+                {i.venue || 'Venue TBC'}
               </p>
             </div>
           ))}
@@ -821,6 +835,12 @@ export default function Assignments() {
     </Field>
   );
   const team = data.settings.team;
+  const booking = data.bookings.find(
+    (b) => b.id === get('projectId') && crewTotal(b.events),
+  );
+  const roster = useQuery<{ items: Assignment[] }>(
+    booking ? 'assignments/project/' + booking.id : '',
+  );
   return (
     <div className="stack work-index">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -831,9 +851,16 @@ export default function Assignments() {
           </p>
         </div>
         <Button className="btn primary" onClick={() => show(true)}>
-          + New assignment
+          New assignment
         </Button>
       </header>
+      {booking && (
+        <Staffing
+          booking={booking}
+          items={roster.loading ? undefined : roster.data?.items}
+          error={roster.error}
+        />
+      )}
       {open && (
         <Plan
           mode="create"
@@ -1019,7 +1046,8 @@ export default function Assignments() {
                 <div>
                   {slotLabel(s)}
                   <p>
-                    Report {reportTime(s)} · {s.venue || 'Venue TBC'}
+                    {!s.allDay && 'Report ' + reportTime(s) + ' · '}
+                    {s.venue || 'Venue TBC'}
                   </p>
                 </div>
                 <Badge value={a.status} />

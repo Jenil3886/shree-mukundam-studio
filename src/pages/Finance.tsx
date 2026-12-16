@@ -110,7 +110,7 @@ export function Expenses() {
               Export CSV
             </Button>
             <Button className="btn primary" onClick={() => setAdd(true)}>
-              + Add Expense
+              Add Expense
             </Button>
           </>
         }

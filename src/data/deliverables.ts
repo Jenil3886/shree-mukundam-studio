@@ -10,23 +10,6 @@ export const deliverableOptions = [
 ] as const;
 type StandardDeliverable = (typeof deliverableOptions)[number];
 
-const guidance: Partial<
-  Record<StandardDeliverable, { label: string; minimum: string }>
-> = {
-  'Highlight Film': {
-    label: 'Duration (e.g. 3–5 minutes)',
-    minimum: '3 minutes',
-  },
-  Reels: {
-    label: 'Duration per reel (e.g. 30–60 seconds)',
-    minimum: '30 seconds',
-  },
-};
-
-export function durationLabel(kind: StandardDeliverable) {
-  return guidance[kind]?.label ?? 'Duration (include units)';
-}
-
 export function hasQuantity(kind: DeliverableSelection['kind']) {
   return kind !== 'Custom' && kind !== 'Edited Photos';
 }
@@ -35,12 +18,10 @@ export function newDeliverable(
   kind: StandardDeliverable,
   id: string,
 ): DeliverableSelection {
-  const duration = guidance[kind]?.minimum;
   return {
     id,
     kind,
     ...(hasQuantity(kind) && { quantity: '1' }),
-    ...(duration && { duration }),
   };
 }
 
@@ -59,25 +40,40 @@ export function deliverableSummary(item: DeliverableSelection): string {
   if (item.kind === 'Edited Photos')
     return [item.photoCount?.trim(), item.kind].filter(Boolean).join(' ');
   const title = `${item.quantity?.trim() || '1'} ${item.kind}`;
+  if (item.kind !== 'Photo Album') return title;
   return [
     title,
-    item.kind === 'Photo Album'
-      ? item.size?.trim()
-      : item.duration?.trim()
-        ? `${item.duration.trim()}${item.kind === 'Reels' ? ' each' : ''}`
-        : '',
-    item.kind === 'Photo Album' && item.pages?.trim()
-      ? `${item.pages.trim()} pages`
-      : '',
+    item.size?.trim(),
+    item.pages?.trim() ? `${item.pages.trim()} pages` : '',
   ]
     .filter(Boolean)
     .join(' · ');
 }
+
 export function deliverableSummaries(items: DeliverableSelection[]): string[] {
   return items.map(deliverableSummary).filter(Boolean);
 }
 
-// Legacy wording stays verbatim; package IDs become estimate-owned IDs.
+// Some older records only have summary lines. Recognize the former video
+// format on import, leaving arbitrary descriptions and historical text alone.
+export function legacyQuotationLine(line: string) {
+  return line.replace(
+    /^(\d+ (?:Highlight Film|Full Video|Short Video|Reels)) · (?:Based on event coverage|(?:(?:Approx\.|From|Up to) )?[\d.]+(?:\s*[-–]\s*[\d.]+)?(?:\s*(?:seconds?|minutes?|hours?|secs?|mins?|hrs?))?(?: each)?)$/i,
+    '$1',
+  );
+}
+
+// Only use on copies for new estimates and revisions. Old versions and
+// issued documents retain the originally agreed duration.
+export function quotationSelection(
+  item: DeliverableSelection,
+): DeliverableSelection {
+  const selection = { ...item };
+  delete selection.duration;
+  return selection;
+}
+
+// Package IDs become estimate-owned IDs.
 export function initialDeliverables(
   prior:
     | { deliverables: string[]; deliverableSelections?: DeliverableSelection[] }
@@ -86,12 +82,15 @@ export function initialDeliverables(
   newId: () => string = () => crypto.randomUUID(),
 ): DeliverableSelection[] {
   if (prior?.deliverableSelections)
-    return structuredClone(prior.deliverableSelections);
+    return prior.deliverableSelections.map(quotationSelection);
   if (prior)
     return prior.deliverables.map((name) => ({
       id: newId(),
       kind: 'Custom',
-      name,
+      name: legacyQuotationLine(name),
     }));
-  return packageItems.map((item) => ({ ...item, id: newId() }));
+  return packageItems.map((item) => ({
+    ...quotationSelection(item),
+    id: newId(),
+  }));
 }

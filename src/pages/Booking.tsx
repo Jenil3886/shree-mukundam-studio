@@ -1,5 +1,7 @@
+import { eventTimingError } from '../data/timeInput';
 import { ProjectProfit } from './Reports';
 import TeamPayments from './TeamPayments';
+import { Staffing } from '../components/Staffing';
 import { Crew } from './Assignments';
 import { useQuery } from '../data/directory';
 import { crewText, type Assignment } from '../data/work';
@@ -61,6 +63,8 @@ function ChangeDialog({
     'assignments/project/' + booking.id,
   );
   const updated = original && { ...original, ...draft };
+  const timingError =
+    change === 'Reschedule' && updated ? eventTimingError(updated) : undefined;
   return (
     <Dialog
       size={change === 'Reschedule' ? 'wide' : 'default'}
@@ -71,7 +75,7 @@ function ChangeDialog({
         className="stack"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (change !== 'Cancel Booking' && !updated) return;
+          if ((change !== 'Cancel Booking' && !updated) || timingError) return;
           const payload =
             change === 'Cancel Booking'
               ? { kind: 'cancel' as const }
@@ -137,20 +141,16 @@ function ChangeDialog({
                     }
                   />
                 </Field>
-                <Field label="New start time">
+                <Field label="New start time (optional)">
                   <TimePicker
-                    required
-
                     value={updated.start}
                     onValueChange={(selectedValue) =>
                       setDraft({ ...draft, start: selectedValue })
                     }
                   />
                 </Field>
-                <Field label="New end time">
+                <Field label="New end time (optional)">
                   <TimePicker
-                    required
-
                     value={updated.end}
                     onValueChange={(selectedValue) =>
                       setDraft({ ...draft, end: selectedValue })
@@ -204,11 +204,10 @@ function ChangeDialog({
               {change === 'Cancel Booking'
                 ? booking.status
                 : change === 'Reschedule'
-                  ? dateLabel(original?.date ?? '') +
-                    ' · ' +
-                    original?.start +
-                    ' · ' +
-                    original?.venue
+                  ? original &&
+                    [scheduleLabel(original), original.venue]
+                      .filter(Boolean)
+                      .join(' · ')
                   : original?.coverage.join(', ')}
             </p>
           </div>
@@ -218,21 +217,21 @@ function ChangeDialog({
               {change === 'Cancel Booking'
                 ? 'Cancelled · removed from active calendar'
                 : change === 'Reschedule'
-                  ? dateLabel(updated?.date ?? '') +
-                    ' · ' +
-                    updated?.start +
-                    ' · ' +
-                    updated?.venue
+                  ? updated &&
+                    [scheduleLabel(updated), updated.venue]
+                      .filter(Boolean)
+                      .join(' · ')
                   : updated?.coverage.join(', ')}
             </p>
           </div>
         </div>
-        {updated?.start &&
-          updated.end &&
-          (!updated.endDate || updated.endDate === updated.date) &&
-          updated.start >= updated.end && (
-            <p role="alert">End time must be after start time.</p>
-          )}
+        {timingError && (
+          <p role="alert">
+            {timingError === 'end-date'
+              ? 'Choose an end date on or after the event date.'
+              : 'Choose a later end time or set a later end date.'}
+          </p>
+        )}
         <DialogActions>
           <div className="text-sm text-muted">
             {change !== 'Revise Coverage' && (
@@ -262,8 +261,9 @@ function ChangeDialog({
           </div>
           <Button
             disabled={
-              change !== 'Revise Coverage' &&
-              (preview.loading || !!preview.error)
+              !!timingError ||
+              (change !== 'Revise Coverage' &&
+                (preview.loading || !!preview.error))
             }
             className="btn primary"
           >
@@ -409,8 +409,19 @@ export default function BookingDetails() {
           <ProjectProfit id={b.id} />
         </TeamPayments>
       )}
+      {(tab === 'overview' || tab === 'crew') && (
+        <Staffing
+          booking={b}
+          items={roster.loading ? undefined : roster.data?.items}
+          error={roster.error}
+        />
+      )}
       {tab === 'crew' && (
-        <Crew scope={{ projectId: b.id }} allow={b.status === 'Confirmed'} />
+        <Crew
+          changed={roster.reload}
+          scope={{ projectId: b.id }}
+          allow={b.status === 'Confirmed'}
+        />
       )}
       {tab === 'overview' && (
         <>
@@ -434,7 +445,7 @@ export default function BookingDetails() {
           <Panel
             title="Linked Expenses & Vendor Payables"
             action={
-              <Action to={'/expenses?booking=' + id}>+ Add Expense</Action>
+              <Action to={'/expenses?booking=' + id}>Add Expense</Action>
             }
           >
             <Rows

@@ -1,19 +1,18 @@
+import { DeliverablesGrid } from './DeliverablesGrid';
 import { NumberInput } from './controls/NumberInput';
 import { Checkbox, Input, Button } from './controls/Fields';
 import { useState } from 'react';
 import { Field } from './ui';
 import { uid, type DeliverableSelection } from '../data/model';
-import {
-  deliverableOptions,
-  durationLabel,
-  newDeliverable,
-} from '../data/deliverables';
+import { deliverableOptions, newDeliverable } from '../data/deliverables';
 
 export function DeliverablesEditor({
   value,
   onChange,
+  compact = false,
 }: {
   value: DeliverableSelection[];
+  compact?: boolean;
   onChange: (items: DeliverableSelection[]) => void;
 }) {
   const [remembered, setRemembered] = useState<DeliverableSelection[]>([]);
@@ -28,6 +27,32 @@ export function DeliverablesEditor({
       ),
     );
   }
+  function toggle(kind: (typeof deliverableOptions)[number]) {
+    const item = value.find((entry) => entry.kind === kind);
+    if (item) {
+      setRemembered((old) => [
+        ...old.filter((entry) => entry.kind !== kind),
+        item,
+      ]);
+      onChange(value.filter((entry) => entry.id !== item.id));
+    } else {
+      onChange([
+        ...value,
+        remembered.find((entry) => entry.kind === kind) ??
+          newDeliverable(kind, uid()),
+      ]);
+    }
+  }
+  function addCustom() {
+    onChange([...value, { id: uid(), kind: 'Custom', name: '' }]);
+  }
+  function remove(item: DeliverableSelection) {
+    onChange(value.filter((entry) => entry.id !== item.id));
+  }
+  if (compact)
+    return (
+      <DeliverablesGrid {...{ value, update, toggle, addCustom, remove }} />
+    );
   return (
     <div className="stack">
       {deliverableOptions.map((kind) => {
@@ -41,31 +66,11 @@ export function DeliverablesEditor({
                   ['size', 'Size (e.g. 12×18 inches)'],
                   ['pages', 'Page count'],
                 ]
-              : [
-                  ['quantity', 'Quantity'],
-                  ['duration', durationLabel(kind)],
-                ];
+              : [['quantity', 'Quantity']];
         return (
           <fieldset className="deliverable-option stack" key={kind}>
             <label className="flex items-center gap-2">
-              <Checkbox
-                checked={!!item}
-                onChange={(e) => {
-                  if (e.target.checked)
-                    onChange([
-                      ...value,
-                      remembered.find((entry) => entry.kind === kind) ??
-                        newDeliverable(kind, uid()),
-                    ]);
-                  else if (item) {
-                    setRemembered((old) => [
-                      ...old.filter((entry) => entry.kind !== kind),
-                      item,
-                    ]);
-                    onChange(value.filter((entry) => entry.id !== item.id));
-                  }
-                }}
-              />
+              <Checkbox checked={!!item} onChange={() => toggle(kind)} />
               {kind}
             </label>
             {item && (
@@ -106,29 +111,14 @@ export function DeliverablesEditor({
                 onChange={(e) => update(item, 'name', e.target.value)}
               />
             </Field>
-            <Button
-              type="button"
-              className="btn"
-              onClick={() =>
-                onChange(value.filter((entry) => entry.id !== item.id))
-              }
-            >
+            <Button type="button" className="btn" onClick={() => remove(item)}>
               Remove
             </Button>
           </div>
         ))}
-      <Button
-        type="button"
-        className="btn"
-        onClick={() =>
-          onChange([...value, { id: uid(), kind: 'Custom', name: '' }])
-        }
-      >
+      <Button type="button" className="btn" onClick={addCustom}>
         Add custom deliverable
       </Button>
-      <p className="text-sm">
-        Details are optional. Include units in durations and album sizes.
-      </p>
     </div>
   );
 }

@@ -135,8 +135,17 @@
   }
 }
 @layer components {
+  .studio-icon-heading {
+    @apply inline-flex min-w-0 items-center gap-2;
+  }
+  .studio-icon-heading svg {
+    @apply shrink-0;
+  }
+  .field-label-with-icon {
+    @apply inline-flex items-center gap-1.5;
+  }
   .btn {
-    @apply inline-flex min-h-[var(--control-height)] items-center justify-center rounded-lg border border-line bg-surface px-3 py-1.5 font-medium hover:border-focus disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-[var(--control-height)] items-center justify-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 font-medium hover:border-focus disabled:cursor-not-allowed disabled:opacity-50;
   }
   .primary {
     @apply border-action bg-action text-action-ink hover:bg-action-hover;
@@ -160,7 +169,8 @@
 @page {
   size: A4;
   background: white;
-  margin: 12mm;
+  /* Reserve no top margin and 10 mm at the bottom for the document page count. */
+  margin: 0 0 10mm;
   @bottom-right {
     content: 'Page ' counter(page) ' of ' counter(pages);
     color: #51443a;
@@ -195,6 +205,17 @@
     font-family:
       'DM Sans', 'Noto Sans Gujarati', 'Gujarati Sangam MN', 'Nirmala UI',
       sans-serif;
+  }
+  .document-a4-paper {
+    box-sizing: border-box;
+    min-height: 287mm;
+    padding: 8mm 12mm 12mm;
+  }
+  .document-a4-flex {
+    display: flex;
+  }
+  .document-a4-multipage .quotation-footer {
+    margin-top: 2rem;
   }
   .document-paper p {
     overflow-wrap: anywhere;
@@ -260,9 +281,6 @@
   }
   .finance-preview p {
     @apply flex flex-wrap justify-between gap-2;
-  }
-  .estimate-summary {
-    @apply lg:sticky lg:top-5;
   }
   .deliverable-option {
     @apply rounded-lg border border-line bg-surface-muted/40 p-3;
@@ -384,15 +402,6 @@
   .queue-link:hover {
     @apply text-accent;
   }
-  .estimate-summary {
-    @apply gap-4;
-  }
-  .estimate-summary .panel {
-    @apply border-b border-line pb-4;
-  }
-  .estimate-summary .panel > p:nth-child(2) {
-    @apply text-2xl;
-  }
   .workspace-main {
     @apply gap-4;
   }
@@ -425,6 +434,8 @@
 }
 
 .document-paper {
+  position: relative;
+  isolation: isolate;
   /* The document uses the issued template palette under either workspace theme. */
   color-scheme: light;
   --workspace: 243 244 246;
@@ -435,6 +446,43 @@
   --line: 227 230 235;
   --focus: 165 133 73;
   --accent: 118 90 34;
+}
+
+.document-watermark {
+  position: absolute;
+  z-index: -1;
+  top: 561.5px; /* Center of the first A4 sheet in the continuous preview. */
+  left: 50%;
+  width: 55%;
+  height: auto;
+  transform: translate(-50%, -50%);
+  opacity: 0.06;
+  pointer-events: none;
+}
+
+@media screen {
+  .document-watermark {
+    z-index: 0;
+    opacity: 0.1;
+  }
+
+  .document-paper > :not(.document-watermark) {
+    position: relative;
+    z-index: 1;
+  }
+}
+
+@media print {
+  .document-paper {
+    background: transparent;
+  }
+  .document-watermark {
+    /* Fixed print content repeats on every physical sheet. The 12mm
+       page margins are symmetric, so the print area shares its center. */
+    position: fixed;
+    top: 50%;
+    width: 115.5mm; /* 55% of A4's 210mm width, including margins. */
+  }
 }
 
 @layer components {
@@ -741,9 +789,6 @@
   }
   .page-heading h1 {
     @apply text-[25px] leading-tight md:text-[30px];
-  }
-  .workspace-main:has(.estimate-form) {
-    @apply max-w-[1320px];
   }
   .workspace-main:has(.studio-loading) {
     @apply gap-3;

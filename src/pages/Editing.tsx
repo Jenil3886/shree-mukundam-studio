@@ -218,7 +218,7 @@ export function JobLinks({
             className="btn"
             to={'/delivery?clientId=' + clientId + '&new=1'}
           >
-            + New editing job
+            New editing job
           </Link>
         )
       }
@@ -309,7 +309,7 @@ export default function Editing() {
         </div>
         {!editor && (
           <Button className="btn primary" onClick={() => change('new', '1')}>
-            + New Editing Job
+            New Editing Job
           </Button>
         )}
       </header>
@@ -977,7 +977,7 @@ function EditDialog({
                 type="button"
                 onClick={() => setLines([...lines, undefined])}
               >
-                + Add deliverable
+                Add deliverable
               </Button>
               {lines.length > 1 && (
                 <Button

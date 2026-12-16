@@ -1,3 +1,5 @@
+import { DocumentPaper } from '../components/DocumentPaper';
+import { DocumentHeader } from '../components/DocumentHeader';
 import './teamPayments.css';
 import {
   Fragment,
@@ -1490,20 +1492,13 @@ export function TeamDocument() {
             ),
           }}
         >
-          <article className="document-paper mx-auto min-h-[1123px] w-[794px] bg-surface px-12 py-10 text-[13px] leading-relaxed text-ink shadow-md [overflow-wrap:anywhere]">
-            <header className="flex items-center justify-between gap-4 border-b-2 border-accent pb-5">
-              <img
-                src="/brand/shree-capture-dark.png"
-                width="184"
-                alt={d.studio.name}
-              />
-              <div className="text-right">
-                <h1 className="text-2xl">{d.title}</h1>
-                <p>
-                  {d.number} · {dateLabel(d.date)}
-                </p>
-              </div>
-            </header>
+          <DocumentPaper className="document-a4-paper mx-auto min-h-[1123px] w-[794px] bg-surface px-12 py-10 text-[13px] leading-relaxed text-ink shadow-md [overflow-wrap:anywhere]">
+            <DocumentHeader
+              studioName={d.studio.name}
+              title={d.title}
+              number={d.number}
+              date={d.date}
+            />
             <div className="my-6 grid grid-cols-2 gap-6">
               <div>
                 <p className="eyebrow">Team member</p>
@@ -1579,7 +1574,7 @@ export function TeamDocument() {
                 <p>{d.studio.contacts}</p>
               </footer>
             </div>
-          </article>
+          </DocumentPaper>
         </div>
       </div>
     </div>

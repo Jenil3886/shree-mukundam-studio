@@ -115,6 +115,13 @@ type Feed = {
     _id: string;
     timestamp: string;
     action: string;
+    crew?: {
+      estimateId: string;
+      number?: string;
+      version: number;
+      positions: number;
+    };
+    projectId?: string;
     actor: string;
     result: string;
   }[];
@@ -161,14 +168,27 @@ export function BusinessActivity({ compact = false }: { compact?: boolean }) {
       ) : (
         <Rows
           head={['When', 'Action', 'Account', 'Result']}
-          rows={data.items
-            .slice(0, compact ? 5 : 20)
-            .map((e) => [
-              new Date(e.timestamp).toLocaleString('en-IN'),
-              e.action.replaceAll('.', ' · '),
-              e.actor,
-              e.result,
-            ])}
+          rows={data.items.slice(0, compact ? 5 : 20).map((e) => [
+            new Date(e.timestamp).toLocaleString('en-IN'),
+            e.crew ? (
+              <Link
+                className="text-accent underline"
+                to={
+                  e.projectId
+                    ? '/bookings/' + e.projectId + '?tab=crew'
+                    : '/estimates/' + e.crew.estimateId
+                }
+              >
+                {e.projectId ? 'Vacancies opened' : 'Crew requirements saved'} ·{' '}
+                {e.crew.number || 'Estimate'} V{e.crew.version} ·{' '}
+                {e.crew.positions} positions
+              </Link>
+            ) : (
+              e.action.replaceAll('.', ' · ')
+            ),
+            e.actor,
+            e.result,
+          ])}
         />
       )}
       {!compact && (

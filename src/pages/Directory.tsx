@@ -49,7 +49,7 @@ export function Clients() {
         eyebrow="Client Directory"
         actions={
           <Button className="btn primary" onClick={() => setAdd(true)}>
-            + New Client
+            New Client
           </Button>
         }
       />
@@ -148,7 +148,7 @@ export function ClientProfile() {
         title={c.name}
         actions={
           <Action to={'/estimates/new?client=' + id} primary>
-            + New Booking for Client
+            New Booking for Client
           </Action>
         }
       />

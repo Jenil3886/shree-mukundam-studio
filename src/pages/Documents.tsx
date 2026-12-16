@@ -1,15 +1,17 @@
+import { DocumentPaper } from '../components/DocumentPaper';
+import { DocumentHeader } from '../components/DocumentHeader';
+import WorkspaceIcon, {
+  type WorkspaceIconName,
+} from '../components/WorkspaceIcon';
+import { deliverableOptions } from '../data/deliverables';
+import { clientFacingAmount, clientFacingRows } from '../data/documentRows';
 import { Button } from '../components/controls/Fields';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Action, Heading, Missing } from '../components/ui';
 import { studioRequest } from '../data/api';
 import { useStudio } from '../data/store';
-import {
-  dateLabel,
-  money,
-  scheduleLabel,
-  type DocumentRecord,
-} from '../data/model';
+import { dateLabel, money, type DocumentRecord } from '../data/model';
 
 function FinancialPaper({ d }: { d: DocumentRecord }) {
   const receipt = d.kind === 'Payment Receipt',
@@ -17,23 +19,13 @@ function FinancialPaper({ d }: { d: DocumentRecord }) {
   const { data } = useStudio();
   const voided = data.finance?.some((e) => e.type === 'void' && e.doc === d.id);
   return (
-    <article className="document-paper mx-auto min-h-[1123px] w-[794px] bg-surface px-12 py-10 text-[13px] leading-relaxed text-ink shadow-md [overflow-wrap:anywhere]">
-      <header className="flex items-center justify-between border-b-2 border-accent pb-5">
-        <img
-          src="/brand/shree-capture-dark.png"
-          width="184"
-          alt={d.studio.name}
-        />
-        <div className="text-right">
-          <h1 className="text-2xl">
-            {voided ? 'VOID · ' : ''}
-            {d.jobId ? 'Editing invoice' : d.kind}
-          </h1>
-          <p>
-            {d.number} · {dateLabel(d.date)}
-          </p>
-        </div>
-      </header>
+    <DocumentPaper className="document-a4-paper mx-auto min-h-[1123px] w-[794px] bg-surface px-12 py-10 text-[13px] leading-relaxed text-ink shadow-md [overflow-wrap:anywhere]">
+      <DocumentHeader
+        studioName={d.studio.name}
+        title={`${voided ? 'VOID · ' : ''}${d.jobId ? 'Editing invoice' : d.kind}`}
+        number={d.number}
+        date={d.date}
+      />
       <div className="my-6 grid grid-cols-2 gap-6">
         <div>
           <p className="eyebrow">Client</p>
@@ -71,7 +63,7 @@ function FinancialPaper({ d }: { d: DocumentRecord }) {
           </tr>
         </thead>
         <tbody>
-          {d.rows.map((r, i) => (
+          {clientFacingRows(d.rows).map((r, i) => (
             <tr key={i} className="border-b border-line">
               <td className="px-2 py-1">{r.label}</td>
               {d.jobId && (
@@ -85,7 +77,7 @@ function FinancialPaper({ d }: { d: DocumentRecord }) {
                 </>
               )}
               <td className="px-2 py-1 text-right tabular-nums">
-                {money(r.value)}
+                {money(clientFacingAmount(r.label, r.value))}
               </td>
             </tr>
           ))}
@@ -118,16 +110,118 @@ function FinancialPaper({ d }: { d: DocumentRecord }) {
           <p className="whitespace-pre-line">{d.studio.contacts}</p>
         </footer>
       </div>
-    </article>
+    </DocumentPaper>
+  );
+}
+
+function eventTitle(value: string) {
+  return value
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/\b\p{L}/gu, (letter) => letter.toLocaleUpperCase());
+}
+
+function studioContacts(value: string) {
+  return value
+    .split(/[·\n]+/)
+    .map((contact) => contact.trim())
+    .filter(Boolean);
+}
+
+function eventDateRange(event: DocumentRecord['events'][number]) {
+  if (!event.date) return '';
+  const endDate =
+    event.endDate && event.endDate !== event.date
+      ? dateLabel(event.endDate)
+      : '';
+  return endDate
+    ? `${dateLabel(event.date)} – ${endDate}`
+    : dateLabel(event.date);
+}
+
+function eventTiming(event: DocumentRecord['events'][number]) {
+  return [event.start, event.end].filter(Boolean).join(' – ');
+}
+
+function serviceIcon(service: string) {
+  if (/photograph/i.test(service)) return 'camera' as const;
+  if (/video|cinematograph/i.test(service)) return 'video' as const;
+  if (/drone/i.test(service)) return 'drone' as const;
+  return undefined;
+}
+
+const deliverableIcons: Record<
+  (typeof deliverableOptions)[number],
+  WorkspaceIconName
+> = {
+  'Highlight Film': 'video',
+  'Full Video': 'video',
+  'Short Video': 'video',
+  Reels: 'phone',
+  'Edited Photos': 'photos',
+  'Photo Album': 'photos',
+};
+
+function QuotationDeliverables({ items }: { items: string[] }) {
+  return (
+    <ul className="mt-2 grid grid-cols-2 gap-x-7 gap-y-2">
+      {items.map((item, index) => {
+        const prefix = /^(\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+)?)\s+(.+)$/u.exec(
+          item,
+        );
+        const candidate = prefix?.[2] ?? item;
+        const kind = deliverableOptions.find(
+          (option) =>
+            candidate === option || candidate.startsWith(option + ' · '),
+        );
+        // Keep historical details and custom wording from the issued snapshot.
+        const quantity = kind ? prefix?.[1] : undefined;
+        return (
+          <li
+            key={index}
+            className="flex min-w-0 break-inside-avoid items-baseline gap-2"
+          >
+            <WorkspaceIcon
+              name={kind ? deliverableIcons[kind] : 'delivery'}
+              className="relative top-0.5 h-3.5 w-3.5 shrink-0 text-accent"
+            />
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {quantity ? candidate : item}
+              {quantity && (
+                <>
+                  {' '}
+                  <span className="whitespace-nowrap tabular-nums">
+                    × {quantity}
+                  </span>
+                </>
+              )}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
 function A4Document({ document: d }: { document: DocumentRecord }) {
   const { data } = useStudio();
   const voided = data.finance?.some((e) => e.type === 'void' && e.doc === d.id);
+  const paperRef = useRef<HTMLElement>(null);
+  const [longDocument, setLongDocument] = useState(false);
+  useLayoutEffect(() => {
+    const paper = paperRef.current;
+    if (!paper || d.financial) return;
+    const update = () => setLongDocument(paper.offsetHeight > 1124);
+    const observer = new ResizeObserver(update);
+    observer.observe(paper);
+    update();
+    void document.fonts.ready.then(update);
+    return () => observer.disconnect();
+  }, [d.financial, d.id]);
   if (d.financial) return <FinancialPaper d={d} />;
   const modern = d.templateVersion === 2;
   const estimate = d.kind === 'Estimate / Quotation';
+  const contactText = estimate ? 'text-[13px] leading-[18px]' : 'text-xs';
   const orderForm = d.kind === 'Booking Order Form';
   const finalBill = d.kind === 'Final Bill';
   const receipt = d.kind === 'Payment Receipt' ? d.transaction : undefined;
@@ -138,34 +232,34 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
     d.note
       .replace(/^Version \d+\s*·\s*/, '')
       .replace(/^Accepted estimate version V\d+\.?\s*/, '');
+  const displayTerms = /^Version\s+\d+\s*$/i.test(terms.trim())
+    ? ''
+    : terms.trim();
   return (
-    <article className="document-paper mx-auto flex min-h-[1123px] w-[794px] flex-col bg-surface px-[52px] py-12 text-[13px] text-ink shadow-md">
-      <header className="border-b-2 border-focus pb-5 text-center">
-        <p className="font-display text-3xl font-semibold uppercase tracking-widest">
-          {d.studio.name}
-        </p>
-        <p className="eyebrow mt-1">Portrait · Wedding · Travel</p>
-        <h1 className="mt-5 text-3xl uppercase">
-          {voided ? 'VOID · ' : ''}
-          {d.kind}
-        </h1>
-        <p className="mt-2">
-          {d.number}
-          {modern &&
-            estimate &&
-            /Version (\d+)/.exec(d.note)?.[1] &&
-            ` · Revision ${/Version (\d+)/.exec(d.note)?.[1]}`}
-          {' · Issued ' + dateLabel(d.date)}
-        </p>
-      </header>
-      <div className="mt-5 grid grid-cols-[1fr_180px] gap-5">
+    <DocumentPaper
+      paperRef={paperRef}
+      className={`document-a4-paper document-a4-flex mx-auto flex min-h-[1123px] w-[794px] flex-col bg-surface px-[52px] pb-12 pt-8 text-[13px] text-ink shadow-md${longDocument ? 'document-a4-multipage' : ''}`}
+    >
+      <DocumentHeader
+        studioName={d.studio.name}
+        title={`${voided ? 'VOID · ' : ''}${d.kind}`}
+        number={d.number}
+        date={d.date}
+        revision={
+          modern && estimate ? /Version (\d+)/.exec(d.note)?.[1] : undefined
+        }
+        validUntil={estimate ? d.validUntil : undefined}
+      />
+      <div className="mt-4 grid grid-cols-[1fr_180px] gap-5">
         <div>
           <p className="eyebrow">{estimate ? 'Prepared for' : 'Client'}</p>
           <h2 className="mt-1 text-xl">{d.client.name}</h2>
-          <p>
-            {d.client.couple} · {d.client.phone}
-          </p>
-          <p>{d.client.address}</p>
+          {(d.client.couple || d.client.phone) && (
+            <p>
+              {[d.client.couple, d.client.phone].filter(Boolean).join(' · ')}
+            </p>
+          )}
+          {d.client.address && <p>{d.client.address}</p>}
         </div>
         <section className="border border-line bg-workspace p-3">
           <p className="eyebrow">
@@ -174,7 +268,7 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
                 ? 'Amount Received'
                 : receipt.kind
               : estimate
-                ? 'Proposed Package Total'
+                ? 'Total Payable'
                 : 'Package Total'}
           </p>
           <strong className="font-display text-3xl">
@@ -198,40 +292,150 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
       {d.events.length > 0 && (
         <section className="mt-5">
           <h2 className="mb-2 text-xl">Event Schedule &amp; Coverage</h2>
-          <table className="w-full text-left">
-            <thead className="bg-surface-muted">
-              <tr>
-                {['Function', 'Date & Time', 'Venue', 'Coverage'].map((s) => (
-                  <th className="p-2" key={s}>
-                    {s}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {d.events.map((e) => (
-                <tr className="border-b border-line" key={e.id}>
-                  <td className="p-2">{e.name}</td>
-                  <td className="p-2">{scheduleLabel(e)}</td>
-                  <td className="p-2">{e.venue || 'TBC'}</td>
-                  <td className="p-2">{e.coverage.join(', ')}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div>
+            {d.events.map((event) => {
+              const crew =
+                (estimate && d.crewLayout === 1) || orderForm
+                  ? (event.crewRequirements ?? []).filter(
+                      (role) => role.quantity > 0,
+                    )
+                  : [];
+              const totalCrew = crew.reduce(
+                (count, role) => count + role.quantity,
+                0,
+              );
+              const timing = eventTiming(event);
+              const venue =
+                event.venue?.trim() && !/^tbc$/i.test(event.venue.trim())
+                  ? event.venue
+                  : 'TBC';
+
+              return (
+                <article
+                  className={`document-event break-inside-avoid ${estimate ? 'mb-2 border border-line px-3.5 py-2.5 last:mb-0' : 'border-b border-line py-1 last:border-b-0'}`}
+                  key={event.id}
+                >
+                  <div className="flex items-baseline justify-between gap-4">
+                    <h3 className="min-w-0 font-display text-lg leading-snug">
+                      {eventTitle(event.name)}
+                    </h3>
+                    {eventDateRange(event) && (
+                      <p className="shrink-0 text-right text-sm tabular-nums">
+                        {eventDateRange(event)}
+                      </p>
+                    )}
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted">
+                    <span className="inline-flex min-w-0 items-center gap-1.5">
+                      <WorkspaceIcon
+                        name="pin"
+                        className="h-3.5 w-3.5 shrink-0 text-accent"
+                      />
+                      <span className="break-words">{venue}</span>
+                    </span>
+                    {timing && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <WorkspaceIcon
+                          name="clock"
+                          className="h-3.5 w-3.5 shrink-0 text-accent"
+                        />
+                        {timing}
+                      </span>
+                    )}
+                    {event.coverage.map((service) => {
+                      const icon = serviceIcon(service);
+                      return (
+                        <span
+                          className="inline-flex items-center gap-1.5"
+                          key={service}
+                        >
+                          {icon && (
+                            <WorkspaceIcon
+                              name={icon}
+                              className="h-3.5 w-3.5 shrink-0 text-accent"
+                            />
+                          )}
+                          {service}
+                        </span>
+                      );
+                    })}
+                  </div>
+                  {crew.length > 0 && (
+                    <section
+                      className={
+                        estimate
+                          ? 'mt-2 border-t border-line pt-2'
+                          : 'mt-1 border-t border-line pt-1'
+                      }
+                    >
+                      <div className="flex items-baseline justify-between gap-3">
+                        <h4 className="flex items-center gap-1.5 text-xs font-semibold">
+                          <WorkspaceIcon
+                            name="team"
+                            className="h-3.5 w-3.5 text-accent"
+                          />
+                          {estimate
+                            ? 'Crew Requirements'
+                            : `Crew required · ${totalCrew}`}
+                        </h4>
+                        {estimate && (
+                          <span className="text-xs tabular-nums text-muted">
+                            {totalCrew} {totalCrew === 1 ? 'member' : 'members'}
+                          </span>
+                        )}
+                      </div>
+                      <ul
+                        className={
+                          estimate
+                            ? 'mt-1 grid grid-cols-2 gap-x-7 gap-y-1 text-xs'
+                            : 'mt-0.5 grid grid-cols-1 gap-x-8 text-xs sm:grid-cols-2'
+                        }
+                      >
+                        {crew.map((role, index) => (
+                          <li
+                            className={`flex min-w-0 items-baseline ${estimate ? 'gap-1.5' : 'justify-between gap-3'}`}
+                            key={`${role.code}-${role.label}-${index}`}
+                          >
+                            <span className="min-w-0 break-words">
+                              {role.label}
+                            </span>
+                            <span
+                              className={`shrink-0 tabular-nums ${estimate ? 'text-accent' : ''}`}
+                            >
+                              × {role.quantity}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                </article>
+              );
+            })}
+          </div>
         </section>
       )}
       {d.deliverables.length > 0 && (
         <section className="mt-5">
           <h2 className="text-xl">Included Deliverables</h2>
-          <ul className="list-inside list-disc">
-            {d.deliverables.map((item, i) => (
-              <li key={i}>{item}</li>
-            ))}
-          </ul>
+          {estimate ? (
+            <QuotationDeliverables items={d.deliverables} />
+          ) : (
+            <ul className="list-inside list-disc">
+              {d.deliverables.map((item, i) => (
+                <li key={i}>{item}</li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
-      <section className="mt-5">
+      <section
+        className={
+          estimate
+            ? 'mt-5 print:break-inside-avoid print:break-after-avoid'
+            : 'mt-5'
+        }
+      >
         <h2 className="mb-2 text-xl">
           {estimate
             ? 'Pricing Summary'
@@ -262,7 +466,7 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
             </tr>
           </thead>
           <tbody>
-            {d.rows.map((row, i) => (
+            {clientFacingRows(d.rows).map((row, i) => (
               <tr className="border-b border-line" key={i}>
                 {modern && finalBill ? (
                   <>
@@ -271,7 +475,9 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
                       {row.date ? dateLabel(row.date) : '—'}
                     </td>
                     <td className="p-2">{row.method || row.label}</td>
-                    <td className="p-2 text-right">{money(row.value)}</td>
+                    <td className="p-2 text-right">
+                      {money(clientFacingAmount(row.label, row.value))}
+                    </td>
                   </>
                 ) : (
                   <>
@@ -289,6 +495,17 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
                 )}
               </tr>
             ))}
+            {estimate && (
+              <tr className="border-t-2 border-focus text-base font-semibold">
+                <td className="p-2" colSpan={schedule ? 2 : 1}>
+                  Total Payable
+                </td>
+                <td className="p-2 text-right tabular-nums">
+                  {money(d.total)}
+                </td>
+                {schedule && <td />}
+              </tr>
+            )}
           </tbody>
         </table>
       </section>
@@ -309,12 +526,12 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
           <p className="mt-1 font-semibold">{d.note}</p>
         </section>
       )}
-      {modern && (orderForm || estimate) && terms && (
+      {modern && (orderForm || estimate) && displayTerms && (
         <section className="mt-5 break-inside-avoid">
           <h2 className="mb-2 text-xl">
             {orderForm ? 'Accepted Terms' : 'Terms'}
           </h2>
-          <p className="whitespace-pre-wrap">{terms}</p>
+          <p className="whitespace-pre-wrap">{displayTerms}</p>
         </section>
       )}
       {((!modern && d.note) ||
@@ -335,18 +552,29 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
           </div>
         </section>
       )}
-      <footer className="mt-8 border-t border-focus pt-5">
-        <p className="mb-5 font-medium">
+      <footer className="quotation-footer mt-auto border-t border-focus pt-5">
+        <p className="mb-4 font-medium">
           Authorized Signatory · {d.studio.name}
         </p>
-        <p className="text-xs">
-          {d.studio.contacts} · {d.studio.email}
-        </p>
-        <p className="mt-2 text-xs">
-          {d.studio.address} · {d.number}
-        </p>
+        {studioContacts(d.studio.contacts).length > 0 && (
+          <div
+            className={`grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-4 ${contactText}`}
+          >
+            {studioContacts(d.studio.contacts).map((contact) => (
+              <p className="break-words" key={contact}>
+                {contact}
+              </p>
+            ))}
+          </div>
+        )}
+        {d.studio.email && (
+          <p className={`mt-3 ${contactText}`}>{d.studio.email}</p>
+        )}
+        {d.studio.address && (
+          <p className={`mt-1 ${contactText}`}>{d.studio.address}</p>
+        )}
       </footer>
-    </article>
+    </DocumentPaper>
   );
 }
 
@@ -385,7 +613,9 @@ export default function DocumentPreview() {
         ).map((im) => im.decode()),
       );
       const previousTitle = document.title;
-      document.title = snapshot.number;
+      // Avoid repeating the reference in the print title; the document
+      // already prints it in the page content.
+      document.title = ' ';
       window.addEventListener(
         'afterprint',
         () => {

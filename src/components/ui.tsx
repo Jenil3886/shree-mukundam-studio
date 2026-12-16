@@ -1,4 +1,4 @@
-import WorkspaceIcon from './WorkspaceIcon';
+import WorkspaceIcon, { iconForAction, iconForLabel } from './WorkspaceIcon';
 import { snapshotFields, useBackdropDismiss } from './controls/overlay';
 import { Button } from './controls/Fields';
 import {
@@ -15,6 +15,17 @@ import {
 import { useStudioFeedback } from '../data/store';
 import { Link } from 'react-router-dom';
 
+function SemanticIcon({
+  label,
+  className,
+}: {
+  label: string;
+  className: string;
+}) {
+  const name = iconForLabel(label);
+  return name ? <WorkspaceIcon name={name} className={className} /> : null;
+}
+
 export function Heading({
   title,
   eyebrow,
@@ -29,7 +40,13 @@ export function Heading({
       {
         <div>
           {eyebrow && <p className="eyebrow mb-1">{eyebrow}</p>}
-          <h1>{title}</h1>
+          <h1 className="studio-icon-heading">
+            <SemanticIcon
+              label={title + ' ' + (eyebrow ?? '')}
+              className="h-5 w-5 shrink-0 text-muted"
+            />
+            {title}
+          </h1>
         </div>
       }
       {actions && <div className="actions">{actions}</div>}
@@ -45,8 +62,11 @@ export function Action({
   children: ReactNode;
   primary?: boolean;
 }) {
+  const label = typeof children === 'string' ? children : '';
+  const icon = iconForAction(label) ?? iconForLabel(to + ' ' + label);
   return (
     <Link className={primary ? 'btn primary' : 'btn'} to={to}>
+      {icon && <WorkspaceIcon name={icon} className="h-4 w-4 shrink-0" />}
       {children}
     </Link>
   );
@@ -68,7 +88,12 @@ export function Panel({
     <section id={id} className={'panel stack ' + className}>
       {(title || action) && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {title && <h2>{title}</h2>}
+          {title && (
+            <h2 className="studio-icon-heading">
+              <SemanticIcon label={title} className="h-[18px] w-[18px] shrink-0 text-muted" />
+              {title}
+            </h2>
+          )}
           {action}
         </div>
       )}
@@ -94,10 +119,14 @@ export function FormField({
 }) {
   const generated = useId();
   const id = children.props.id ?? generated;
+  const icon = iconForLabel(label);
   return (
     <div className="grid gap-1 text-sm font-medium">
       <div className="flex items-baseline">
-        <label htmlFor={id}>{label}</label>
+        <label htmlFor={id} className="field-label-with-icon">
+          {icon && <WorkspaceIcon name={icon} className="h-3.5 w-3.5 shrink-0 text-muted" />}
+          {label}
+        </label>
         {children.props.required && (
           <span className="ml-1 text-muted" aria-hidden="true">
             *
@@ -148,7 +177,10 @@ export function Metric({
 }) {
   return (
     <div className="panel">
-      <p className="eyebrow">{title}</p>
+      <p className="eyebrow studio-icon-heading">
+        <SemanticIcon label={title} className="h-4 w-4 shrink-0 text-muted" />
+        {title}
+      </p>
       <p className="font-sans text-2xl font-semibold tabular-nums">{value}</p>
       {detail && <p className="quiet text-xs">{detail}</p>}
     </div>
@@ -311,12 +343,14 @@ function DiscardChanges({
 
 export function Dialog({
   title,
+  subtitle,
   onClose,
   children,
   size = 'short',
   busy = false,
 }: {
   title: string;
+  subtitle?: string;
   onClose: () => void;
   children: ReactNode;
   size?: 'short' | 'default' | 'wide';
@@ -390,7 +424,25 @@ export function Dialog({
         className={'studio-dialog ' + dialogSizes[size]}
       >
         <div className="dialog-header">
-          <h2>{title}</h2>
+          <div className="dialog-heading-content">
+            {title === 'Confirm Booking' ? (
+              <span className="booking-confirm-icon-tile">
+                <SemanticIcon
+                  label={title}
+                  className="h-4 w-4 shrink-0 text-ink"
+                />
+              </span>
+            ) : (
+              <SemanticIcon
+                label={title}
+                className="h-5 w-5 shrink-0 text-muted"
+              />
+            )}
+            <div className="min-w-0">
+              <h2 className="dialog-title">{title}</h2>
+              {subtitle && <p className="dialog-subtitle">{subtitle}</p>}
+            </div>
+          </div>
           <Button
             type="button"
             className="btn dialog-close"

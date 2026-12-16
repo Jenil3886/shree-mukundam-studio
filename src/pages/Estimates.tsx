@@ -1,3 +1,11 @@
+import './estimate-editor.css';
+import { EventCrew, CrewSummary } from '../components/EventCrew';
+import {
+  crewTotal,
+  customError,
+  maxPositions,
+  serviceForRole,
+} from '../data/crew';
 import { NumberInput } from '../components/controls/NumberInput';
 import { draftAmount } from '../data/numericInput';
 import { normalizeDeliverableQuantities } from '../data/deliverables';
@@ -17,6 +25,7 @@ import {
 } from '../components/controls';
 import { studioBrand } from '../data/model';
 import { DeliverablesEditor } from '../components/DeliverablesEditor';
+import WorkspaceIcon, { iconForLabel } from '../components/WorkspaceIcon';
 import {
   deliverableSummaries,
   initialDeliverables,
@@ -68,7 +77,7 @@ export function Bookings() {
         eyebrow={studioBrand.name + ' · Bookings'}
         actions={
           <Action to="/estimates/new" primary>
-            + New Estimate
+            New Estimate
           </Action>
         }
       />
@@ -221,6 +230,7 @@ function blankEvent(clientId: string): Shoot {
     venue: '',
     coverage: ['Photography'],
     crew: [],
+    crewRequirements: [],
   };
 }
 export function EstimateEditor() {
@@ -280,7 +290,7 @@ function EstimateForm({
   );
   const [v, setVersion] = useState<QuoteVersion>(() =>
     prior
-      ? { ...prior, change: '' }
+      ? { ...structuredClone(prior), change: '' }
       : {
           number: 1,
           events: [
@@ -317,11 +327,16 @@ function EstimateForm({
     initialDeliverables(prior, pack?.deliverableSelections),
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const summaryItems = deliverableSummaries(selections);
+  const totalCrew = crewTotal(v.events);
+  const [openEndDate, setOpenEndDate] = useState<Record<string, boolean>>({});
+  const [submitted, setSubmitted] = useState(false);
   const revision = (prior?.number ?? 0) + 1;
   function event(id: string, patch: Partial<Shoot>) {
     const fieldErrors = [
       ...('name' in patch ? [id + '-name'] : []),
       ...('coverage' in patch ? [id + '-coverage'] : []),
+      ...('date' in patch ? [id + '-date'] : []),
       ...('date' in patch || 'endDate' in patch
         ? [id + '-end-date', id + '-end']
         : []),
@@ -342,11 +357,14 @@ function EstimateForm({
   function submit(e: FormEvent) {
     e.preventDefault();
     if (saving) return;
+    setSubmitted(true);
     const invalid: Record<string, string> = {};
     if (!c.name.trim()) invalid['client-name'] = 'Enter the client name.';
     for (const item of v.events) {
       if (!item.name.trim())
         invalid[item.id + '-name'] = 'Enter the event name.';
+      if (!nextDay(item.date))
+        invalid[item.id + '-date'] = 'Choose an event date.';
       const timingError = eventTimingError(item);
       if (timingError === 'end-date')
         invalid[item.id + '-end-date'] =
@@ -354,10 +372,19 @@ function EstimateForm({
       if (timingError === 'end')
         invalid[item.id + '-end'] =
           'Choose a later end time or select Ends next day.';
+      const rows = item.crewRequirements ?? [];
+      rows
+        .filter((row) => row.code === 'custom')
+        .forEach((row, i) => {
+          const error = customError(rows, row);
+          if (error) invalid[item.id + '-custom-' + i] = error;
+        });
       if (!item.coverage.length)
         invalid[item.id + '-coverage'] =
           'Choose at least one type of coverage.';
     }
+    if (totalCrew > maxPositions)
+      invalid['crew-limit'] = 'Too many crew positions.';
     if (quoteTotal(pricedVersion) < 0)
       invalid['price-discount'] =
         'Discount cannot exceed the price and extras.';
@@ -372,6 +399,10 @@ function EstimateForm({
     ).filter((item) => item.kind !== 'Custom' || item.name?.trim());
     onSave(c, {
       ...pricedVersion,
+      events: v.events.map((item) => ({
+        ...item,
+        crewRequirements: item.crewRequirements ?? [],
+      })),
       number: revision,
       date: today(),
       deliverables: deliverableSummaries(deliverableSelections),
@@ -379,21 +410,24 @@ function EstimateForm({
     });
   }
   return (
-    <>
-      <Link
-        to={quote ? '/estimates/' + quote.id : '/estimates'}
-        className="text-accent"
-      >
-        {quote ? 'Back to estimate' : 'Back to Estimates'}
-      </Link>
-      <Heading
-        eyebrow={'Estimate · Version ' + revision}
-        title={
-          quote
-            ? 'Edit Estimate · ' + estimateNumber(data, quote)
-            : 'New Estimate'
-        }
-      />
+    <div className="estimate-editor">
+      <header className="estimate-page-title">
+        <Link
+          to={quote ? '/estimates/' + quote.id : '/estimates'}
+          className="estimate-back"
+        >
+          <span aria-hidden="true">←</span>{' '}
+          {quote ? 'Back to estimate' : 'Back to Estimates'}
+        </Link>
+        <div>
+          <h1>{quote ? 'Edit Estimate' : 'Create Estimate'}</h1>
+          {quote && (
+            <p>
+              {estimateNumber(data, quote)} · Version {revision}
+            </p>
+          )}
+        </div>
+      </header>
       <nav
         className="estimate-sections print-hidden"
         aria-label="Estimate sections"
@@ -403,12 +437,9 @@ function EstimateForm({
         <a href="#estimate-deliverables">Deliverables</a>
         <a href="#estimate-pricing">Pricing</a>
       </nav>
-      <form
-        className="estimate-form grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]"
-        onSubmit={submit}
-      >
-        <div className="stack">
-          <Panel id="estimate-client" title="1. Client Details">
+      <form className="estimate-form grid items-start" onSubmit={submit}>
+        <div className="estimate-fields">
+          <Panel id="estimate-client" title="Client Details">
             {!quote && !clientId && data.clients.length > 0 && (
               <Field label="Select existing client">
                 <Combobox
@@ -431,7 +462,7 @@ function EstimateForm({
               </Field>
             )}
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="estimate-client-grid grid gap-3 sm:grid-cols-2">
               {(
                 [
                   ['name', 'Client name'],
@@ -452,170 +483,272 @@ function EstimateForm({
           </Panel>
           <Panel
             id="estimate-events"
-            title="2. Events & Coverage"
+            title="Events & Coverage"
             action={
               <Button
                 type="button"
-                className="btn"
+                className="estimate-text-action"
                 onClick={() =>
                   setVersion({ ...v, events: [...v.events, blankEvent(c.id)] })
                 }
               >
-                + Add Event
+                Add Event
               </Button>
             }
           >
-            {v.events.map((item, index) => (
-              <fieldset
-                className="grid gap-3 border-t border-line pt-3"
-                key={item.id}
-              >
-                <legend className="eyebrow">Event {index + 1}</legend>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Event name" error={errors[item.id + '-name']}>
-                    <Input
-                      id={item.id + '-name'}
-                      value={item.name}
-                      onChange={(e) => event(item.id, { name: e.target.value })}
-                    />
-                  </Field>
-                  <Field label="Date">
-                    <DatePicker
-                      value={item.date}
-                      onValueChange={(selectedValue) => {
-                        const date = selectedValue;
-                        event(item.id, {
-                          date,
-                          endDate:
-                            item.endDate &&
-                            item.date &&
-                            item.endDate === nextDay(item.date)
-                              ? date
-                                ? nextDay(date)
-                                : undefined
-                              : item.endDate,
-                        });
-                      }}
-                    />
-                  </Field>
-                  <Field label="Start time">
-                    <TimePicker
-                      value={item.start}
-                      onValueChange={(selectedValue) =>
-                        event(item.id, { start: selectedValue })
-                      }
-                    />
-                  </Field>
-                  <Field label="End time" error={errors[item.id + '-end']}>
-                    <TimePicker
-                      id={item.id + '-end'}
-                      value={item.end}
-                      onValueChange={(selectedValue) =>
-                        event(item.id, { end: selectedValue })
-                      }
-                    />
-                  </Field>
-                  <label className="flex items-center gap-2">
-                    <Checkbox
-                      disabled={!nextDay(item.date)}
-                      checked={Boolean(
-                        item.date && item.endDate === nextDay(item.date),
-                      )}
-                      onChange={(e) =>
-                        event(item.id, {
-                          endDate: e.target.checked
-                            ? nextDay(item.date)
-                            : undefined,
-                        })
-                      }
-                    />
-                    Ends next day
-                  </label>
-                  <Field
-                    label="Choose an end date (optional)"
-                    error={errors[item.id + '-end-date']}
-                  >
-                    <DatePicker
-                      id={item.id + '-end-date'}
+            {v.events.map((item, index) => {
+              const endsNextDay =
+                !!item.date && item.endDate === nextDay(item.date);
+              const showEndDate =
+                openEndDate[item.id] ||
+                !!errors[item.id + '-end-date'] ||
+                (!!item.endDate && !endsNextDay);
+              return (
+                <fieldset className="estimate-event" key={item.id}>
+                  <legend className="sr-only">Event {index + 1}</legend>
+                  <header className="event-header">
+                    <span aria-hidden="true" className="eyebrow">
+                      Event {index + 1}
+                    </span>
+                    <div className="event-dates">
+                      <DatePicker
+                        aria-label="Date"
+                        required
+                        id={item.id + '-date'}
+                        value={item.date}
+                        onValueChange={(selectedValue) => {
+                          const date = selectedValue;
+                          event(item.id, {
+                            date,
+                            endDate:
+                              item.endDate &&
+                              item.date &&
+                              item.endDate === nextDay(item.date)
+                                ? date
+                                  ? nextDay(date)
+                                  : undefined
+                                : item.endDate,
+                          });
+                        }}
+                      />
 
-                      value={item.endDate ?? ''}
-                      onValueChange={(selectedValue) =>
-                        event(item.id, { endDate: selectedValue || undefined })
-                      }
-                    />
-                  </Field>
-                  {item.endDate && (
-                    <p className="quiet sm:col-span-2">{scheduleLabel(item)}</p>
-                  )}
-                  <Field label="Venue (or TBC)">
-                    <Input
-                      value={item.venue}
-                      onChange={(e) =>
-                        event(item.id, { venue: e.target.value })
-                      }
-                    />
-                  </Field>
-                </div>
-                <div className="actions">
-                  {['Photography', 'Video', 'Drone'].map(
-                    (check, coverageIndex) => (
-                      <label key={check} className="flex gap-1">
-                        <Checkbox
-                          id={
-                            coverageIndex === 0
-                              ? item.id + '-coverage'
-                              : undefined
-                          }
+                      {showEndDate && (
+                        <DatePicker
+                          aria-label="End date (optional)"
+                          placeholder="End date"
+                          aria-invalid={!!errors[item.id + '-end-date']}
                           aria-describedby={
-                            errors[item.id + '-coverage']
-                              ? item.id + '-coverage-error'
+                            errors[item.id + '-end-date']
+                              ? item.id + '-end-date-error'
                               : undefined
                           }
-                          checked={item.coverage.includes(check)}
-                          onChange={(e) =>
-                            event(item.id, {
-                              coverage: e.target.checked
-                                ? [...item.coverage, check]
-                                : item.coverage.filter((s) => s !== check),
-                            })
-                          }
+                          id={item.id + '-end-date'}
+                          value={item.endDate ?? ''}
+                          onValueChange={(value) => {
+                            event(item.id, { endDate: value || undefined });
+                            setOpenEndDate((current) => ({
+                              ...current,
+                              [item.id]: false,
+                            }));
+                          }}
                         />
-                        {check}
-                      </label>
-                    ),
-                  )}
-                  {errors[item.id + '-coverage'] && (
+                      )}
+                    </div>
+                    <label className="flex items-center gap-2">
+                      <Checkbox
+                        disabled={!nextDay(item.date)}
+                        checked={endsNextDay}
+                        onChange={(e) => {
+                          event(item.id, {
+                            endDate: e.target.checked
+                              ? nextDay(item.date)
+                              : undefined,
+                          });
+                          setOpenEndDate((current) => ({
+                            ...current,
+                            [item.id]: false,
+                          }));
+                        }}
+                      />
+                      Ends next day
+                    </label>
+                    {!showEndDate && (
+                      <Button
+                        type="button"
+                        className="estimate-text-action"
+                        onClick={() =>
+                          setOpenEndDate((current) => ({
+                            ...current,
+                            [item.id]: true,
+                          }))
+                        }
+                      >
+                        {endsNextDay ? 'Change end date' : '+ End date'}
+                      </Button>
+                    )}
+
+                    {v.events.length > 1 && (
+                      <Button
+                        type="button"
+                        className="estimate-text-action event-remove"
+                        onClick={() =>
+                          setVersion({
+                            ...v,
+                            events: v.events.filter((e) => e.id !== item.id),
+                          })
+                        }
+                      >
+                        Remove event
+                      </Button>
+                    )}
+                  </header>
+                  {errors[item.id + '-end-date'] && (
                     <p
-                      id={item.id + '-coverage-error'}
-                      className="text-danger"
                       role="alert"
+                      id={item.id + '-end-date-error'}
+                      className="text-xs text-danger"
                     >
-                      {errors[item.id + '-coverage']}
+                      {errors[item.id + '-end-date']}
                     </p>
                   )}
-                  {v.events.length > 1 && (
-                    <Button
-                      type="button"
-                      className="btn ml-auto"
-                      onClick={() =>
-                        setVersion({
-                          ...v,
-                          events: v.events.filter((e) => e.id !== item.id),
-                        })
-                      }
+                  <div className="event-timing">
+                    <Field label="Event name" error={errors[item.id + '-name']}>
+                      <Input
+                        id={item.id + '-name'}
+                        value={item.name}
+                        onChange={(e) =>
+                          event(item.id, { name: e.target.value })
+                        }
+                      />
+                    </Field>
+                    <Field label="Start time">
+                      <TimePicker
+                        value={item.start}
+                        onValueChange={(selectedValue) =>
+                          event(item.id, { start: selectedValue })
+                        }
+                      />
+                    </Field>
+                    <Field label="End time" error={errors[item.id + '-end']}>
+                      <TimePicker
+                        id={item.id + '-end'}
+                        value={item.end}
+                        onValueChange={(selectedValue) =>
+                          event(item.id, { end: selectedValue })
+                        }
+                      />
+                    </Field>
+                  </div>
+                  <div className="event-location">
+                    <Field label="Venue">
+                      <Input
+                        placeholder="Venue or TBC"
+                        value={item.venue}
+                        onChange={(e) =>
+                          event(item.id, { venue: e.target.value })
+                        }
+                      />
+                    </Field>
+
+                    <div
+                      className="event-services"
+                      role="group"
+                      aria-label="Services"
                     >
-                      Remove event
-                    </Button>
-                  )}
-                </div>
-              </fieldset>
-            ))}
+                      <span className="text-xs font-medium text-muted">
+                        Services
+                      </span>
+                      <div className="flex min-h-[var(--control-height)] flex-wrap items-center gap-x-4 gap-y-1">
+                        {['Photography', 'Video', 'Drone'].map(
+                          (check, coverageIndex) => (
+                            <label
+                              key={check}
+                              className="flex items-center gap-1.5"
+                            >
+                              <Checkbox
+                                id={
+                                  coverageIndex === 0
+                                    ? item.id + '-coverage'
+                                    : undefined
+                                }
+                                aria-describedby={
+                                  errors[item.id + '-coverage']
+                                    ? item.id + '-coverage-error'
+                                    : undefined
+                                }
+                                checked={item.coverage.includes(check)}
+                                onChange={(e) =>
+                                  event(item.id, {
+                                    coverage: e.target.checked
+                                      ? [...item.coverage, check]
+                                      : item.coverage.filter(
+                                          (s) => s !== check,
+                                        ),
+                                  })
+                                }
+                              />
+                              {check}
+                            </label>
+                          ),
+                        )}
+                        {errors[item.id + '-coverage'] && (
+                          <p
+                            id={item.id + '-coverage-error'}
+                            className="text-danger"
+                            role="alert"
+                          >
+                            {errors[item.id + '-coverage']}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <EventCrew
+                    event={item}
+                    index={index}
+                    submitted={submitted}
+                    onChange={(crewRequirements) => {
+                      const coverage = new Set(item.coverage);
+                      for (const row of crewRequirements) {
+                        const service = serviceForRole[row.code];
+                        if (
+                          service &&
+                          !item.crewRequirements?.some(
+                            (prev) => prev.code === row.code,
+                          )
+                        )
+                          coverage.add(service);
+                      }
+                      event(item.id, {
+                        crewRequirements,
+                        coverage: [...coverage],
+                      });
+                    }}
+                  />
+                </fieldset>
+              );
+            })}
+            {totalCrew > maxPositions && (
+              <p
+                tabIndex={-1}
+                id="crew-limit"
+                role="alert"
+                className="text-danger"
+              >
+                {totalCrew} positions selected. Reduce the estimate to{' '}
+                {maxPositions} or fewer.
+              </p>
+            )}
           </Panel>
-          <Panel id="estimate-deliverables" title="3. Deliverables">
-            <DeliverablesEditor value={selections} onChange={setSelections} />
+          <Panel id="estimate-deliverables" title="Deliverables">
+            <DeliverablesEditor
+              compact
+              value={selections}
+              onChange={setSelections}
+            />
           </Panel>
-          <Panel id="estimate-pricing" title="4. Pricing & Terms">
-            <div className="grid gap-3 sm:grid-cols-3">
+          <Panel id="estimate-pricing" title="Pricing & Terms">
+            <div className="estimate-pricing-grid grid gap-3 sm:grid-cols-3">
               {(
                 [
                   ['price', 'Combined package price'],
@@ -665,26 +798,41 @@ function EstimateForm({
           </Panel>
         </div>
         <Panel title="Estimate Summary" className="estimate-summary">
-          <ul>
-            {deliverableSummaries(selections).map((text, index) => (
-              <li key={index}>{text}</li>
-            ))}
-          </ul>
-          <Metric
-            title="Total Estimate"
-            value={money(quoteTotal(pricedVersion))}
-          />
-          <p>
-            {c.name || 'Client pending'} · {v.events.length} event(s)
+          <p className="text-sm text-muted">
+            {c.name || 'Client pending'} · {v.events.length}{' '}
+            {v.events.length === 1 ? 'event' : 'events'}
           </p>
+          <div className="estimate-summary-items">
+            <CrewSummary events={v.events} />
+            <section>
+              <h3>Deliverables</h3>
+              {summaryItems.length ? (
+                <ul>
+                  {summaryItems.map((text, index) => (
+                    <li key={index}>{text}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-muted">None selected</p>
+              )}
+            </section>
+          </div>
+          <div className="estimate-total">
+            <span className="text-sm text-muted">Total estimate</span>
+            <strong className="text-xl font-semibold tabular-nums">
+              {money(quoteTotal(pricedVersion))}
+            </strong>
+          </div>
           <Button
             className="btn primary hidden lg:inline-flex"
             disabled={saving}
           >
-            {prior ? 'Save Revision' : 'Save Draft'}
+            {saving ? 'Saving…' : prior ? 'Save Revision' : 'Save Estimate'}
           </Button>
           {quote && (
-            <Action to={'/estimates/' + quote.id}>Version History</Action>
+            <Link className="estimate-history" to={'/estimates/' + quote.id}>
+              Version History
+            </Link>
           )}
         </Panel>
         <div className="estimate-save-bar print-hidden">
@@ -695,11 +843,11 @@ function EstimateForm({
             </strong>
           </div>
           <Button className="btn primary" disabled={saving}>
-            {saving ? 'Saving…' : prior ? 'Save Revision' : 'Save Draft'}
+            {saving ? 'Saving…' : prior ? 'Save Revision' : 'Save Estimate'}
           </Button>
         </div>
       </form>
-    </>
+    </div>
   );
 }
 
@@ -721,9 +869,8 @@ export function EstimateDetails() {
     q?.versions.find((v) => v.number === (selected ?? q.accepted)) ??
     q?.versions.at(-1);
   if (!q || !c || !v) return <Missing label="Estimate not found" />;
-  const incomplete = v.events.filter(
-    (item) => !(item.date && item.start && item.end),
-  );
+  const crewEvents = v.events.filter((event) => event.crewRequirements?.length);
+  const incomplete = v.events.filter((item) => !nextDay(item.date));
   const hasAlbum = v.deliverables.some((item) => /album/i.test(item));
   const hasAlbumMilestone = milestoneLabels.some((label) =>
     /album/i.test(label),
@@ -789,7 +936,7 @@ export function EstimateDetails() {
           </>
         }
       />
-      <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="stack">
           <Panel title={c.name}>
             <p>
@@ -804,6 +951,7 @@ export function EstimateDetails() {
                 e.coverage.join(', '),
               ])}
             />
+            <CrewSummary events={v.events} />
           </Panel>
           <Panel title="Deliverables">
             <ul className="list-inside list-disc">
@@ -827,6 +975,9 @@ export function EstimateDetails() {
                 onClick={() => setSelected(version.number)}
               >
                 V{version.number} · {money(quoteTotal(version))}
+                {crewTotal(version.events) > 0
+                  ? ' · ' + crewTotal(version.events) + ' crew'
+                  : ''}
                 {q.accepted === version.number ? ' · Accepted' : ''}
               </Button>
             ))}
@@ -837,21 +988,82 @@ export function EstimateDetails() {
       {confirm && (
         <Dialog
           size="wide"
-          title="Accept this version"
+          title="Confirm Booking"
+          subtitle={estimateNumber(data, q) + ' · Version ' + v.number}
           onClose={() => setConfirm(false)}
         >
-          <p className="mb-4">
-            Create a booking and order form from version {v.number} for{' '}
-            {money(quoteTotal(v))}?
-          </p>
-          <p className="mb-3 text-sm">
-            Confirm the payment milestones printed on the order form. Labels can
-            be edited before the document is issued.
-          </p>
-          <div className="mb-4 grid gap-3">
+          <div className="booking-confirm-summary">
+            <div className="booking-confirm-metrics">
+              <div>
+                <span className="booking-confirm-metric-label">
+                  <span className="booking-confirm-inline-icon">
+                    <WorkspaceIcon name="wallet" className="h-4 w-4" />
+                  </span>
+                  Booking amount
+                </span>
+                <strong>{money(quoteTotal(v))}</strong>
+              </div>
+              <div>
+                <span className="booking-confirm-metric-label">
+                  <span className="booking-confirm-inline-icon">
+                    <WorkspaceIcon name="clients" className="h-4 w-4" />
+                  </span>
+                  Required crew
+                </span>
+                <strong>{crewTotal(v.events)} members</strong>
+              </div>
+            </div>
+          </div>
+          {crewEvents.length > 0 && (
+            <section className="booking-confirm-crew" aria-label="Required crew">
+              <h3 className="studio-icon-heading">
+                <WorkspaceIcon name="clients" className="h-[18px] w-[18px] text-muted" />
+                Crew Requirements
+              </h3>
+              {crewEvents.map((event, index) => (
+                <div className="booking-confirm-event" key={event.id}>
+                  <h4>
+                    {event.name.trim() || 'Event ' + (index + 1)}
+                    {crewEvents.length > 1 && (
+                      <span>{crewTotal([event])} required</span>
+                    )}
+                  </h4>
+                  <ul>
+                    {event.crewRequirements?.map((row, rowIndex) => (
+                      <li key={row.code + '-' + rowIndex}>
+                        <span className="booking-confirm-role">
+                          <WorkspaceIcon
+                            name={iconForLabel(row.label) ?? 'team'}
+                            className="h-4 w-4 shrink-0 text-muted"
+                          />
+                          {row.label.trim() || 'Custom crew role'}
+                        </span>
+                        <strong>× {row.quantity}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+              <p className="booking-confirm-helper">
+                Crew vacancies will be created automatically.
+              </p>
+            </section>
+          )}
+          <section className="booking-confirm-milestones">
+            <h3 className="studio-icon-heading">
+              <WorkspaceIcon name="creditCard" className="h-[18px] w-[18px] text-muted" />
+              Payment Milestones
+            </h3>
             {milestoneLabels.map((label, index) => (
-              <Field key={index} label={`Milestone ${index + 1} label`}>
+              <label className="booking-confirm-milestone" key={index}>
+                <span className="booking-confirm-milestone-icon" aria-hidden="true">
+                  <WorkspaceIcon
+                    name={index === 0 ? 'coins' : index === 1 ? 'calendar' : 'wallet'}
+                    className="h-4 w-4"
+                  />
+                </span>
                 <Input
+                  aria-label={`Payment milestone ${index + 1} name`}
                   value={label}
                   onChange={(event) =>
                     setMilestoneLabels((current) =>
@@ -861,9 +1073,9 @@ export function EstimateDetails() {
                     )
                   }
                 />
-              </Field>
+              </label>
             ))}
-          </div>
+          </section>
           {hasAlbum !== hasAlbumMilestone && (
             <p role="alert" className="mb-4 text-danger">
               {hasAlbum
@@ -873,7 +1085,7 @@ export function EstimateDetails() {
           )}
           {incomplete.length > 0 && (
             <p role="alert" className="mb-4 text-danger">
-              Add a date, start time and end time for{' '}
+              Add an event date for{' '}
               {incomplete.map((item) => item.name).join(', ')} in a revision
               before confirming the booking.
             </p>
@@ -901,7 +1113,8 @@ export function EstimateDetails() {
                 if (result?.id) navigate('/bookings/' + result.id);
               }}
             >
-              Confirm Acceptance
+              <WorkspaceIcon name="check" className="h-4 w-4" />
+              Confirm Booking
             </Button>
           </DialogActions>
         </Dialog>

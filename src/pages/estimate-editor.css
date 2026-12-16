@@ -1,0 +1,363 @@
+/* Keep estimate-specific spacing and controls local to the editor. */
+.workspace-main:has(.estimate-editor) {
+  @apply max-w-[1460px] lg:px-6 lg:py-5 2xl:px-8;
+}
+.estimate-page-title {
+  @apply grid justify-items-start gap-2.5;
+}
+.estimate-back {
+  @apply inline-flex min-h-8 items-center gap-2 text-sm text-muted hover:text-ink;
+}
+.estimate-page-title h1 {
+  @apply text-[26px] font-semibold leading-tight tracking-tight sm:text-[30px];
+}
+.estimate-page-title p {
+  @apply mt-1 text-sm tabular-nums text-muted;
+}
+.estimate-editor .estimate-sections {
+  @apply mt-3 gap-x-4 gap-y-0 rounded-none border-0 border-y border-line bg-transparent px-0 py-0 sm:gap-x-6;
+}
+.estimate-editor .estimate-sections a {
+  @apply min-h-9 px-0 text-[13px] hover:bg-transparent hover:text-accent;
+}
+.estimate-form {
+  @apply mt-4 gap-4 lg:gap-5;
+  --control-height: 36px;
+}
+@media (min-width: 1024px) {
+  .estimate-form {
+    grid-template-columns: minmax(0, 1fr) clamp(248px, 22vw, 310px);
+  }
+}
+.estimate-fields {
+  @apply grid min-w-0 gap-3;
+}
+.estimate-fields > .panel {
+  @apply min-w-0 gap-3 rounded-lg border border-line bg-surface p-3 shadow-none sm:px-[18px] sm:py-3.5;
+}
+.estimate-fields > .panel h2 {
+  @apply text-base font-semibold leading-snug tracking-tight;
+}
+.estimate-client-grid {
+  @apply w-full;
+}
+.estimate-pricing-grid {
+  @apply w-full;
+}
+.estimate-form #estimate-pricing > div:has(textarea),
+.estimate-form #estimate-pricing > div:has(input[required]):last-child {
+  @apply w-full;
+}
+.estimate-fields
+  :is(.estimate-client-grid, .estimate-pricing-grid)
+  > div
+  > div:first-child
+  > label {
+  @apply text-[13px] text-muted;
+}
+.estimate-form #estimate-pricing textarea {
+  @apply min-h-14 bg-transparent text-[13px];
+}
+#estimate-events,
+#estimate-deliverables {
+  container-type: inline-size;
+}
+.estimate-form .estimate-text-action {
+  @apply inline-flex min-h-8 items-center whitespace-nowrap text-[13px] font-medium text-muted hover:text-accent;
+}
+.estimate-form .estimate-fields input:not([type='checkbox'], .sr-only),
+.estimate-form .estimate-fields .control-trigger {
+  @apply min-w-0 rounded-md border-line px-2.5 py-1 text-[13px] hover:border-control-line focus-visible:border-focus;
+}
+.estimate-form
+  :is(#estimate-events, #estimate-deliverables)
+  input[type='checkbox'] {
+  @apply h-3.5 w-3.5 cursor-pointer disabled:cursor-default;
+}
+.estimate-event {
+  @apply grid min-w-0 gap-3 border-t border-line pt-2;
+}
+.event-header,
+.event-dates {
+  @apply flex flex-wrap items-center gap-x-3 gap-y-1;
+}
+.event-header label,
+.event-services label,
+.estimate-outputs label {
+  @apply cursor-pointer text-[13px] font-normal;
+}
+.event-header label {
+  @apply text-muted;
+}
+.event-remove {
+  @apply ml-auto;
+}
+.event-dates {
+  @apply flex-nowrap gap-1;
+}
+.estimate-form #estimate-events .event-dates .control-trigger {
+  @apply w-auto flex-row-reverse justify-end gap-1.5 border-transparent bg-transparent px-1.5 py-0 font-medium hover:bg-surface-muted;
+}
+.event-dates .control-trigger:nth-of-type(2) {
+  @apply text-muted;
+}
+.event-timing,
+.event-location {
+  @apply grid w-full items-start gap-3;
+  grid-template-columns: minmax(0, 1.75fr) repeat(2, minmax(0, 1fr));
+}
+.event-timing > div,
+.event-location > div {
+  @apply min-w-0;
+}
+.event-services {
+  @apply col-span-2 grid gap-1;
+}
+.event-timing label,
+.event-location > div:first-child label {
+  @apply text-xs text-muted;
+}
+.event-crew {
+  @apply grid min-w-0 gap-1.5 border-t border-line pt-3;
+}
+.event-crew h3,
+.estimate-summary h3 {
+  @apply text-sm font-semibold;
+}
+.crew-options {
+  @apply grid w-full grid-cols-2 gap-x-6 gap-y-1;
+}
+.crew-option {
+  @apply grid min-h-9 min-w-0 items-center gap-3 text-[13px];
+  grid-template-columns: minmax(0, 1fr) 6rem;
+}
+.estimate-outputs label:has(input:not(:checked)) {
+  @apply text-muted;
+}
+.crew-custom {
+  @apply w-full flex-wrap;
+}
+.crew-quantity {
+  @apply w-24 shrink-0;
+}
+.crew-stepper {
+  @apply flex items-center overflow-hidden rounded-md border border-line text-[13px] tabular-nums focus-within:border-focus;
+}
+.crew-stepper .btn {
+  @apply min-h-7 w-7 shrink-0 rounded-none border-0 bg-transparent p-0 text-base font-normal text-muted enabled:hover:bg-surface-muted enabled:hover:text-ink disabled:opacity-40;
+}
+.estimate-form #estimate-events .crew-stepper input:not([type='checkbox']) {
+  @apply min-h-5 rounded-none border-x border-y-0 border-line bg-transparent p-0 text-center text-[13px] font-medium tabular-nums focus-visible:outline-none;
+}
+.event-crew [role='status']:empty {
+  display: none;
+}
+
+.output-grid {
+  @apply grid w-full grid-cols-2 items-start gap-x-6;
+}
+.output-item {
+  @apply min-w-0 border-b border-line py-1;
+}
+.output-row {
+  @apply grid min-h-[var(--control-height)] items-center gap-3;
+  grid-template-columns: minmax(0, 1fr) 5.5rem;
+}
+.output-row label {
+  @apply flex min-w-0 items-center gap-2;
+}
+.output-row label input {
+  @apply shrink-0;
+}
+.output-row > input {
+  @apply w-full tabular-nums;
+}
+.output-custom {
+  @apply mt-2 flex w-full max-w-none items-center gap-3;
+}
+.album-details {
+  @apply mt-3 grid w-full gap-3 border-t border-line pt-3;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.album-details label {
+  @apply grid min-w-0 gap-0.5 text-xs text-muted;
+}
+.estimate-summary {
+  @apply min-w-0 gap-3 rounded-lg border border-line p-4 shadow-none [overflow-wrap:anywhere] lg:sticky lg:top-5 lg:max-h-[calc(100dvh-2.5rem)] lg:overflow-y-auto;
+}
+.estimate-summary > p {
+  @apply -mt-1;
+}
+.estimate-summary-items {
+  @apply min-h-0 space-y-3 text-[13px] lg:overflow-y-auto;
+}
+.estimate-summary-items section {
+  @apply space-y-1.5 border-t border-line pt-3;
+}
+.estimate-summary-items section p {
+  @apply text-ink;
+}
+.estimate-summary-items ul {
+  @apply space-y-0.5 leading-snug text-muted;
+}
+.estimate-total {
+  @apply grid gap-0.5 border-t border-line pt-3;
+}
+.estimate-total strong {
+  @apply text-[28px] leading-tight tracking-tight;
+}
+.estimate-history {
+  @apply flex min-h-8 items-center justify-center text-sm text-muted hover:text-ink;
+}
+.estimate-editor .estimate-save-bar {
+  @apply border-line shadow-none;
+}
+
+@container (width < 490px) {
+  .crew-options,
+  .output-grid {
+    @apply grid-cols-1;
+  }
+  .event-header {
+    @apply justify-between;
+  }
+  .event-dates {
+    @apply order-last w-full;
+  }
+  .event-timing {
+    @apply grid-cols-2;
+  }
+  .event-timing > div:first-child {
+    @apply col-span-2;
+  }
+  .event-location {
+    @apply grid-cols-1 gap-2;
+  }
+  .event-services {
+    @apply col-span-1 gap-0;
+  }
+  .event-remove {
+    @apply ml-0;
+  }
+  .estimate-form #estimate-events .control-trigger {
+    @apply gap-1 px-2;
+  }
+  .output-row {
+    grid-template-columns: minmax(0, 1fr) 5.5rem;
+  }
+  .estimate-form #estimate-deliverables input:not([type='checkbox'], .sr-only) {
+    @apply px-2;
+  }
+}
+@media (max-width: 767px) {
+  #estimate-events,
+  #estimate-deliverables {
+    --control-height: 38px;
+  }
+  .crew-quantity {
+    @apply w-28;
+  }
+  .crew-stepper .btn {
+    @apply min-h-9 w-9;
+  }
+}
+
+.studio-dialog:has(.booking-confirm-summary) {
+  @apply w-[min(94vw,690px)];
+}
+.studio-dialog:has(.booking-confirm-summary) .dialog-close {
+  @apply border-transparent bg-transparent;
+}
+.dialog-heading-content {
+  @apply flex min-w-0 items-center gap-2;
+}
+.dialog-heading-content .dialog-title {
+  @apply text-lg;
+}
+.dialog-subtitle {
+  @apply text-xs text-muted;
+}
+.booking-confirm-summary {
+  @apply mb-4;
+}
+.booking-confirm-icon-tile {
+  @apply grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-black text-white;
+}
+.booking-confirm-metrics {
+  @apply grid grid-cols-2 gap-2.5;
+}
+.booking-confirm-metrics > div {
+  @apply grid content-center gap-2 rounded-lg bg-black p-3;
+}
+.booking-confirm-metrics > div + div {
+  @apply border-0 pl-3;
+}
+.booking-confirm-metrics span {
+  @apply text-xs text-muted;
+}
+.booking-confirm-metric-label {
+  @apply inline-flex items-center gap-1.5;
+}
+.booking-confirm-inline-icon {
+  @apply inline-flex shrink-0 text-ink;
+}
+.booking-confirm-metrics strong {
+  @apply text-[22px] font-semibold tabular-nums;
+}
+.booking-confirm-crew,
+.booking-confirm-milestones {
+  @apply mb-4 grid gap-2.5;
+}
+.booking-confirm-crew h3,
+.booking-confirm-milestones h3 {
+  @apply text-sm font-semibold;
+}
+.booking-confirm-event {
+  @apply grid gap-1;
+}
+.booking-confirm-event h4 {
+  @apply flex items-baseline justify-between gap-3 text-[13px] font-medium;
+}
+.booking-confirm-event h4 span {
+  @apply shrink-0 text-xs font-normal text-muted;
+}
+.booking-confirm-event ul {
+  @apply divide-y divide-line/70;
+}
+.booking-confirm-event li {
+  @apply flex min-h-7 items-center justify-between gap-3 py-1 text-[13px] text-muted;
+}
+.booking-confirm-event li strong {
+  @apply shrink-0 font-medium tabular-nums text-ink;
+}
+.booking-confirm-role {
+  @apply inline-flex min-w-0 items-center gap-2;
+}
+.booking-confirm-milestone-icon {
+  @apply flex items-center justify-end text-muted;
+}
+.booking-confirm-helper {
+  @apply text-xs text-muted;
+}
+.booking-confirm-milestone {
+  @apply grid min-w-0 items-center gap-3;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+}
+.booking-confirm-milestone > span {
+  @apply text-right text-xs tabular-nums text-muted;
+}
+.booking-confirm-milestone input {
+  @apply w-full rounded-full;
+}
+
+@media (max-width: 420px) {
+  .booking-confirm-metrics {
+    @apply gap-2;
+  }
+  .booking-confirm-metrics strong {
+    @apply text-base;
+  }
+  .booking-confirm-event li {
+    @apply text-xs;
+  }
+}

@@ -7,6 +7,7 @@ export type Slot = {
   end: string;
   venue: string;
   report: string;
+  allDay?: true;
 };
 export type Assignment = {
   _id: string;
@@ -15,6 +16,12 @@ export type Assignment = {
     kind: 'booking' | 'shoot' | 'editing';
     projectId: string;
     eventId?: string;
+  };
+  crewSource?: {
+    code: import('./crew').CrewRequirement['code'];
+    position: number;
+    version: number;
+    estimateId: string;
   };
   role: string;
   project: string;
@@ -84,6 +91,13 @@ export function useProjects() {
   ];
 }
 export function slotLabel(s: Slot) {
+  if (s.allDay) {
+    const first = s.start.slice(0, 10);
+    const last = s.end.slice(0, 10);
+    return first === last
+      ? dateLabel(first)
+      : dateLabel(first) + ' – ' + dateLabel(last);
+  }
   return (
     dateLabel(s.start.slice(0, 10)) +
     ' · ' +

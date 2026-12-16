@@ -1,0 +1,616 @@
+/* global window, document, getComputedStyle */
+import { env } from 'node:process';
+import { URL } from 'node:url';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { join } from 'node:path';
+import { chromium } from 'playwright-core';
+import { createServer } from 'vite';
+import { crewRoles } from '../src/data/crew.ts';
+
+const { STUDIO_TEST_CHROME: chrome, STUDIO_TEST_ARTIFACTS: output } = env;
+const selections = [
+  { kind: 'Highlight Film', quantity: '1', duration: '3–5 minutes' },
+  { kind: 'Full Video', quantity: '1' },
+  { kind: 'Short Video', quantity: '1', duration: '1.5 minutes' },
+  { kind: 'Reels', quantity: '3', duration: '30 seconds' },
+  { kind: 'Edited Photos', photoCount: '300–400' },
+  { kind: 'Photo Album', quantity: '1', size: '12×18 inches', pages: '40' },
+].map((item, i) => ({ ...item, id: String(i) }));
+const crewRequirements = [
+  'candidPhotographer',
+  'traditionalPhotographer',
+  'cinematographer',
+  'traditionalVideographer',
+].map((code, i) => ({ code, label: crewRoles[code], quantity: i % 2 ? 1 : 2 }));
+const version = {
+  number: 1,
+  price: 75000,
+  extras: 0,
+  discount: 0,
+  terms: '',
+  change: '',
+  date: '2027-02-08',
+  deliverables: [],
+  deliverableSelections: selections,
+  events: [
+    {
+      id: 'ring',
+      name: 'Ring ceremony',
+      date: '2027-02-08',
+      venue: 'Garden Hall, Surat',
+      start: '09:00',
+      end: '16:00',
+      coverage: ['Photography', 'Video'],
+      crewRequirements,
+      crew: [],
+    },
+  ],
+};
+const quotation = {
+  id: 'short-quotation',
+  templateVersion: 2,
+  crewLayout: 1,
+  kind: 'Estimate / Quotation',
+  number: 'EST-001',
+  date: version.date,
+  client: { name: 'Mira & Dev', phone: '', couple: '', address: '' },
+  studio: {
+    name: 'Shree Capture',
+    email: 'studio@example.test',
+    address: 'Surat',
+    contacts:
+      'Jenil Gajera: +91 63511 95084 · Darshan Gajera: +91 99041 13173 · Prince Gajera: +91 83479 97413',
+  },
+  events: [
+    ...version.events,
+    {
+      id: 'reception',
+      name: 'Reception',
+      date: '2027-02-08',
+      venue: '',
+      start: '',
+      end: '',
+      coverage: ['Photography'],
+      crewRequirements: [],
+      crew: [],
+    },
+  ],
+  deliverables: [
+    '1 Highlight Film',
+    '1 Full Video',
+    '1 Short Video',
+    '3 Reels',
+    '200 Edited Photos',
+  ],
+  rows: [
+    { label: 'Package', value: version.price },
+    { label: 'Extras', value: 0 },
+    { label: 'Discount', value: 0 },
+  ],
+  total: version.price,
+  received: 0,
+  note: 'Version 1',
+  validUntil: '2027-02-15',
+};
+const singleEventQuotation = {
+  ...quotation,
+  id: 'single-event-quotation',
+  events: [
+    {
+      ...version.events[0],
+      crewRequirements: [
+        ...crewRequirements,
+        {
+          code: 'photographyAssistant',
+          label: 'Photography Assistant',
+          quantity: 0,
+        },
+      ],
+    },
+  ],
+  deliverables: [
+    '1 Highlight Film · 3 minutes',
+    '1 Photo Album · 12×18 inches · 40 pages',
+    'On-site photo selection',
+  ],
+};
+const longQuotation = {
+  ...quotation,
+  id: 'long-quotation',
+  number: 'EST-002',
+  events: Array.from({ length: 52 }, (_, i) => ({
+    ...version.events[0],
+    id: 'event-' + i,
+    name: 'Wedding event ' + (i + 1),
+  })),
+};
+const otherDocuments = [
+  { id: 'booking-order', kind: 'Booking Order Form' },
+  { id: 'final-bill', kind: 'Final Bill' },
+  { id: 'payment-receipt', kind: 'Payment Receipt', financial: true },
+  { id: 'editing-invoice', kind: 'Invoice', financial: true, jobId: 'job-1' },
+  { id: 'client-statement', kind: 'Client Statement', financial: true },
+].map((document) => ({ ...quotation, ...document, note: '' }));
+const salarySlip = {
+  id: 'salary-slip',
+  title: 'Salary Slip',
+  number: 'SAL-001',
+  studio: quotation.studio,
+  member: 'Example team member',
+  phone: '',
+  date: quotation.date,
+  method: 'Bank transfer',
+  rows: [{ label: 'Monthly salary', amount: 25000 }],
+  amount: 25000,
+  paid: 25000,
+  approved: 25000,
+  outstanding: 0,
+  credit: 0,
+  earned: 25000,
+};
+const records = {
+  revision: 1,
+  data: {
+    settings: { packages: [], team: [] },
+    clients: [
+      { id: 'client', name: 'Mira & Dev', phone: '', couple: '', address: '' },
+    ],
+    quotes: [
+      {
+        id: 'estimate',
+        number: 'EST-001',
+        clientId: 'client',
+        versions: [version],
+      },
+    ],
+    bookings: [],
+    expenses: [],
+    payments: [],
+    documents: [
+      quotation,
+      singleEventQuotation,
+      longQuotation,
+      ...otherDocuments,
+    ],
+    leads: [],
+    shoots: [],
+  },
+};
+test(
+  'estimate editor keeps rows aligned and preserves prior values across themes and widths',
+  { skip: !chrome },
+  async (t) => {
+    const vite = await createServer({
+      server: { host: '127.0.0.1', port: 0, strictPort: true },
+      clearScreen: false,
+    });
+    t.after(() => vite.close());
+    await vite.listen(0);
+    const origin = 'http://127.0.0.1:' + vite.httpServer.address().port;
+    const browser = await chromium.launch({ executablePath: chrome });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ colorScheme: 'dark' });
+    page.setDefaultTimeout(5000);
+    const expiresAt = new Date(Date.now() + 3600000).toISOString();
+    let saved;
+    let command;
+    await page.route('**/*', (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== origin) return route.abort();
+      if (!url.pathname.startsWith('/api/')) return route.continue();
+      if (url.pathname.endsWith('/session'))
+        return route.fulfill({
+          json: {
+            authenticated: true,
+            role: 'owner',
+            email: 'owner@example.test',
+            expiresAt,
+          },
+        });
+      if (url.pathname.endsWith('/records'))
+        return route.fulfill({ json: records });
+      if (url.pathname.endsWith('/team-payments/salary-slip'))
+        return route.fulfill({ json: salarySlip });
+      if (url.pathname.endsWith('/commands')) {
+        command = route.request().postDataJSON().command;
+        saved = command.version;
+        return route.fulfill({
+          json: { ...records, result: { id: 'estimate' } },
+        });
+      }
+      return route.fulfill({ status: 204 });
+    });
+    const field = (name) => page.getByLabel(name, { exact: true });
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    const summary = page.locator('.estimate-summary');
+    const quantity = field('Event 1 Candid Photographer quantity');
+    const scroll = async (selector) =>
+      page
+        .locator(selector)
+        .evaluate((el) =>
+          window.scrollBy(0, el.getBoundingClientRect().top - 16),
+        );
+    const capture = async (name) => {
+      if (output)
+        await page.screenshot({
+          path: join(output, name + '.png'),
+          animations: 'disabled',
+        });
+    };
+    await page.setViewportSize({ width: 1480, height: 1000 });
+    await page.goto(origin + '/estimates/new');
+    await page
+      .getByRole('heading', { name: 'Create Estimate', exact: true })
+      .waitFor();
+    assert.equal(await page.getByLabel(/What changed/).count(), 0);
+    assert.equal(
+      await page.getByRole('link', { name: 'Version History' }).count(),
+      0,
+    );
+    await field('Client name').fill('New Client');
+    await field('Event name').fill('Reception');
+    await field('Date').click();
+    await button('Today').click();
+    await field('Combined package price (₹)').fill('24000');
+    await field('Extras (₹)').fill('1000');
+    await field('Discount (₹)').fill('500');
+    await button('Increase Event 1 Drone Operator').click();
+    assert.equal(await field('Drone').isChecked(), true);
+    await field('Highlight Film').check();
+    assert.match(await summary.innerText(), /24,500/);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await capture('create-estimate');
+    await summary.getByRole('button', { name: 'Save Estimate' }).click();
+    await page.waitForURL(origin + '/estimates/estimate');
+    assert.equal(command.id, undefined);
+    assert.equal(saved.number, 1);
+    assert.equal(saved.price + saved.extras - saved.discount, 24500);
+    assert.deepEqual(saved.deliverables, ['1 Highlight Film']);
+    assert.equal(saved.events[0].crewRequirements[0].quantity, 1);
+    assert.match(saved.events[0].date, /^\d{4}-\d{2}-\d{2}$/);
+    assert.equal(saved.events[0].start, '');
+    assert.equal(saved.events[0].end, '');
+    saved = undefined;
+
+    await page.goto(origin + '/estimates/estimate/edit');
+    await quantity.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await capture('edit-estimate');
+    for (const [theme, width] of [
+      ['dark', 1920],
+      ['dark', 1480],
+      ['light', 1366],
+      ['light', 1024],
+      ['dark', 768],
+      ['dark', 390],
+      ['light', 360],
+      ['dark', 320],
+    ]) {
+      await page.setViewportSize({ width, height: width > 1000 ? 1040 : 844 });
+      await page.evaluate((value) => {
+        document.documentElement.dataset.appearance = value;
+      }, theme);
+      await scroll('#estimate-events');
+      if (width === 1480 || width === 1366 || width === 390)
+        await capture('editor-' + theme + '-' + width);
+      if ([1920, 768, 390].includes(width)) {
+        await scroll('#estimate-deliverables');
+        await capture('deliverables-' + width);
+      }
+      assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        width,
+      );
+      const roles = await page
+        .locator('.crew-option')
+        .evaluateAll((rows) =>
+          rows.map((node) => node.getBoundingClientRect().x),
+        );
+      const eventWidth = await page
+        .locator('#estimate-events')
+        .evaluate((el) => {
+          const style = getComputedStyle(el);
+          return (
+            el.getBoundingClientRect().width -
+            parseFloat(style.paddingLeft) -
+            parseFloat(style.paddingRight)
+          );
+        });
+      assert.equal(roles[0] !== roles[1], eventWidth >= 490);
+      assert.equal(
+        await summary.evaluate(
+          (el) => getComputedStyle(el).position === 'sticky',
+        ),
+        width >= 1024,
+      );
+      const grid = await page.locator('.output-grid').evaluate((el) => {
+        const container = el.closest('#estimate-deliverables');
+        const bounds = container.getBoundingClientRect();
+        const style = getComputedStyle(container);
+        return {
+          fits: el.scrollWidth <= el.clientWidth + 1,
+          width:
+            bounds.width -
+            parseFloat(style.paddingLeft) -
+            parseFloat(style.paddingRight),
+          columns: getComputedStyle(el).gridTemplateColumns.split(' ').length,
+        };
+      });
+      assert.ok(grid.fits);
+      assert.equal(grid.columns, grid.width >= 490 ? 2 : 1);
+    }
+    const droneQuantity = field('Event 1 Drone Operator quantity');
+    assert.equal(await droneQuantity.inputValue(), '0');
+    await button('Increase Event 1 Drone Operator').click();
+    assert.equal(await droneQuantity.inputValue(), '1');
+    assert.equal(await field('Drone').isChecked(), true);
+    await droneQuantity.fill('0');
+    assert.equal(await field('Drone').isChecked(), true);
+    assert.match(
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'No matching crew' })
+        .innerText(),
+      /Drone/,
+    );
+    await field('Drone').uncheck();
+    assert.equal(await field('End date (optional)').count(), 0);
+    await button('+ End date').click();
+    await field('End date (optional)').waitFor();
+    await field('Ends next day').check();
+    assert.equal(await field('End date (optional)').count(), 0);
+    await button('Increase Event 1 Candid Photographer').click();
+    assert.match(await summary.innerText(), /Crew required · 7/);
+    const deliverables = page.getByRole('list', { name: 'Deliverables' });
+    assert.equal(await deliverables.getByRole('listitem').count(), 6);
+    assert.equal(
+      await page
+        .locator('#estimate-deliverables input:not([type="checkbox"])')
+        .count(),
+      8,
+    );
+    assert.equal(
+      await deliverables
+        .locator('select, [role="combobox"], [aria-label*="duration" i]')
+        .count(),
+      0,
+    );
+    assert.doesNotMatch(
+      await page.locator('#estimate-deliverables').innerText(),
+      /duration|footage/i,
+    );
+    assert.doesNotMatch(
+      await summary.innerText(),
+      /minutes|seconds|based on event coverage/i,
+    );
+    assert.match(await summary.innerText(), /1 Highlight Film/);
+    assert.equal(await field('Photo count').inputValue(), '300–400');
+    await field('Photo Album').uncheck();
+    await field('Reels').uncheck();
+    await field('Edited Photos').uncheck();
+    for (const name of [
+      'Album size',
+      'Album page count',
+      'Photo Album quantity',
+      'Reels quantity',
+      'Photo count',
+    ]) {
+      assert.equal(await field(name).count(), 0);
+    }
+    assert.doesNotMatch(
+      await summary.innerText(),
+      /Reels|Photo Album|Edited Photos/,
+    );
+    await page.setViewportSize({ width: 1480, height: 900 });
+    await scroll('#estimate-deliverables');
+    await capture('selected-only');
+    await field('Edited Photos').check();
+    await field('Reels').check();
+    await field('Photo Album').check();
+    assert.equal(await field('Reels quantity').inputValue(), '3');
+    assert.equal(await field('Photo count').inputValue(), '300–400');
+    assert.equal(await field('Album size').inputValue(), '12×18 inches');
+    assert.equal(await field('Album page count').inputValue(), '40');
+    await field('Short Video quantity').fill('0');
+    await page.getByLabel(/What changed/).fill('Updated film coverage');
+    await page
+      .locator('.estimate-summary')
+      .getByRole('button', { name: 'Save Revision' })
+      .click();
+    assert.equal(saved, undefined);
+    await field('Short Video quantity').fill('2');
+    assert.match(await summary.innerText(), /2 Short Video/);
+    await button('Add Custom Deliverable').click();
+    await field('Custom deliverable 1').fill('Private online gallery');
+    assert.match(await summary.innerText(), /Private online gallery/);
+    assert.match(await summary.innerText(), /75,000/);
+    await page
+      .locator('.estimate-summary')
+      .getByRole('button', { name: 'Save Revision' })
+      .click();
+    await page.waitForURL(origin + '/estimates/estimate');
+    assert.equal(saved.price, 75000);
+    assert.equal(saved.events[0].endDate, '2027-02-09');
+    assert.equal(
+      saved.events[0].crewRequirements.some(
+        (row) => row.code === 'droneOperator',
+      ),
+      false,
+    );
+    assert.equal(command.id, 'estimate');
+    assert.ok(saved.deliverables.includes('2 Short Video'));
+    assert.ok(saved.deliverables.includes('1 Full Video'));
+    assert.doesNotMatch(
+      saved.deliverables.join(' '),
+      /minutes|seconds|based on event coverage/i,
+    );
+    for (const row of selections) {
+      const next = saved.deliverableSelections.find(
+        (item) => item.id === row.id,
+      );
+      const expected = { ...row };
+      delete expected.duration;
+      if (row.kind === 'Short Video') expected.quantity = '2';
+      assert.deepEqual(next, expected);
+    }
+    records.data.quotes[0].versions[0].events.push({
+      ...version.events[0],
+      id: 'reception',
+      name: 'Reception',
+      crewRequirements: [
+        {
+          code: 'droneOperator',
+          label: crewRoles.droneOperator,
+          quantity: 1,
+        },
+      ],
+    });
+    await page.reload();
+    await page.evaluate(() => {
+      document.documentElement.dataset.appearance = 'dark';
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await button('Accept This Version').click();
+    const bookingDialog = page.getByRole('dialog', {
+      name: 'Confirm Booking',
+    });
+    await bookingDialog.waitFor();
+    assert.match(await bookingDialog.innerText(), /EST-001 · Version 1/);
+    assert.match(await bookingDialog.innerText(), /Booking amount/);
+    assert.match(await bookingDialog.innerText(), /Required crew\s+7/);
+    assert.equal(
+      await bookingDialog.locator('.booking-confirm-event').count(),
+      2,
+    );
+    assert.equal(
+      await bookingDialog.locator('.booking-confirm-event li').count(),
+      5,
+    );
+    assert.match(await bookingDialog.innerText(), /Reception/);
+    assert.equal(
+      await field('Payment milestone 1 name').inputValue(),
+      'Booking Advance',
+    );
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await capture('confirm-booking-desktop');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await capture('confirm-booking-mobile');
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      390,
+    );
+    const dialogScroll = await bookingDialog.evaluate((element) => ({
+      scrollable: element.scrollHeight > element.clientHeight,
+      height: element.clientHeight,
+      viewport: window.innerHeight,
+    }));
+    assert.ok(dialogScroll.height <= dialogScroll.viewport);
+    await bookingDialog.evaluate(
+      (element) => (element.scrollTop = element.scrollHeight),
+    );
+    assert.equal(await button('Confirm Booking').isVisible(), true);
+    await button('Confirm Booking').click();
+    assert.equal(command.type, 'quote.accept');
+    await t.test(
+      'all document layouts share the preview and paginated print watermark',
+      async () => {
+        await page.setViewportSize({ width: 1440, height: 1100 });
+        for (const [doc, expectedPages] of [
+          [quotation, 1],
+          [singleEventQuotation, 1],
+          [longQuotation, 9],
+          ...otherDocuments.map((doc) => [doc, 1]),
+          [salarySlip, 1],
+        ]) {
+          const route = doc === salarySlip ? '/team-payments/' : '/documents/';
+          await page.goto(origin + route + doc.id);
+          const paper = page.locator('.document-paper');
+          if (doc === quotation) {
+            const text = await paper.innerText();
+            assert.match(text, /Package/);
+            assert.match(text, /Total Payable/);
+            assert.match(text, /Valid until 15 Feb 2027/);
+            assert.match(text, /Candid Photographer/);
+            assert.match(text, /Crew Requirements\s*6 members/);
+            assert.match(text, /× 2/);
+            assert.match(text, /TBC/);
+            assert.match(text, /Jenil Gajera/);
+            assert.doesNotMatch(
+              text,
+              /Function|Date & Time|Photography Assistant/,
+            );
+            assert.doesNotMatch(text, /\nVersion 1\n/);
+            assert.doesNotMatch(text, /Extras|Discount/);
+            assert.doesNotMatch(text, /minutes|seconds/);
+          }
+          if (doc === singleEventQuotation) {
+            const text = await paper.innerText();
+            assert.match(text, /Crew Requirements\s*6 members/);
+            assert.match(text, /Highlight Film · 3 minutes/);
+            assert.match(text, /Photo Album · 12×18 inches · 40 pages/);
+            assert.match(text, /On-site photo selection/);
+            assert.doesNotMatch(text, /Photography Assistant/);
+          }
+          if (doc.id === 'booking-order')
+            assert.match(await paper.innerText(), /Crew required · 6/);
+          const watermark = paper.locator('.document-watermark');
+          await watermark.waitFor({ state: 'attached' });
+          assert.equal(await watermark.count(), 1);
+          await watermark.evaluate((img) => img.decode());
+          const geometry = await watermark.evaluate((img) => {
+            const frame = img.parentElement.getBoundingClientRect();
+            const bounds = img.getBoundingClientRect();
+            return {
+              ratio: bounds.width / frame.width,
+              centerX: bounds.x + bounds.width / 2 - frame.x,
+              centerY: bounds.y + bounds.height / 2 - frame.y,
+              width: frame.width,
+              opacity: getComputedStyle(img).opacity,
+            };
+          });
+          assert.ok(Math.abs(geometry.ratio - 0.55) < 0.001);
+          assert.ok(Math.abs(geometry.centerX - geometry.width / 2) < 1);
+          assert.ok(Math.abs(geometry.centerY - 561.5) < 1);
+          assert.equal(geometry.opacity, '0.1');
+
+          const preview = await paper.screenshot(
+            output && { path: join(output, doc.id + '-preview.png') },
+          );
+          const hidden = await page.addStyleTag({
+            content:
+              '@media screen { .document-watermark { visibility: hidden } }',
+          });
+          const unmarkedPreview = await paper.screenshot();
+          assert.notDeepEqual(preview, unmarkedPreview);
+          await hidden.evaluate((node) => node.remove());
+
+          await page.emulateMedia({ media: 'print' });
+          assert.equal(
+            await watermark.evaluate((img) => getComputedStyle(img).opacity),
+            '0.06',
+          );
+          const pdf = await page.pdf({
+            preferCSSPageSize: true,
+            printBackground: false,
+            ...(output && { path: join(output, doc.id + '.pdf') }),
+          });
+          const pages = (bytes) =>
+            [...bytes.toString('latin1').matchAll(/\/Type \/Page\b/g)].length;
+          assert.equal(pages(pdf), expectedPages, doc.id);
+          assert.match(pdf.toString('latin1'), /\/Subtype \/Image\b/);
+          const style = await page.addStyleTag({
+            content: '.document-watermark { display: none }',
+          });
+          const baseline = await page.pdf({
+            preferCSSPageSize: true,
+            ...(output && { path: join(output, doc.id + '-baseline.pdf') }),
+          });
+          assert.equal(pages(baseline), expectedPages);
+          await style.evaluate((node) => node.remove());
+          await page.emulateMedia({ media: 'screen' });
+        }
+      },
+    );
+  },
+);

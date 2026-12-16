@@ -27,9 +27,78 @@ import {
   allShoots,
   dateLabel,
   overlap,
+  hasEventTimes,
   scheduleLabel,
   type Shoot,
 } from '../data/model';
+
+function scheduleFrom(fields: FormData) {
+  const value = (name: string) => String(fields.get(name) ?? '');
+  return {
+    date: value('date'),
+    start: value('start'),
+    end: value('end'),
+    endDate: value('endDate') || undefined,
+    venue: value('venue'),
+  };
+}
+
+function ScheduleFields({ shoot }: { shoot?: Shoot }) {
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <Field label="Date">
+        <DatePicker name="date" required defaultValue={shoot?.date} />
+      </Field>
+      <Field label="Venue">
+        <Input name="venue" defaultValue={shoot?.venue} />
+      </Field>
+      <Field label="Start time (optional)">
+        <TimePicker name="start" defaultValue={shoot?.start} />
+      </Field>
+      <Field label="End time (optional)">
+        <TimePicker name="end" defaultValue={shoot?.end} />
+      </Field>
+      <Field label="End date (if different)">
+        <DatePicker name="endDate" defaultValue={shoot?.endDate} />
+      </Field>
+    </div>
+  );
+}
+
+function ShootScheduleDialog({
+  shoot,
+  onClose,
+}: {
+  shoot: Shoot;
+  onClose: () => void;
+}) {
+  const { run, error, saving } = useStudio();
+  return (
+    <Dialog title="Reschedule shoot" onClose={onClose}>
+      <form
+        className="stack"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const schedule = scheduleFrom(new FormData(e.currentTarget));
+          if (await run({ type: 'shoot.reschedule', id: shoot.id, schedule }))
+            onClose();
+        }}
+      >
+        <ScheduleFields shoot={shoot} />
+        {error && (
+          <p role="alert" className="text-danger">
+            {error}
+          </p>
+        )}
+        <DialogActions>
+          <Button className="btn primary" disabled={saving}>
+            Save Schedule
+          </Button>
+        </DialogActions>
+      </form>
+    </Dialog>
+  );
+}
 
 function CrewForm({ shoot, onClose }: { shoot: Shoot; onClose: () => void }) {
   const { data, run } = useStudio();
@@ -120,6 +189,7 @@ export function Calendar() {
       a.intervals
         .filter(
           (i) =>
+            !i.allDay &&
             i.report.startsWith(month) &&
             i.report.slice(0, 10) < i.start.slice(0, 10),
         )
@@ -176,7 +246,7 @@ export function Calendar() {
               className="btn primary"
               onClick={() => setAdd(true)}
             >
-              + Add Shoot
+              Add Shoot
             </Button>{' '}
             <Field label="Month">
               <MonthPicker
@@ -289,7 +359,11 @@ export function Calendar() {
                       return (
                         day >= e.date &&
                         day <= (e.endDate || e.date) &&
-                        !(e.endDate === day && e.end === '00:00')
+                        !(
+                          hasEventTimes(e) &&
+                          e.endDate === day &&
+                          e.end === '00:00'
+                        )
                       );
                     })
                     .map((e) => (
@@ -298,7 +372,12 @@ export function Calendar() {
                         key={e.id}
                         to={'/calendar/' + e.id}
                       >
-                        {e.date === day ? e.start : 'Continues'} {e.name}
+                        {hasEventTimes(e)
+                          ? e.date === day
+                            ? e.start
+                            : 'Continues'
+                          : 'All day'}{' '}
+                        {e.name}
                         <span className="block text-muted [overflow-wrap:anywhere]">
                           {description(e)}
                         </span>
@@ -356,11 +435,7 @@ export function Calendar() {
                   clientId: String(fields.get('client')),
                   event: {
                     name: String(fields.get('name')),
-                    date: String(fields.get('date')),
-                    start: String(fields.get('start')),
-                    end: String(fields.get('end')),
-                    endDate: String(fields.get('endDate') || '') || undefined,
-                    venue: String(fields.get('venue')),
+                    ...scheduleFrom(fields),
                     coverage: ['Photography'],
                   },
                 });
@@ -379,23 +454,7 @@ export function Calendar() {
               <Field label="Shoot name">
                 <Input name="name" required />
               </Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Date">
-                  <DatePicker name="date" required />
-                </Field>
-                <Field label="Venue">
-                  <Input name="venue" />
-                </Field>
-                <Field label="Start time">
-                  <TimePicker name="start" required />
-                </Field>
-                <Field label="End time">
-                  <TimePicker name="end" required />
-                </Field>
-                <Field label="End date (if different)">
-                  <DatePicker name="endDate" />
-                </Field>
-              </div>
+              <ScheduleFields />
               <DialogActions>
                 <Button className="btn primary">Save Shoot</Button>
               </DialogActions>
@@ -410,6 +469,7 @@ export function ShootDetails() {
   const { id } = useParams();
   const { data } = useStudio();
   const [assign, setAssign] = useState(false);
+  const [reschedule, setReschedule] = useState(false);
   const all = allShoots(data);
   const shoot = all.find((e) => e.id === id);
   if (!shoot) return <Missing label="Shoot not found" />;
@@ -427,9 +487,16 @@ export function ShootDetails() {
         title={shoot.name}
         eyebrow="Shoot Details"
         actions={
-          shoot.crew.length > 0 && (
-            <Button onClick={() => setAssign(true)}>Release legacy crew</Button>
-          )
+          <>
+            {!booking && (
+              <Button onClick={() => setReschedule(true)}>Reschedule</Button>
+            )}
+            {shoot.crew.length > 0 && (
+              <Button onClick={() => setAssign(true)}>
+                Release legacy crew
+              </Button>
+            )}
+          </>
         }
       />
       <Panel title={scheduleLabel(shoot)}>
@@ -469,7 +536,7 @@ export function ShootDetails() {
         <Panel title="Overlapping Crew Conflict">
           {clashes.map((other) => (
             <Action key={other.id} to={'/calendar/' + other.id}>
-              {other.name} · {other.start}
+              {other.name} · {scheduleLabel(other)}
             </Action>
           ))}
         </Panel>
@@ -478,6 +545,12 @@ export function ShootDetails() {
         scope={{ projectId: booking?.id || shoot.id, eventId: shoot.id }}
         allow={!booking || booking.status === 'Confirmed'}
       />
+      {reschedule && (
+        <ShootScheduleDialog
+          shoot={shoot}
+          onClose={() => setReschedule(false)}
+        />
+      )}
       {assign && <CrewForm shoot={shoot} onClose={() => setAssign(false)} />}
     </>
   );

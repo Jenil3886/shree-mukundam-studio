@@ -10,6 +10,7 @@ export const professions = [
   'Video Editor',
   'Album Designer',
   'Assistant',
+  'Photography Assistant',
 ];
 export const businessDay = () =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(

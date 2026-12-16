@@ -434,7 +434,7 @@ function Edit({
                     ])
                   }
                 >
-                  + Add service
+                  Add service
                 </Button>
               </>
             )}
