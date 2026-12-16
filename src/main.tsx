@@ -6,7 +6,11 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import './styles.css';
 function canonicalStudioDestination() {
-  const configured = import.meta.env.VITE_STUDIO_CANONICAL_URL;
+  const configured =
+    import.meta.env.VITE_STUDIO_CANONICAL_URL ||
+    (window.location.hostname === 'studio-shreecapture.onrender.com'
+      ? 'https://shree-capture-api.onrender.com'
+      : undefined);
   if (!configured) return;
   try {
     const target = new URL(configured);

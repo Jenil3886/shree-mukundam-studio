@@ -1,0 +1,39 @@
+name: Refresh hosted Studio
+
+on:
+  push:
+    branches: [Production]
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: hosted-studio-production
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/Production'
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    env:
+      RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_STUDIO_DEPLOY_HOOK }}
+      STUDIO_COMMIT: ${{ github.sha }}
+    steps:
+      - name: Deploy and verify the canonical Studio build
+        shell: bash
+        run: |
+          if [[ -z "$RENDER_DEPLOY_HOOK" ]]; then
+            echo '::error::Set RENDER_STUDIO_DEPLOY_HOOK to the canonical API Web Service deploy hook.'
+            exit 1
+          fi
+          curl --fail --silent --max-time 30 --request POST "$RENDER_DEPLOY_HOOK" --output /dev/null
+          for ((attempt=1; attempt<=60; attempt++)); do
+            if build=$(curl --fail --silent --max-time 10 https://shree-capture-api.onrender.com/build-info.json) &&
+              jq -e --arg commit "$STUDIO_COMMIT" '.studioCommit == $commit' <<< "$build" >/dev/null; then
+              printf 'Canonical Studio is serving %s\n' "$STUDIO_COMMIT"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo '::error::Canonical Studio did not report the requested commit. Check the API Web Service deploy logs.'
+          exit 1
