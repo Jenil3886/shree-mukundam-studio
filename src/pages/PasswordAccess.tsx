@@ -1,4 +1,5 @@
-import { Button, Input } from '../components/controls/Fields';
+import { Button } from '../components/controls/Fields';
+import { AccessField, PasswordVisibility } from '../components/AccessField';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -70,7 +71,6 @@ export function RequestAccessLink({
 
   return (
     <AccessPanel
-      setup={setup}
       title={
         sent
           ? 'Check your email'
@@ -101,20 +101,19 @@ export function RequestAccessLink({
         </div>
       ) : (
         <form className="stack" onSubmit={submit}>
-          <label className="grid gap-2">
-            {setup ? 'Email address' : 'Studio email address'}
-            <Input
-              required
-              type="email"
-              autoComplete="email"
-              maxLength={254}
-              value={email}
-              onChange={(event) => {
-                setEmail(event.target.value);
-                setError('');
-              }}
-            />
-          </label>
+          <AccessField
+            label={setup ? 'Email address' : 'Studio email address'}
+            icon="mail"
+            required
+            type="email"
+            autoComplete="email"
+            maxLength={254}
+            value={email}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              setError('');
+            }}
+          />
           {error && (
             <p role="alert" className="text-danger">
               {error}
@@ -349,35 +348,33 @@ export function SetAccessPassword({
       )}
       {currentCheck && !currentCheck.error && (
         <form className="stack" onSubmit={submit}>
-          <label className="grid gap-2">
-            New password
-            <Input
-              id="studio-new-password"
-              required
-              type={shown ? 'text' : 'password'}
-              name="password"
-              autoComplete="new-password"
-            />
-          </label>
-          <label className="grid gap-2">
-            Confirm password
-            <Input
-              id="studio-confirm-password"
-              required
-              type={shown ? 'text' : 'password'}
-              name="confirmation"
-              autoComplete="new-password"
-              ref={confirmation}
-            />
-          </label>
-          <Button
-            type="button"
-            className={`justify-self-start ${linkClass}`}
-            aria-controls="studio-new-password studio-confirm-password"
-            onClick={() => setShown((value) => !value)}
-          >
-            {shown ? 'Hide passwords' : 'Show passwords'}
-          </Button>
+          <AccessField
+            label="New password"
+            icon="lock"
+            id="studio-new-password"
+            required
+            type={shown ? 'text' : 'password'}
+            name="password"
+            autoComplete="new-password"
+            trailing={
+              <PasswordVisibility
+                shown={shown}
+                label={shown ? 'Hide passwords' : 'Show passwords'}
+                controls="studio-new-password studio-confirm-password"
+                onToggle={() => setShown((value) => !value)}
+              />
+            }
+          />
+          <AccessField
+            label="Confirm password"
+            icon="lock"
+            id="studio-confirm-password"
+            required
+            type={shown ? 'text' : 'password'}
+            name="confirmation"
+            autoComplete="new-password"
+            ref={confirmation}
+          />
           {error && (
             <p role="alert" className="text-danger">
               {error}

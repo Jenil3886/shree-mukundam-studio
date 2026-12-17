@@ -31,7 +31,8 @@
   --logo-dark: block;
 }
 
-:root[data-appearance='dark'] {
+:root[data-appearance='dark'],
+.studio-access {
   --workspace: 20 20 20;
   --sidebar: 26 26 26;
   --surface: 32 32 32;
@@ -704,19 +705,17 @@
     scroll-margin-top: 12px;
   }
   .studio-access {
-    @apply grid min-h-dvh md:grid-cols-[minmax(245px,30%)_1fr];
-  }
-  .access-identity {
-    @apply flex flex-wrap items-center gap-x-3 bg-surface px-5 py-5 text-muted md:flex-col md:items-start md:px-8 md:py-10;
-  }
-  .access-identity a {
-    @apply mt-4 w-full text-sm text-ink underline md:mt-auto;
+    @apply grid min-h-dvh place-items-center bg-workspace px-4 py-8 text-ink sm:py-10;
+    color-scheme: dark;
   }
   .access-content {
-    @apply flex items-start justify-center px-4 py-9 md:items-center;
+    @apply flex w-full max-w-[416px] flex-col items-center gap-5;
   }
   .access-form {
-    @apply w-full max-w-md rounded-lg border border-line bg-surface p-5 md:p-7;
+    @apply w-full rounded-lg border border-line bg-surface p-5 sm:p-7;
+  }
+  .access-form .btn {
+    @apply min-h-11;
   }
   .media-toolbar {
     @apply grid items-end gap-3 rounded-lg border border-line bg-surface p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,210px)_auto];
@@ -764,9 +763,11 @@
   .studio-sidebar .studio-brand {
     @apply mx-0 flex min-h-[60px] items-center border-b border-line px-3 pb-3;
   }
-  .studio-sidebar .studio-wordmark,
-  .access-identity .studio-wordmark {
+  .studio-sidebar .studio-wordmark {
     @apply w-[148px];
+  }
+  .studio-access .studio-wordmark {
+    @apply w-[168px];
   }
   .studio-sidebar nav {
     @apply mt-4 gap-3;
@@ -928,9 +929,6 @@
   }
   .crm-operation .crm-empty {
     @apply pb-0 pl-6 pt-0.5;
-  }
-  .access-identity {
-    @apply gap-2 border-b border-line md:border-b-0 md:border-r;
   }
   .calendar-day {
     @apply min-w-0 bg-surface px-2 py-1.5;

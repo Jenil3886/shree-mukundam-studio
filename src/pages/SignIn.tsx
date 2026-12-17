@@ -1,6 +1,7 @@
 import StudioWordmark from '../components/StudioWordmark';
-import { Input, Button } from '../components/controls/Fields';
-import { studioBrand } from '../data/model';
+import { Button } from '../components/controls/Fields';
+import { AccessField, PasswordVisibility } from '../components/AccessField';
+import WorkspaceIcon from '../components/WorkspaceIcon';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { studioRequest, type OwnerSession } from '../data/api';
@@ -13,27 +14,30 @@ export function AccessPanel({
   title,
   description,
   children,
-  setup = false,
 }: {
   title: string;
   description?: string;
   children: ReactNode;
-  setup?: boolean;
 }) {
   return (
     <main className="studio-access">
-      <div className="access-identity">
+      <div className="access-content">
         <StudioWordmark />
-        <span>Studio workspace</span>
-        {!setup && <a href={portfolioUrl}>View public website ↗</a>}
+        <section className="access-form" aria-labelledby="studio-access-title">
+          <header className="mb-5">
+            <h1 id="studio-access-title">{title}</h1>
+            {description && <p className="mt-1.5 text-muted">{description}</p>}
+          </header>
+          <div className="stack">{children}</div>
+        </section>
+        <a
+          className="inline-flex items-center gap-1.5 text-muted hover:text-ink hover:underline"
+          href={portfolioUrl}
+        >
+          View public website
+          <WorkspaceIcon name="external" className="h-3.5 w-3.5" />
+        </a>
       </div>
-      <section className="access-content">
-        <div className="access-form">
-          <h1>{title}</h1>
-          {description && <p className="quiet mb-6 mt-2">{description}</p>}
-          {children}
-        </div>
-      </section>
     </main>
   );
 }
@@ -47,6 +51,7 @@ export default function SignIn({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [shown, setShown] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -80,14 +85,15 @@ export default function SignIn({
     } finally {
       const password = form.elements.namedItem('password');
       if (password instanceof HTMLInputElement) password.value = '';
+      setShown(false);
       setBusy(false);
     }
   }
 
   return (
     <AccessPanel
-      title={`${studioBrand.name} Studio`}
-      description="Bookings, clients and accounts for your studio"
+      title="Welcome back"
+      description="Sign in to your studio workspace"
     >
       {expired && (
         <p role="status">
@@ -95,26 +101,39 @@ export default function SignIn({
         </p>
       )}
       <form className="stack" onSubmit={submit}>
-        <label className="grid gap-2">
-          Studio email address
-          <Input
-            required
-            type="email"
-            name="email"
-            autoComplete="username"
-            maxLength={254}
-          />
-        </label>
-        <label className="grid gap-2">
-          Password
-          <Input
-            required
-            type="password"
-            name="password"
-            autoComplete="current-password"
-            maxLength={256}
-          />
-        </label>
+        <AccessField
+          label="Studio email address"
+          icon="mail"
+          required
+          type="email"
+          name="email"
+          autoComplete="username"
+          maxLength={254}
+        />
+        <AccessField
+          label="Password"
+          icon="lock"
+          id="studio-sign-in-password"
+          required
+          type={shown ? 'text' : 'password'}
+          name="password"
+          autoComplete="current-password"
+          maxLength={256}
+          trailing={
+            <PasswordVisibility
+              shown={shown}
+              label={shown ? 'Hide password' : 'Show password'}
+              controls="studio-sign-in-password"
+              onToggle={() => setShown((value) => !value)}
+            />
+          }
+        />
+        <Link
+          className="self-end text-accent hover:underline"
+          to="/studio/forgot-password"
+        >
+          Forgot password?
+        </Link>
         <Button className="btn primary" disabled={busy}>
           {busy ? 'Signing in…' : 'Sign in'}
         </Button>
@@ -124,14 +143,6 @@ export default function SignIn({
           </p>
         )}
       </form>
-      <nav
-        aria-label="Account access"
-        className="mt-5 flex flex-wrap justify-between gap-3 text-sm"
-      >
-        <Link className="text-accent underline" to="/studio/forgot-password">
-          Forgot password?
-        </Link>
-      </nav>
     </AccessPanel>
   );
 }
