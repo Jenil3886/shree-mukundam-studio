@@ -81,18 +81,58 @@ test(
     const capture = async (name) => {
       if (output) await page.screenshot({ path: join(output, name + '.png') });
     };
+    const fitAccess = async () => {
+      for (const [width, height] of [
+        ...[320, 360, 375, 390, 393, 414, 430, 480, 768, 820, 1024].map(
+          (width) => [width, 844],
+        ),
+        [667, 375],
+      ]) {
+        await page.setViewportSize({ width, height });
+        assert.equal(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+          width,
+        );
+      }
+      await page.setViewportSize({ width: 360, height: 640 });
+    };
     await page.goto(origin + '/studio/login?next=%2Festimates%2Fnew');
     await heading('Welcome back');
     for (const [width, height] of [
       [1440, 900],
+      [1920, 1080],
       [768, 900],
       [360, 640],
     ]) {
       await page.setViewportSize({ width, height });
       const card = page.getByRole('region', { name: 'Welcome back' });
       const box = await card.boundingBox();
-      assert.ok(box.width <= 416);
-      assert.ok(Math.abs(box.x + box.width / 2 - width / 2) < 1);
+      assert.ok(box.width <= 432);
+      const photo = page.locator('.access-photography');
+      const panel = await page.locator('.access-panel').boundingBox();
+      assert.ok(
+        Math.abs(box.x + box.width / 2 - (panel.x + panel.width / 2)) < 1,
+      );
+      if (width >= 1024) {
+        const photoBox = await photo.boundingBox();
+        assert.ok(Math.abs(photoBox.width / width - 0.53) < 0.001);
+        assert.equal(photoBox.height, height);
+        await photo.evaluate(async (node) => {
+          const background = getComputedStyle(node).backgroundImage;
+          const url = /url\("([^"]+)"\)/.exec(background)?.[1];
+          if (!url) throw new Error('Studio portfolio photograph is missing');
+          const image = document.createElement('img');
+          image.src = url;
+          await image.decode();
+        });
+      } else {
+        assert.equal(await photo.isVisible(), false);
+        assert.equal(panel.width, width);
+      }
+      assert.equal(
+        (await page.getByLabel('Studio email address').boundingBox()).height,
+        48,
+      );
       assert.equal(
         await card.evaluate((node) => getComputedStyle(node).colorScheme),
         'dark',
@@ -115,6 +155,7 @@ test(
       await capture('auth-login-' + width);
     }
 
+    await fitAccess();
     const email = page.getByLabel('Studio email address');
     const password = page.getByLabel('Password', { exact: true });
     await email.fill('owner@example.test');
@@ -132,6 +173,7 @@ test(
     assert.equal(await password.inputValue(), '');
     await page.getByRole('link', { name: 'Forgot password?' }).click();
     await heading('Forgot password?');
+    await fitAccess();
     await capture('auth-forgot-password');
     await email.fill('owner@example.test');
     await button('Email reset link').click();
@@ -144,6 +186,7 @@ test(
     ]) {
       await page.goto(origin + '/studio/' + path + '#token=fixture');
       await heading(title);
+      await fitAccess();
       await page
         .getByLabel('New password', { exact: true })
         .fill('test-password');
@@ -168,6 +211,7 @@ test(
     setupRequired = true;
     await page.goto(origin + '/studio/setup');
     await heading('Set up your Studio');
+    await fitAccess();
     await button('Send setup link').waitFor();
     await capture('auth-account-setup');
     setupRequired = false;

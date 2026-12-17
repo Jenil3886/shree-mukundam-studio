@@ -247,9 +247,6 @@ export default function Layout({
             portfolioEditor={portfolioEditor}
             onNavigate={() => drawer.current?.close()}
           />
-          <Button className="btn mt-4" onClick={() => drawer.current?.close()}>
-            Close menu
-          </Button>
           <a className="btn mt-4" href={portfolioUrl}>
             View public website ↗
           </a>

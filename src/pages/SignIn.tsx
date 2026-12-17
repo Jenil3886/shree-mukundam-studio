@@ -21,22 +21,33 @@ export function AccessPanel({
 }) {
   return (
     <main className="studio-access">
-      <div className="access-content">
-        <StudioWordmark />
-        <section className="access-form" aria-labelledby="studio-access-title">
-          <header className="mb-5">
-            <h1 id="studio-access-title">{title}</h1>
-            {description && <p className="mt-1.5 text-muted">{description}</p>}
-          </header>
-          <div className="stack">{children}</div>
-        </section>
-        <a
-          className="inline-flex items-center gap-1.5 text-muted hover:text-ink hover:underline"
-          href={portfolioUrl}
-        >
-          View public website
-          <WorkspaceIcon name="external" className="h-3.5 w-3.5" />
-        </a>
+      <div className="access-photography">
+        <p className="access-statement">
+          Every moment.
+          <br />A timeless story.
+        </p>
+      </div>
+      <div className="access-panel">
+        <div className="access-content">
+          <StudioWordmark />
+          <section
+            className="access-form"
+            aria-labelledby="studio-access-title"
+          >
+            <header className="mb-6 lg:mb-8">
+              <h1 id="studio-access-title">{title}</h1>
+              {description && <p className="mt-2 text-muted">{description}</p>}
+            </header>
+            <div className="stack">{children}</div>
+          </section>
+          <a
+            className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink hover:underline"
+            href={portfolioUrl}
+          >
+            View public website
+            <WorkspaceIcon name="external" className="h-3.5 w-3.5" />
+          </a>
+        </div>
       </div>
     </main>
   );

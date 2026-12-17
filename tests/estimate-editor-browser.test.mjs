@@ -149,6 +149,93 @@ const salarySlip = {
   credit: 0,
   earned: 25000,
 };
+const shoot = {
+  ...version.events[0],
+  id: 'date-only',
+  clientId: 'client',
+  start: '',
+  end: '',
+};
+const booking = {
+  id: 'booking',
+  clientId: 'client',
+  estimateId: 'estimate',
+  version: 1,
+  total: 75000,
+  events: [shoot],
+  deliverables: [],
+  status: 'Confirmed',
+  milestones: [{ id: 'advance', label: 'Booking Advance', amount: 25000 }],
+  activity: [],
+  orderId: 'booking-order',
+  date: version.date,
+};
+const assignment = {
+  _id: 'assignment',
+  revision: 1,
+  scope: { kind: 'booking', projectId: booking.id, eventId: shoot.id },
+  role: 'Candid Photographer',
+  project: 'Ring ceremony',
+  status: 'Vacant',
+  leadMinutes: 0,
+  responsibilities: '',
+  history: [],
+  intervals: [
+    {
+      eventId: shoot.id,
+      name: shoot.name,
+      start: shoot.date,
+      end: shoot.date,
+      venue: shoot.venue,
+      allDay: true,
+    },
+  ],
+};
+const member = {
+  id: 'member',
+  name: 'Example Team Member',
+  active: true,
+  type: 'Internal',
+  roles: ['Candid Photographer'],
+  skills: [],
+  phone: '',
+  email: 'member@example.test',
+  unavailable: [],
+  joined: version.date,
+  revision: 1,
+  day: version.date,
+  rosterName: 'Example Team Member',
+  availability: 'Available',
+  ambiguous: false,
+  work: [],
+};
+const editingJob = {
+  _id: 'job',
+  id: 'job',
+  revision: 1,
+  ref: 'EDIT-001',
+  name: 'Reception film',
+  clientId: 'client',
+  client: 'Mira & Dev',
+  due: '',
+  nextDue: '',
+  priority: 'Normal',
+  external: '',
+  brief: '',
+  stage: 'In editing',
+  state: 'Active',
+  created: version.date,
+  overdue: false,
+  quantity: 0,
+  completed: 0,
+  outputs: [],
+  tasks: [],
+  history: [],
+  progress: [],
+  scope: [],
+  editors: [],
+  unassigned: true,
+};
 const records = {
   revision: 1,
   data: {
@@ -164,7 +251,7 @@ const records = {
         versions: [version],
       },
     ],
-    bookings: [],
+    bookings: [booking],
     expenses: [],
     payments: [],
     documents: [
@@ -195,6 +282,7 @@ test(
     const expiresAt = new Date(Date.now() + 3600000).toISOString();
     let saved;
     let command;
+    let role = 'owner';
     await page.route('**/*', (route) => {
       const url = new URL(route.request().url());
       if (url.origin !== origin) return route.abort();
@@ -203,7 +291,7 @@ test(
         return route.fulfill({
           json: {
             authenticated: true,
-            role: 'owner',
+            role,
             email: 'owner@example.test',
             expiresAt,
           },
@@ -219,7 +307,63 @@ test(
           json: { ...records, result: { id: 'estimate' } },
         });
       }
-      return route.fulfill({ status: 204 });
+      const endpoint = url.pathname.replace(/^\/api\/(workspace\/)?/, '');
+      const fixtures = {
+        photos: [
+          {
+            id: 'home:hero',
+            src: '/brand/favicon.png',
+            width: 48,
+            height: 48,
+            alt: 'Portfolio photo',
+            crop: 'center',
+            revision: 0,
+          },
+        ],
+        'assignments/schedule': { items: [assignment], members: [] },
+        'assignments/project/booking': { items: [assignment] },
+        assignments: { items: [assignment] },
+        'assignments/assignment': assignment,
+        editing: { total: 1, counts: {}, items: [editingJob], services: [] },
+        'editing/job': editingJob,
+        'editing/calendar': { deadlines: [] },
+        members: {
+          total: 1,
+          items: [member],
+          roles: member.roles,
+          date: version.date,
+        },
+        'members/member': member,
+        reports: { projects: [], cash: [], expenses: [], costs: [] },
+        billing: {
+          projects: [],
+          payments: [],
+          revision: 1,
+          documents: [],
+          events: [],
+        },
+        'team-payments': {
+          version: '1',
+          units: [],
+          categories: [],
+          arrangements: [],
+          members: [],
+          rates: [],
+          rows: [],
+          payments: [],
+          events: [],
+        },
+        'team/members': [],
+        'team/invitations': [],
+        'team/sessions': [],
+        audit: { total: 0, types: [], items: [] },
+      };
+      return Object.hasOwn(fixtures, endpoint)
+        ? route.fulfill({ json: fixtures[endpoint] })
+        : route.fulfill({
+            status: 404,
+            json: { message: 'Fixture not found' },
+          });
     });
     const field = (name) => page.getByLabel(name, { exact: true });
     const button = (name) => page.getByRole('button', { name, exact: true });
@@ -512,6 +656,183 @@ test(
     assert.equal(await button('Confirm Booking').isVisible(), true);
     await button('Confirm Booking').click();
     assert.equal(command.type, 'quote.accept');
+    await t.test('workspace routes fit supported viewports', async () => {
+      const widths = [320, 360, 375, 390, 393, 414, 430, 480, 768, 820, 1024];
+      await page.evaluate(() =>
+        window.localStorage.setItem('studio-appearance', 'dark'),
+      );
+      const paths = [
+        '/dashboard',
+        '/media',
+        '/enquiries',
+        '/clients',
+        '/clients/client',
+        '/estimates',
+        '/estimates/new',
+        '/estimates/estimate',
+        '/estimates/estimate/edit',
+        '/bookings',
+        '/bookings/booking',
+        '/calendar',
+        '/calendar/date-only',
+        '/assignments',
+        '/assignments/assignment',
+        '/delivery',
+        '/delivery/job',
+        '/team-members',
+        '/team-members/member',
+        '/payments',
+        '/team-payments',
+        '/team-payments/salary-slip',
+        '/expenses',
+        '/profit-loss',
+        '/team',
+        '/activity-log',
+        '/settings',
+        '/missing',
+        ...records.data.documents.map((doc) => '/documents/' + doc.id),
+      ];
+      const overflow = [];
+      const pageErrors = [];
+      const onError = (error) =>
+        pageErrors.push(page.url() + ' ' + error.message);
+      page.on('pageerror', onError);
+      try {
+        for (const path of paths) {
+          await page.goto(origin + path);
+          await page.locator('#studio-main').waitFor();
+          await page.locator('.studio-loading').waitFor({ state: 'detached' });
+          await page.evaluate(() => document.fonts.ready.then(() => true));
+          for (const [width, height] of [
+            ...widths.map((width) => [width, 844]),
+            [667, 375],
+            [1440, 900],
+          ]) {
+            await page.setViewportSize({ width, height });
+            const excess = await page.evaluate(
+              () =>
+                document.documentElement.scrollWidth -
+                document.documentElement.clientWidth,
+            );
+            if (excess > 1) {
+              const elements = await page
+                .locator('#studio-main')
+                .evaluate((root) =>
+                  [...root.querySelectorAll('*')]
+                    .filter((el) => {
+                      const bounds = el.getBoundingClientRect();
+                      return (
+                        bounds.width &&
+                        bounds.right > window.innerWidth + 1 &&
+                        !el.closest('.overflow-x-auto')
+                      );
+                    })
+                    .slice(0, 5)
+                    .map((el) => el.getAttribute('class')),
+                );
+              overflow.push({ path, width, excess, elements });
+            }
+            if (
+              [320, 820].includes(width) &&
+              [
+                '/dashboard',
+                '/estimates/new',
+                '/documents/short-quotation',
+                '/team-payments/salary-slip',
+              ].includes(path)
+            ) {
+              await capture(path.slice(1).replaceAll('/', '-') + '-' + width);
+            }
+          }
+        }
+      } finally {
+        page.off('pageerror', onError);
+      }
+      assert.deepEqual(
+        pageErrors,
+        [],
+        'Invalid route fixture or route rendering error',
+      );
+      assert.deepEqual(overflow, [], 'Studio route page overflow');
+      await page.setViewportSize({ width: 320, height: 550 });
+      await page.goto(origin + '/dashboard');
+      await button('Menu').click();
+      await capture('drawer-320');
+      const drawer = page.getByRole('dialog', { name: 'Studio menu' });
+      await drawer.waitFor();
+      assert.equal(
+        await page.evaluate(
+          () => getComputedStyle(document.documentElement).overflowY,
+        ),
+        'hidden',
+      );
+      assert.ok(
+        await drawer
+          .getByRole('button', { name: 'Close menu' })
+          .evaluate((element) => element === document.activeElement),
+      );
+      await drawer.getByRole('link', { name: 'Settings' }).click();
+      await page.waitForURL('**/settings');
+      await drawer.waitFor({ state: 'hidden' });
+      await button('Menu').click();
+      await page.keyboard.press('Escape');
+      await drawer.waitFor({ state: 'hidden' });
+
+      for (const path of [
+        '/documents/short-quotation',
+        '/team-payments/salary-slip',
+      ]) {
+        await page.goto(origin + path);
+        const preview = page.getByRole('region', { name: 'Document preview' });
+        const fit = () =>
+          preview.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
+        await preview.waitFor();
+        await page.waitForFunction(() => {
+          const preview = document.querySelector(
+            '[aria-label="Document preview"]',
+          );
+          return preview.scrollWidth <= preview.clientWidth + 1;
+        });
+        await button('Zoom in').click();
+        assert.equal(await fit(), false);
+        await button('Fit width').click();
+        assert.equal(await fit(), true);
+        await page.setViewportSize({ width: 667, height: 375 });
+        assert.equal(
+          await button('Fit width').getAttribute('aria-pressed'),
+          'true',
+        );
+        assert.equal(await fit(), true);
+        await page.setViewportSize({ width: 320, height: 550 });
+      }
+    });
+    await t.test(
+      'mobile navigation preserves restricted workspace roles',
+      async () => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        try {
+          for (const [nextRole, destination, label] of [
+            ['editor', '/delivery', 'Editing & Delivery'],
+            ['portfolio-editor', '/media', 'Website photos'],
+          ]) {
+            role = nextRole;
+            await page.goto(origin + '/settings');
+            await page.waitForURL(origin + destination);
+            await button('Menu').click();
+            const drawer = page.getByRole('dialog', { name: 'Studio menu' });
+            const navigation = drawer.getByRole('navigation');
+            assert.deepEqual(
+              await navigation.getByRole('link').allTextContents(),
+              [label],
+            );
+            await page.keyboard.press('Escape');
+            await drawer.waitFor({ state: 'hidden' });
+          }
+        } finally {
+          role = 'owner';
+        }
+      },
+    );
     await t.test(
       'all document layouts share the preview and paginated print watermark',
       async () => {

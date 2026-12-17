@@ -22,8 +22,10 @@ export function Button({
 }: ComponentProps<'button'>) {
   // Leave type unset when unspecified so existing form submit buttons keep
   // their normal HTML behaviour.
-  const icon = typeof children === 'string' ? iconForAction(children) : undefined;
-  const buttonClass = icon && className ? className + ' gap-2' : className || 'btn';
+  const icon =
+    typeof children === 'string' ? iconForAction(children) : undefined;
+  const buttonClass =
+    icon && className ? className + ' gap-2' : className || 'btn';
   return (
     <button {...props} className={buttonClass}>
       {icon && <WorkspaceIcon name={icon} className="h-4 w-4 shrink-0" />}
@@ -56,11 +58,20 @@ export function Drawer({
       }}
       id={id}
       aria-labelledby={id + '-title'}
-      className="print-hidden fixed inset-y-0 left-0 right-auto m-0 h-full max-h-none w-72 max-w-[90vw] border-r border-line bg-surface p-5 text-ink backdrop:bg-overlay/55"
+      className="studio-drawer print-hidden"
     >
-      <h2 id={id + '-title'} className="mb-4">
-        {title}
-      </h2>
+      <div className="studio-drawer-heading">
+        <h2 id={id + '-title'}>{title}</h2>
+        <Button
+          type="button"
+          className="btn dialog-close"
+          aria-label="Close menu"
+          onClick={onClose}
+          autoFocus
+        >
+          <span aria-hidden="true">×</span>
+        </Button>
+      </div>
       {children}
     </dialog>
   );

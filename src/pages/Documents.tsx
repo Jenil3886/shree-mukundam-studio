@@ -1,3 +1,4 @@
+import DocumentViewport from '../components/DocumentViewport';
 import { DocumentPaper } from '../components/DocumentPaper';
 import { DocumentHeader } from '../components/DocumentHeader';
 import WorkspaceIcon, {
@@ -582,7 +583,6 @@ export default function DocumentPreview() {
   const { id } = useParams();
   const { data } = useStudio();
   const d = data.documents.find((d) => d.id === id);
-  const [zoom, setZoom] = useState(() => (window.innerWidth < 640 ? 43 : 100));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   if (!d) return <Missing label="Document not found" />;
@@ -666,28 +666,6 @@ export default function DocumentPreview() {
             </>
           }
         />
-        <div className="actions">
-          <Button
-            className="btn"
-            onClick={() => setZoom(Math.max(35, zoom - 15))}
-            aria-label="Zoom out"
-          >
-            −
-          </Button>
-          <span>{zoom}%</span>
-          <Button
-            className="btn"
-            onClick={() => setZoom(Math.min(140, zoom + 15))}
-            aria-label="Zoom in"
-          >
-            +
-          </Button>
-          {linked.map((other) => (
-            <Action key={other.id} to={'/documents/' + other.id}>
-              {other.kind} · {other.number}
-            </Action>
-          ))}
-        </div>
         <p className="text-sm text-muted">
           Print and PDF use this same searchable document. Choose “Save as PDF”
           in the browser print dialog to download a copy.
@@ -724,14 +702,16 @@ export default function DocumentPreview() {
         )}
         {error && <p role="alert">{error}</p>}
       </div>
-      <div className="overflow-x-auto bg-canvas py-5 md:p-6 print:overflow-visible print:bg-white print:p-0">
-        <div
-          className="document-zoom print:!zoom-100"
-          style={{ zoom: zoom / 100 }}
-        >
-          <A4Document document={d} />
-        </div>
-      </div>
+      <DocumentViewport
+        key={id}
+        controls={linked.map((other) => (
+          <Action key={other.id} to={'/documents/' + other.id}>
+            {other.kind} · {other.number}
+          </Action>
+        ))}
+      >
+        <A4Document document={d} />
+      </DocumentViewport>
     </>
   );
 }

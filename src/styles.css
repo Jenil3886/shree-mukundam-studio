@@ -705,17 +705,39 @@
     scroll-margin-top: 12px;
   }
   .studio-access {
-    @apply grid min-h-dvh place-items-center bg-workspace px-4 py-8 text-ink sm:py-10;
+    @apply grid min-h-dvh bg-workspace text-ink lg:grid-cols-[minmax(0,53fr)_minmax(0,47fr)];
     color-scheme: dark;
   }
+  .access-photography {
+    @apply relative hidden items-end overflow-hidden border-r border-line lg:flex;
+  }
+  @media (min-width: 1024px) {
+    .access-photography {
+      /* Portfolio source: /images/cover-wedding.jpg (Evening Pheras in Udaipur). */
+      background: linear-gradient(180deg, rgb(0 0 0 / 12%) 45%, rgb(0 0 0 / 78%)),
+        url('/auth/evening-pheras.webp') 52% center / cover no-repeat;
+    }
+  }
+  .access-statement {
+    @apply px-[clamp(2rem,4.5vw,6rem)] pb-[clamp(2rem,6vh,5rem)] font-display text-[clamp(2.75rem,4vw,5rem)] font-semibold leading-[0.95] tracking-tight text-white;
+  }
+  .access-panel {
+    @apply grid min-w-0 place-items-center px-6 py-8 sm:px-10 sm:py-12 lg:px-12;
+  }
   .access-content {
-    @apply flex w-full max-w-[416px] flex-col items-center gap-5;
+    @apply flex w-full max-w-[432px] flex-col items-center gap-7 lg:items-start lg:gap-9;
   }
   .access-form {
-    @apply w-full rounded-lg border border-line bg-surface p-5 sm:p-7;
+    @apply w-full;
+  }
+  .access-form h1 {
+    @apply text-[clamp(1.875rem,3vw,2.75rem)] leading-tight;
+  }
+  .access-form > header {
+    @apply text-center lg:text-left;
   }
   .access-form .btn {
-    @apply min-h-11;
+    @apply min-h-12;
   }
   .media-toolbar {
     @apply grid items-end gap-3 rounded-lg border border-line bg-surface p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,210px)_auto];
@@ -946,5 +968,51 @@
     @apply w-fit rounded-md px-2 py-0.5;
     background: rgb(var(--warning-surface));
     color: rgb(var(--warning));
+  }
+}
+
+
+@media screen {
+  html:has(dialog:modal),
+  body:has(dialog:modal) {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  .studio-drawer {
+    @apply fixed inset-y-0 left-0 right-auto m-0 h-dvh max-h-none w-72 max-w-[90vw] overflow-y-auto border-r border-line bg-surface text-ink backdrop:bg-overlay/55;
+    overscroll-behavior: contain;
+    padding: 0 max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-bottom));
+  }
+  .studio-drawer-heading {
+    @apply sticky top-0 z-10 mb-3 flex items-center justify-between gap-2 border-b border-line bg-surface pb-2;
+    padding-top: max(8px, env(safe-area-inset-top));
+  }
+}
+
+@media screen and (max-width: 767px), screen and (pointer: coarse) {
+  /* Keep native edit controls above the iOS text-focus zoom threshold. */
+  input:not([type='checkbox'], [type='radio'], [type='hidden']),
+  textarea,
+  select {
+    min-width: 0;
+    font-size: 1rem;
+  }
+}
+
+@media screen and (max-width: 767px) {
+  .record-list table {
+    table-layout: fixed;
+  }
+  .record-list td,
+  .page-heading {
+    overflow-wrap: anywhere;
+  }
+  .booking-tabs,
+  .record-list {
+    overscroll-behavior-x: contain;
+  }
+  .studio-dialog {
+    max-height: calc(100dvh - max(16px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom)));
   }
 }

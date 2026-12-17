@@ -26,7 +26,7 @@ export function AccessField({
         <Input
           {...props}
           id={inputId}
-          className={`min-h-11 bg-workspace pl-10 ${trailing ? 'pr-12' : ''}`}
+          className={`min-h-12 bg-surface pl-10 ${trailing ? 'pr-12' : ''}`}
         />
         {trailing}
       </div>

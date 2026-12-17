@@ -50,13 +50,13 @@ export function Popup({
       const bottom = top + (viewport?.height ?? innerHeight);
       element.style.maxWidth = Math.max(0, right - left - 16) + 'px';
       element.style.minWidth =
-        Math.min(rect.width, right - left - 16, 384) + 'px';
+        Math.max(0, Math.min(rect.width, right - left - 16, 384)) + 'px';
       const below = bottom - rect.bottom - 12;
       const above = rect.top - top - 12;
       const showAbove = element.scrollHeight > below && above > below;
       const room = showAbove ? above : below;
       element.style.maxHeight =
-        Math.max(80, Math.min(room, bottom - top - 16)) + 'px';
+        Math.max(0, Math.min(Math.max(80, room), bottom - top - 16)) + 'px';
       const width = element.getBoundingClientRect().width;
       const height = element.getBoundingClientRect().height;
       element.style.left =
@@ -98,12 +98,14 @@ export function Popup({
     window.addEventListener('resize', position);
     window.addEventListener('scroll', position, true);
     window.visualViewport?.addEventListener('resize', position);
+    window.visualViewport?.addEventListener('scroll', position);
     return () => {
       size.disconnect();
       document.removeEventListener('pointerdown', outside, true);
       window.removeEventListener('resize', position);
       window.removeEventListener('scroll', position, true);
       window.visualViewport?.removeEventListener('resize', position);
+      window.visualViewport?.removeEventListener('scroll', position);
       if (element.matches(':popover-open')) element.hidePopover();
     };
   }, [open]);

@@ -123,7 +123,7 @@ function ChangeDialog({
               </Select>
             </Field>
             {change === 'Reschedule' ? (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="New date">
                   <DatePicker
                     required
@@ -197,7 +197,7 @@ function ChangeDialog({
             onChange={(e) => setReason(e.target.value)}
           />
         </Field>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <div className="panel">
             <h3>Before</h3>
             <p>

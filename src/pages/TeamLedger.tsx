@@ -1,3 +1,4 @@
+import DocumentViewport from '../components/DocumentViewport';
 import { DocumentPaper } from '../components/DocumentPaper';
 import { DocumentHeader } from '../components/DocumentHeader';
 import './teamPayments.css';
@@ -1480,103 +1481,91 @@ export function TeamDocument() {
           intended recipient’s conversation.
         </p>
       </div>
-      <div className="overflow-x-auto bg-canvas py-5 print:overflow-visible print:bg-white print:p-0">
-        <div
-          className="document-zoom"
-          style={{
-            zoom: Math.min(
-              1,
-              (window.innerWidth < 1024
-                ? window.innerWidth - 48
-                : window.innerWidth - 320) / 794,
-            ),
-          }}
-        >
-          <DocumentPaper className="document-a4-paper mx-auto min-h-[1123px] w-[794px] bg-surface px-12 py-10 text-[13px] leading-relaxed text-ink shadow-md [overflow-wrap:anywhere]">
-            <DocumentHeader
-              studioName={d.studio.name}
-              title={d.title}
-              number={d.number}
-              date={d.date}
-            />
-            <div className="my-6 grid grid-cols-2 gap-6">
-              <div>
-                <p className="eyebrow">Team member</p>
-                <h2>{d.member}</h2>
-                {d.phone}
-              </div>
-              <div className="text-right">
-                <strong>{d.studio.name}</strong>
-                <p>{d.studio.address}</p>
-                {d.studio.email}
-              </div>
+      <DocumentViewport key={id}>
+        <DocumentPaper className="document-a4-paper mx-auto min-h-[1123px] w-[794px] bg-surface px-12 py-10 text-[13px] leading-relaxed text-ink shadow-md [overflow-wrap:anywhere]">
+          <DocumentHeader
+            studioName={d.studio.name}
+            title={d.title}
+            number={d.number}
+            date={d.date}
+          />
+          <div className="my-6 grid grid-cols-2 gap-6">
+            <div>
+              <p className="eyebrow">Team member</p>
+              <h2>{d.member}</h2>
+              {d.phone}
             </div>
-            <p className="mb-3">
-              {d.method || 'Member account · All amounts in INR'}
-            </p>
-            <table className="w-full table-fixed text-left">
-              <thead className="bg-surface-muted">
-                <tr>
-                  <th className="p-2">Project / allocation</th>
-                  <th className="w-36 p-2 text-right">Amount</th>
+            <div className="text-right">
+              <strong>{d.studio.name}</strong>
+              <p>{d.studio.address}</p>
+              {d.studio.email}
+            </div>
+          </div>
+          <p className="mb-3">
+            {d.method || 'Member account · All amounts in INR'}
+          </p>
+          <table className="w-full table-fixed text-left">
+            <thead className="bg-surface-muted">
+              <tr>
+                <th className="p-2">Project / allocation</th>
+                <th className="w-36 p-2 text-right">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {d.rows.map((r, i) => (
+                <tr key={i} className="border-b border-line">
+                  <td className="p-2">
+                    {r.label}
+                    {r.detail && (
+                      <p className="text-xs text-muted">{r.detail}</p>
+                    )}
+                  </td>
+                  <td className="p-2 text-right tabular-nums">
+                    {r.detail && (
+                      <span className="block text-xs text-muted">
+                        {r.allocation ? 'Net paid' : 'Earned'}
+                      </span>
+                    )}
+                    {price(r.amount)}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {d.rows.map((r, i) => (
-                  <tr key={i} className="border-b border-line">
-                    <td className="p-2">
-                      {r.label}
-                      {r.detail && (
-                        <p className="text-xs text-muted">{r.detail}</p>
-                      )}
-                    </td>
-                    <td className="p-2 text-right tabular-nums">
-                      {r.detail && (
-                        <span className="block text-xs text-muted">
-                          {r.allocation ? 'Net paid' : 'Earned'}
-                        </span>
-                      )}
-                      {price(r.amount)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div className="break-inside-avoid">
-              {d.amount && (
-                <h2 className="mt-4 text-right">
-                  Transfer · {price(d.amount)}
-                </h2>
-              )}
-              <p className="mt-6 font-semibold">Member balances at issue</p>
-              <div className="my-2 grid grid-cols-5 gap-3 bg-surface-muted p-3">
-                {Object.entries({
-                  Earned: d.earned,
-                  Approved: d.approved,
-                  'Net paid': d.paid,
-                  Advance: d.credit,
-                  Outstanding: d.outstanding,
-                }).map(([k, v]) => (
-                  <div key={k}>
-                    {k}
-                    <p className="font-semibold">{price(v)}</p>
-                  </div>
-                ))}
-              </div>
-              {d.title === 'Payment acknowledgement' && (
-                <p className="my-10">
-                  Received by ________________________ Signature
-                  ____________________ Date __________
-                </p>
-              )}
-              <footer className="mt-8 border-t border-line pt-3 text-center text-xs">
-                <strong>{d.studio.name}</strong>
-                <p>{d.studio.contacts}</p>
-              </footer>
+              ))}
+            </tbody>
+          </table>
+          <div className="break-inside-avoid">
+            {d.amount && (
+              <h2 className="mt-4 text-right">
+                Transfer · {price(d.amount)}
+              </h2>
+            )}
+            <p className="mt-6 font-semibold">Member balances at issue</p>
+            <div className="my-2 grid grid-cols-5 gap-3 bg-surface-muted p-3">
+              {Object.entries({
+                Earned: d.earned,
+                Approved: d.approved,
+                'Net paid': d.paid,
+                Advance: d.credit,
+                Outstanding: d.outstanding,
+              }).map(([k, v]) => (
+                <div key={k}>
+                  {k}
+                  <p className="font-semibold">{price(v)}</p>
+                </div>
+              ))}
             </div>
-          </DocumentPaper>
-        </div>
-      </div>
+            {d.title === 'Payment acknowledgement' && (
+              <p className="my-10">
+                Received by ________________________ Signature
+                ____________________ Date __________
+              </p>
+            )}
+            <footer className="mt-8 border-t border-line pt-3 text-center text-xs">
+              <strong>{d.studio.name}</strong>
+              <p>{d.studio.contacts}</p>
+            </footer>
+          </div>
+        </DocumentPaper>
+      </DocumentViewport>
     </div>
   );
 }
