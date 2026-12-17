@@ -8,6 +8,22 @@ export default defineConfig({
     {
       name: 'legacy-studio-handoff',
       apply: 'build',
+      generateBundle() {
+        if (
+          process.env.RENDER_EXTERNAL_HOSTNAME !==
+          'studio-shreecapture.onrender.com'
+        )
+          return;
+        const commit = process.env.RENDER_GIT_COMMIT;
+        if (!commit || !/^[0-9a-f]{40}$/.test(commit)) {
+          this.error('Render must supply the Studio handoff commit SHA.');
+        }
+        this.emitFile({
+          type: 'asset',
+          fileName: 'build-info.json',
+          source: JSON.stringify({ studioCommit: commit }),
+        });
+      },
       transformIndexHtml: {
         order: 'pre',
         handler(html) {
