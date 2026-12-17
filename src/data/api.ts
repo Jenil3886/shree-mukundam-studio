@@ -41,6 +41,7 @@ export function photoRequest<T>(path = '', options?: RequestInit): Promise<T> {
 export interface OwnerSession {
   authenticated: true;
   email: string;
+  draftOwner?: string;
   name?: string;
   role: 'owner' | 'manager' | 'editor' | 'portfolio-editor';
   permissions?: string[];

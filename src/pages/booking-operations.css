@@ -1,0 +1,78 @@
+.op-panel {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.8rem;
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+}
+.op-panel details,
+.op-row {
+  border-top: 1px solid rgb(var(--line));
+  padding: 0.75rem 0;
+}
+.op-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 0.25rem 0;
+}
+.op-panel p,
+.op-panel .actions {
+  margin: 0.4rem 0;
+  line-height: 1.6;
+}
+.op-head,
+.op-metrics > div {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.85rem;
+  border: 1px solid rgb(var(--line));
+  border-radius: 0.7rem;
+}
+.op-head {
+  border-left: 3px solid rgb(var(--accent));
+}
+.op-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.6rem;
+}
+.op-metrics strong,
+.op-head strong {
+  font-size: 1.1rem;
+  color: rgb(var(--accent));
+}
+.op-form {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  margin: 0.8rem 0;
+}
+.op-form label {
+  display: grid;
+  gap: 0.35rem;
+  flex: 1 1 11rem;
+  min-width: 0;
+  font-size: 0.85rem;
+}
+.op-form input,
+.op-form select {
+  font: inherit;
+  padding: 0.65rem;
+  border: 1px solid rgb(var(--line));
+  border-radius: 0.5rem;
+  color: inherit;
+  background: transparent;
+  min-width: 0;
+  width: 100%;
+}
+.op-form input[type='checkbox'] {
+  width: 1.2rem;
+  height: 1.2rem;
+  accent-color: rgb(var(--accent));
+}
+.op-panel button {
+  white-space: normal;
+  max-width: 100%;
+}

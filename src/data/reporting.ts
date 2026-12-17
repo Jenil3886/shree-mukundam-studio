@@ -1,4 +1,6 @@
 export type Project = {
+  estimate?: number | null;
+  estimatedGross?: number | null;
   id: string;
   name: string;
   kind: string;

@@ -669,6 +669,8 @@ export default function DocumentPreview() {
         <p className="text-sm text-muted">
           Print and PDF use this same searchable document. Choose “Save as PDF”
           in the browser print dialog to download a copy.
+          {d.kind === 'Estimate / Quotation' &&
+            ' This legacy PDF is rendered from the saved document snapshot.'}
         </p>
         {d.financial && (
           <details>

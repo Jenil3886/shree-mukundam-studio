@@ -1,3 +1,4 @@
+import { BookingOperations } from './BookingOperations';
 import { eventTimingError } from '../data/timeInput';
 import { ProjectProfit } from './Reports';
 import TeamPayments from './TeamPayments';
@@ -318,7 +319,13 @@ export default function BookingDetails() {
         <Link to="/bookings" className="text-accent">
           Back to Bookings
         </Link>
-        <Link to={'/estimates/' + b.estimateId} className="text-accent">
+        <Link
+          to={
+            (b.acceptedOn ? '/estimates/structured/' : '/estimates/') +
+            b.estimateId
+          }
+          className="text-accent"
+        >
           View Estimate
         </Link>
         {lead && (
@@ -352,13 +359,18 @@ export default function BookingDetails() {
           detail={nextEvent?.name}
         />
         <Metric
-          title="Balance to collect"
+          title={
+            b.status === 'Cancelled'
+              ? 'Unsettled balance'
+              : 'Balance to collect'
+          }
           value={money(outstanding(data, b))}
           detail={'Received ' + money(netReceived(data, b.id))}
         />
       </div>
       <div className="actions">
-        {b.status === 'Confirmed' &&
+        {!b.acceptedOn &&
+          b.status === 'Confirmed' &&
           (['Reschedule', 'Revise Coverage', 'Cancel Booking'] as const).map(
             (item) => (
               <Button
@@ -372,7 +384,7 @@ export default function BookingDetails() {
           )}
         <Button
           className={outstanding(data, b) > 0 ? 'btn primary' : 'btn'}
-          onClick={() => setPay(true)}
+          onClick={() => (b.acceptedOn ? nav('/payments') : setPay(true))}
         >
           Record Payment
         </Button>
@@ -425,6 +437,13 @@ export default function BookingDetails() {
       )}
       {tab === 'overview' && (
         <>
+          {b.acceptedOn && (
+            <BookingOperations
+              quoteId={b.estimateId}
+              version={b.version}
+              changed={roster.reload}
+            />
+          )}
           <Panel
             title="Event Schedule & Crew"
             action={<Action to="/calendar">Open Calendar</Action>}
@@ -444,9 +463,7 @@ export default function BookingDetails() {
           </Panel>
           <Panel
             title="Linked Expenses & Vendor Payables"
-            action={
-              <Action to={'/expenses?booking=' + id}>Add Expense</Action>
-            }
+            action={<Action to={'/expenses?booking=' + id}>Add Expense</Action>}
           >
             <Rows
               head={['Vendor', 'Total', 'Paid', 'Payable']}
@@ -463,7 +480,7 @@ export default function BookingDetails() {
                 value={money(expensesFor(data, b.id))}
               />
               <Metric
-                title="Value less direct expenses"
+                title="Revenue less vendor expenses"
                 value={money(b.total - expensesFor(data, b.id))}
               />
             </div>
@@ -495,7 +512,7 @@ export default function BookingDetails() {
             <Rows
               head={['Milestone', 'Agreed', 'Received', 'Remaining']}
               rows={b.milestones.map((m) => [
-                m.label,
+                [m.label, m.basis, m.due].filter(Boolean).join(' · '),
                 money(m.amount),
                 money(onMilestone(data, b.id, m.id)),
                 money(m.amount - onMilestone(data, b.id, m.id)),
@@ -531,7 +548,12 @@ export default function BookingDetails() {
                 </Action>
               ))}
           </div>
-          <Action to={'/estimates/' + b.estimateId}>
+          <Action
+            to={
+              (b.acceptedOn ? '/estimates/structured/' : '/estimates/') +
+              b.estimateId
+            }
+          >
             Accepted Estimate · V{b.version}
           </Action>
         </Panel>

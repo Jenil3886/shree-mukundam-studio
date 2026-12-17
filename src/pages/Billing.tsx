@@ -28,6 +28,7 @@ import {
   allDates,
 } from '../components/controls/DateRangePicker';
 type Project = {
+  structured?: boolean;
   id: string;
   name: string;
   client: string;
@@ -57,7 +58,13 @@ type Project = {
     quantity: number;
     pages?: number;
   }[];
-  milestones?: { id: string; label: string; remaining: number }[];
+  milestones?: {
+    due?: string;
+    basis?: string;
+    id: string;
+    label: string;
+    remaining: number;
+  }[];
   revisions?: { source: string; paise: number; label: string }[];
 };
 type Receipt = Payment & {
@@ -528,7 +535,7 @@ function Edit({
                 key={key}
               >
                 <div>
-                  {x.name} {m.label}
+                  {x.name} {m.label} {m.basis} {m.due}
                   <p className="text-xs text-muted">
                     {x.number || 'Unbilled'} · {price(m.remaining)} remaining
                   </p>
@@ -1003,7 +1010,9 @@ export function Billing({
             <p>
               {p.settled
                 ? 'Settlement recorded'
-                : 'Cancelled · Owner settlement required'}
+                : p.structured
+                  ? 'Cancelled · Original agreement preserved'
+                  : 'Cancelled · Owner settlement required'}
             </p>
           )}
           <div className="actions">
@@ -1014,14 +1023,17 @@ export function Billing({
               />
             ) : (
               <>
-                {!p.cancelled && (
+                {!p.structured && !p.cancelled && (
                   <>
                     {(owner || p.agreed === null) &&
                       pick({ type: 'agreement', p })}
                     {p.agreed !== null && pick({ type: 'adjust', p })}
                   </>
                 )}
-                {owner && p.cancelled && pick({ type: 'settle', p })}
+                {!p.structured &&
+                  owner &&
+                  p.cancelled &&
+                  pick({ type: 'settle', p })}
                 {!!p.agreed &&
                   (!p.cancelled || p.settled) &&
                   pick(

@@ -1,3 +1,11 @@
+import {
+  quotationStateLabels,
+  useQuotationStates,
+} from './QuotationManagement';
+import {
+  StructuredEstimates,
+  useStructuredEnabled,
+} from './StructuredEstimates';
 import './estimate-editor.css';
 import { EventCrew, CrewSummary } from '../components/EventCrew';
 import {
@@ -144,6 +152,8 @@ export function Bookings() {
 }
 
 export function Estimates() {
+  const structured = useStructuredEnabled();
+  const states = useQuotationStates();
   const { data } = useStudio();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All Estimates');
@@ -151,6 +161,39 @@ export function Estimates() {
     .slice()
     .reverse()
     .flatMap((quote) => {
+      if (quote.format === 'structured' && quote.structuredSummary) {
+        const summary = quote.structuredSummary;
+        const status = states[quote.id];
+        if (
+          (filter === 'Accepted' && status !== 'accepted') ||
+          (filter === 'Drafts' && !!status) ||
+          ![quote.number, summary.title, summary.clientName]
+            .join(' ')
+            .toLowerCase()
+            .includes(query.trim().toLowerCase())
+        )
+          return [];
+        return [
+          [
+            <Link
+              className="font-semibold hover:underline"
+              to={'/estimates/structured/' + quote.id}
+            >
+              {quote.number}
+            </Link>,
+            summary.clientName,
+            dateLabel(summary.date),
+            money(summary.totalPaise / 100),
+            quote.bookingId ? (
+              <Link className="text-accent" to={'/bookings/' + quote.bookingId}>
+                Open booking
+              </Link>
+            ) : (
+              <Chip>{quotationStateLabels[status] ?? 'Draft'}</Chip>
+            ),
+          ],
+        ];
+      }
       const version =
         quote.versions.find((item) => item.number === quote.accepted) ??
         quote.versions.at(-1);
@@ -189,9 +232,16 @@ export function Estimates() {
       <Heading
         title="Estimates"
         actions={
-          <Action to="/estimates/new" primary>
-            New Estimate
-          </Action>
+          <div className="flex flex-wrap gap-2">
+            <Action to="/estimates/new" primary>
+              New Estimate
+            </Action>
+            {structured && (
+              <Action to="/estimates/structured/new">
+                New Structured Estimate
+              </Action>
+            )}
+          </div>
         }
       />
       <Panel>
@@ -234,15 +284,17 @@ function blankEvent(clientId: string): Shoot {
   };
 }
 export function EstimateEditor() {
+  const structured = useStructuredEnabled();
   const { id } = useParams();
   const [params] = useSearchParams();
   const { data, run } = useStudio();
   const navigate = useNavigate();
   const quote = data.quotes.find((q) => q.id === id);
+  if (quote?.format === 'structured') return <StructuredEstimates />;
   if (id && !quote) return <Missing label="Estimate not found" />;
   if (quote?.bookingId)
     return <Missing label="An accepted estimate is locked" />;
-  return (
+  const editor = (
     <EstimateForm
       key={id ?? params.toString()}
       quote={quote}
@@ -263,6 +315,22 @@ export function EstimateEditor() {
         if (result?.id) navigate('/estimates/' + result.id);
       }}
     />
+  );
+  if (id || !structured) return editor;
+  return (
+    <>
+      <div className="mb-4">
+        <Action
+          to={
+            '/estimates/structured/new' +
+            (params.size ? '?' + params.toString() : '')
+          }
+        >
+          Use structured authoring
+        </Action>
+      </div>
+      {editor}
+    </>
   );
 }
 
@@ -868,6 +936,7 @@ export function EstimateDetails() {
   const v =
     q?.versions.find((v) => v.number === (selected ?? q.accepted)) ??
     q?.versions.at(-1);
+  if (q?.format === 'structured') return <StructuredEstimates />;
   if (!q || !c || !v) return <Missing label="Estimate not found" />;
   const crewEvents = v.events.filter((event) => event.crewRequirements?.length);
   const incomplete = v.events.filter((item) => !nextDay(item.date));
@@ -1015,9 +1084,15 @@ export function EstimateDetails() {
             </div>
           </div>
           {crewEvents.length > 0 && (
-            <section className="booking-confirm-crew" aria-label="Required crew">
+            <section
+              className="booking-confirm-crew"
+              aria-label="Required crew"
+            >
               <h3 className="studio-icon-heading">
-                <WorkspaceIcon name="clients" className="h-[18px] w-[18px] text-muted" />
+                <WorkspaceIcon
+                  name="clients"
+                  className="h-[18px] w-[18px] text-muted"
+                />
                 Crew Requirements
               </h3>
               {crewEvents.map((event, index) => (
@@ -1051,14 +1126,26 @@ export function EstimateDetails() {
           )}
           <section className="booking-confirm-milestones">
             <h3 className="studio-icon-heading">
-              <WorkspaceIcon name="creditCard" className="h-[18px] w-[18px] text-muted" />
+              <WorkspaceIcon
+                name="creditCard"
+                className="h-[18px] w-[18px] text-muted"
+              />
               Payment Milestones
             </h3>
             {milestoneLabels.map((label, index) => (
               <label className="booking-confirm-milestone" key={index}>
-                <span className="booking-confirm-milestone-icon" aria-hidden="true">
+                <span
+                  className="booking-confirm-milestone-icon"
+                  aria-hidden="true"
+                >
                   <WorkspaceIcon
-                    name={index === 0 ? 'coins' : index === 1 ? 'calendar' : 'wallet'}
+                    name={
+                      index === 0
+                        ? 'coins'
+                        : index === 1
+                          ? 'calendar'
+                          : 'wallet'
+                    }
                     className="h-4 w-4"
                   />
                 </span>

@@ -1,3 +1,5 @@
+import { onMilestone } from '../data/model';
+import { BookingOperations } from './BookingOperations';
 import { Crew } from './Assignments';
 import { useQuery, businessDay } from '../data/directory';
 import { crewText, covers, type Schedule } from '../data/work';
@@ -205,12 +207,26 @@ export function Calendar() {
             i.name,
         })),
     );
+  const payments =
+    member || kind
+      ? []
+      : data.bookings
+          .filter((b) => b.status === 'Confirmed' && b.acceptedOn)
+          .flatMap((b) =>
+            b.milestones
+              .filter(
+                (m) =>
+                  m.due?.startsWith(month) &&
+                  onMilestone(data, b.id, m.id) < m.amount,
+              )
+              .map((m) => ({ ...m, booking: b.id })),
+          );
   const description = (e: Shoot) =>
     schedule.error
       ? 'Crew unavailable'
       : schedule.loading
         ? 'Checking crew…'
-        : crewText(items, e);
+        : [crewText(items, e), ...(e.resources || [])].join(' · ');
 
   const inMonth = (e: Shoot) =>
     Boolean(
@@ -321,6 +337,17 @@ export function Calendar() {
                   <span className="text-sm font-medium">
                     {Number(day.slice(-2))}
                   </span>
+                  {payments
+                    .filter((m) => m.due === day)
+                    .map((m) => (
+                      <Link
+                        className="block text-xs text-accent"
+                        key={m.booking + m.id}
+                        to={'/bookings/' + m.booking + '?tab=payments'}
+                      >
+                        {m.label} due
+                      </Link>
+                    ))}
                   {early
                     .filter((e) => e.day === day)
                     .map((e) => (
@@ -390,6 +417,14 @@ export function Calendar() {
         </div>
       </section>
       <div className="stack md:hidden">
+        {payments.map((m) => (
+          <Link
+            key={m.booking + m.id}
+            to={'/bookings/' + m.booking + '?tab=payments'}
+          >
+            {m.label} due · {m.due}
+          </Link>
+        ))}
         {early.map((e) => (
           <Link key={e.key} to={e.url}>
             {dateLabel(e.day)} · {e.title}
@@ -532,6 +567,13 @@ export function ShootDetails() {
           )}
         </div>
       </Panel>
+      {booking?.acceptedOn && (
+        <BookingOperations
+          quoteId={booking.estimateId}
+          version={booking.version}
+          eventId={shoot.id}
+        />
+      )}
       {clashes.length > 0 && (
         <Panel title="Overlapping Crew Conflict">
           {clashes.map((other) => (

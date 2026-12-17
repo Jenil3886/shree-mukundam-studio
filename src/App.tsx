@@ -1,7 +1,9 @@
-import Media from './pages/Media';
 import PasswordConfirmation from './components/PasswordConfirmation';
 import { Button } from './components/controls/Fields';
 import {
+  Component,
+  lazy,
+  Suspense,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -33,24 +35,118 @@ import { useOwnerSession } from './data/useOwnerSession';
 import type { SessionStatus } from './data/useSession';
 import SignIn, { AccessPanel } from './pages/SignIn';
 import { RequestAccessLink, SetAccessPassword } from './pages/PasswordAccess';
-import { Clients, ClientProfile, Enquiries } from './pages/Directory';
-import {
-  Bookings,
-  Estimates,
-  EstimateEditor,
-  EstimateDetails,
-} from './pages/Estimates';
-import DeliveryPage, { EditingDetail } from './pages/Editing';
-import BookingDetails from './pages/Booking';
-import { Calendar, ShootDetails } from './pages/Calendar';
-import TeamPayments, { TeamDocument } from './pages/TeamPayments';
-import { Expenses, Payments, ProfitLoss } from './pages/Finance';
-import { Dashboard, StudioSettings } from './pages/Workspace';
-import Documents from './pages/Documents';
-import Assignments, { AssignmentDetails } from './pages/Assignments';
-import TeamMembers, { MemberProfile } from './pages/TeamMembers';
-import ActivityLog from './pages/ActivityLog';
-import TeamAccess from './pages/TeamAccess';
+import type { EstimateDraft } from './data/estimateDraft';
+
+const directory = () => import('./pages/Directory');
+const estimates = () => import('./pages/Estimates');
+const editing = () => import('./pages/Editing');
+const calendar = () => import('./pages/Calendar');
+const teamPayments = () => import('./pages/TeamPayments');
+const finance = () => import('./pages/Finance');
+const workspace = () => import('./pages/Workspace');
+const assignments = () => import('./pages/Assignments');
+const members = () => import('./pages/TeamMembers');
+
+const Clients = lazy(() => directory().then((m) => ({ default: m.Clients })));
+const ClientProfile = lazy(() =>
+  directory().then((m) => ({ default: m.ClientProfile })),
+);
+const Enquiries = lazy(() =>
+  directory().then((m) => ({ default: m.Enquiries })),
+);
+const Bookings = lazy(() => estimates().then((m) => ({ default: m.Bookings })));
+const Estimates = lazy(() =>
+  estimates().then((m) => ({ default: m.Estimates })),
+);
+const EstimateEditor = lazy(() =>
+  estimates().then((m) => ({ default: m.EstimateEditor })),
+);
+const EstimateDetails = lazy(() =>
+  estimates().then((m) => ({ default: m.EstimateDetails })),
+);
+const DeliveryPage = lazy(editing);
+const EditingDetail = lazy(() =>
+  editing().then((m) => ({ default: m.EditingDetail })),
+);
+const Calendar = lazy(() => calendar().then((m) => ({ default: m.Calendar })));
+const ShootDetails = lazy(() =>
+  calendar().then((m) => ({ default: m.ShootDetails })),
+);
+const TeamPayments = lazy(teamPayments);
+const TeamDocument = lazy(() =>
+  teamPayments().then((m) => ({ default: m.TeamDocument })),
+);
+const Expenses = lazy(() => finance().then((m) => ({ default: m.Expenses })));
+const Payments = lazy(() => finance().then((m) => ({ default: m.Payments })));
+const ProfitLoss = lazy(() =>
+  finance().then((m) => ({ default: m.ProfitLoss })),
+);
+const Dashboard = lazy(() =>
+  workspace().then((m) => ({ default: m.Dashboard })),
+);
+const StudioSettings = lazy(() =>
+  workspace().then((m) => ({ default: m.StudioSettings })),
+);
+const Assignments = lazy(assignments);
+const AssignmentDetails = lazy(() =>
+  assignments().then((m) => ({ default: m.AssignmentDetails })),
+);
+const TeamMembers = lazy(members);
+const MemberProfile = lazy(() =>
+  members().then((m) => ({ default: m.MemberProfile })),
+);
+const StructuredEstimates = lazy(() =>
+  import('./pages/StructuredEstimates').then((m) => ({
+    default: m.StructuredEstimates,
+  })),
+);
+const BookingDetails = lazy(() => import('./pages/Booking'));
+const Media = lazy(() => import('./pages/Media'));
+const Documents = lazy(() => import('./pages/Documents'));
+const ActivityLog = lazy(() => import('./pages/ActivityLog'));
+const TeamAccess = lazy(() => import('./pages/TeamAccess'));
+
+function RouteLoading() {
+  return (
+    <p className="studio-route-loading" role="status">
+      Loading this page…
+    </p>
+  );
+}
+
+class StudioRouteBoundary extends Component<
+  { pathname: string; children: ReactNode },
+  { pathname: string; failed: boolean }
+> {
+  state = { pathname: this.props.pathname, failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  static getDerivedStateFromProps(
+    { pathname }: { pathname: string },
+    state: { pathname: string },
+  ) {
+    return pathname === state.pathname ? null : { pathname, failed: false };
+  }
+
+  render() {
+    if (this.state.failed) {
+      return (
+        <Panel title="This Studio page could not load">
+          <p role="alert">Check your connection or choose another page.</p>
+          <Button className="btn" onClick={() => window.location.reload()}>
+            Reload Studio
+          </Button>
+        </Panel>
+      );
+    }
+    return (
+      <Suspense fallback={<RouteLoading />}>{this.props.children}</Suspense>
+    );
+  }
+}
 
 const screens = [
   { path: '/dashboard', title: 'Studio Dashboard', Page: Dashboard },
@@ -60,6 +156,16 @@ const screens = [
   { path: '/bookings', title: 'Bookings & Documents', Page: Bookings },
   { path: '/bookings/:id', title: 'Booking Details', Page: BookingDetails },
   { path: '/estimates', title: 'Estimates', Page: Estimates },
+  {
+    path: '/estimates/structured/new',
+    title: 'Structured Estimate',
+    Page: StructuredEstimates,
+  },
+  {
+    path: '/estimates/structured/:id',
+    title: 'Structured Estimate',
+    Page: StructuredEstimates,
+  },
   { path: '/estimates/new', title: 'New Estimate', Page: EstimateEditor },
   { path: '/estimates/:id', title: 'Estimate Details', Page: EstimateDetails },
   { path: '/estimates/:id/edit', title: 'Edit Estimate', Page: EstimateEditor },
@@ -107,13 +213,18 @@ function returnPath(search: string) {
 function Workspace({
   role,
   accountEmail,
+  draftOwner,
   verified,
 }: {
   verified: boolean;
   role: 'owner' | 'manager' | 'editor';
   accountEmail: string;
+  draftOwner?: string;
 }) {
   const { pathname } = useLocation();
+  const recordRoute = pathname.startsWith('/estimates/')
+    ? '/estimates'
+    : pathname;
   const [records, setRecords] = useState<WorkspaceRecords>();
   const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -121,6 +232,7 @@ function Workspace({
   const [confirmation, setConfirmation] = useState('');
   const [saving, setSaving] = useState(false);
   const active = useRef(false);
+  const [estimateDrafts] = useState(() => new Map<string, EstimateDraft>());
   const retry = useRef<{ fingerprint: string; id: string } | undefined>(
     undefined,
   );
@@ -146,7 +258,7 @@ function Workspace({
                 : previous,
             );
             setLoadError('');
-            if (pathname === '/enquiries' && !document.hidden)
+            if (recordRoute === '/enquiries' && !document.hidden)
               timer = window.setTimeout(refresh, 30_000);
           }
         })
@@ -170,7 +282,7 @@ function Workspace({
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [attempt, pathname, verified]);
+  }, [attempt, recordRoute, verified]);
 
   async function run(command: Command) {
     if (!verified || active.current || !records) return;
@@ -270,6 +382,9 @@ function Workspace({
       value={{
         data: records.data,
         role,
+        estimateDrafts,
+        draftOwner,
+        verified,
         run,
         saving,
         error,
@@ -300,49 +415,51 @@ function Workspace({
           {error}
         </p>
       )}
-      <Routes>
-        <Route
-          index
-          element={
-            <Navigate
-              to={role === 'editor' ? '/delivery' : '/dashboard'}
-              replace
-            />
-          }
-        />
-        {role === 'editor' ? (
-          <>
-            <Route path="/delivery" element={<DeliveryPage />} />
-            <Route path="/delivery/:id" element={<EditingDetail />} />
-            <Route
-              path="*"
-              element={
-                <Panel title="Owner access required">
-                  <p>Editors can work on their assigned deliveries.</p>
-                  <Navigate to="/delivery" replace />
-                </Panel>
-              }
-            />
-          </>
-        ) : (
-          <>
-            {role === 'owner' && <Route path="/media" element={<Media />} />}
-            {screens
-              .filter(
-                ({ path }) =>
-                  role === 'owner' ||
-                  (path !== '/settings' &&
-                    path !== '/team' &&
-                    !path.startsWith('/team-payments') &&
-                    path !== '/activity-log'),
-              )
-              .map(({ path, Page }) => (
-                <Route key={path} path={path} element={<Page />} />
-              ))}
-            <Route path="*" element={<Missing label="Page not found" />} />
-          </>
-        )}
-      </Routes>
+      <StudioRouteBoundary pathname={pathname}>
+        <Routes>
+          <Route
+            index
+            element={
+              <Navigate
+                to={role === 'editor' ? '/delivery' : '/dashboard'}
+                replace
+              />
+            }
+          />
+          {role === 'editor' ? (
+            <>
+              <Route path="/delivery" element={<DeliveryPage />} />
+              <Route path="/delivery/:id" element={<EditingDetail />} />
+              <Route
+                path="*"
+                element={
+                  <Panel title="Owner access required">
+                    <p>Editors can work on their assigned deliveries.</p>
+                    <Navigate to="/delivery" replace />
+                  </Panel>
+                }
+              />
+            </>
+          ) : (
+            <>
+              {role === 'owner' && <Route path="/media" element={<Media />} />}
+              {screens
+                .filter(
+                  ({ path }) =>
+                    role === 'owner' ||
+                    (path !== '/settings' &&
+                      path !== '/team' &&
+                      !path.startsWith('/team-payments') &&
+                      path !== '/activity-log'),
+                )
+                .map(({ path, Page }) => (
+                  <Route key={path} path={path} element={<Page />} />
+                ))}
+              <Route path="*" element={<Missing label="Page not found" />} />
+            </>
+          )}
+        </Routes>
+      </StudioRouteBoundary>
     </StudioContext.Provider>
   );
 }
@@ -571,10 +688,12 @@ export default function App() {
       >
         {error && <p role="alert">{error}</p>}
         {signOutDialog}
-        <Routes>
-          <Route path="/media" element={<Media />} />
-          <Route path="*" element={<Navigate to="/media" replace />} />
-        </Routes>
+        <StudioRouteBoundary pathname={location.pathname}>
+          <Routes>
+            <Route path="/media" element={<Media />} />
+            <Route path="*" element={<Navigate to="/media" replace />} />
+          </Routes>
+        </StudioRouteBoundary>
       </Layout>
     ) : (
       <Layout
@@ -589,13 +708,20 @@ export default function App() {
         <Workspace
           role={session.role}
           accountEmail={session.email}
+          draftOwner={session.draftOwner}
           verified={verified}
         />
       </Layout>
     );
   return (
     <ProtectedStudio
-      key={session.email + ':' + session.role + ':' + session.expiresAt}
+      key={
+        (session.draftOwner ?? session.email) +
+        ':' +
+        session.role +
+        ':' +
+        session.expiresAt
+      }
       verified={verified}
       status={status}
       retry={refresh}

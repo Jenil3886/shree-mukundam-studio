@@ -1,3 +1,4 @@
+import { BookingOperations } from './BookingOperations';
 import { ProjectProfit } from './Reports';
 import TeamPayments from './TeamPayments';
 import { useRef, useState, type FormEvent } from 'react';
@@ -1363,6 +1364,9 @@ export function EditingDetail() {
   const tab = params.get('tab') || tabs[0];
   if (!j || j._id !== id || error)
     return <Loading error={error} reload={reload} />;
+  const agreement = data.bookings.find(
+    (b) => b.id === j.bookingId && b.acceptedOn,
+  );
   const active =
     j.state === 'Active' &&
     (!j.bookingId ||
@@ -1425,6 +1429,14 @@ export function EditingDetail() {
       <Link className="text-accent" to="/delivery">
         ← Editing &amp; Delivery
       </Link>
+      {agreement && (
+        <BookingOperations
+          quoteId={agreement.estimateId}
+          version={agreement.version}
+          editing
+          changed={reload}
+        />
+      )}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-muted">
@@ -1446,7 +1458,9 @@ export function EditingDetail() {
             {j.stage !== 'Delivered' &&
               j.state !== 'Cancelled' &&
               action('state')}
-            {active && action('add', undefined, undefined, undefined, true)}
+            {!agreement &&
+              active &&
+              action('add', undefined, undefined, undefined, true)}
           </div>
         )}
       </header>
@@ -1603,7 +1617,8 @@ export function EditingDetail() {
                   )}
                   {!editor && can && (
                     <div className="actions">
-                      {!o.batches.length &&
+                      {!agreement &&
+                        !o.batches.length &&
                         (tab === tabs[1] || !o.quantity) &&
                         action('update', o)}
                       {!!o.free && (

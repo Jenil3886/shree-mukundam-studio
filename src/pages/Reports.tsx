@@ -117,6 +117,8 @@ function ProjectDetail({ p, data }: { p: Project; data: Report }) {
           ['Balance due', p.due],
           ['Credit / held', p.credit],
           ['Direct expenses', p.vendor],
+          ['Estimated direct cost', p.estimate ?? null],
+          ['Estimated gross profit', p.estimatedGross ?? null],
           ['Committed cost', p.committed],
           ['Incurred cost', p.incurred],
           ['Team payable', p.teamDue],

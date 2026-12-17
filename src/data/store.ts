@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { EstimateDraft } from './estimateDraft';
 import type {
   Client,
   Delivery,
@@ -82,6 +83,9 @@ export type CommandResult = { id?: string; clientId?: string };
 export type WorkspaceRecords = { revision: number; data: StudioData };
 export const StudioContext = createContext<{
   data: StudioData;
+  estimateDrafts: Map<string, EstimateDraft>;
+  draftOwner?: string;
+  verified: boolean;
   role: 'owner' | 'manager' | 'editor';
   saving: boolean;
   error: string;

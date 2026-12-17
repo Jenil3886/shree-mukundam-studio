@@ -49,6 +49,7 @@ export type Client = {
   address: string;
 };
 export type Shoot = {
+  resources?: string[];
   id: string;
   name: string;
   date: string;
@@ -79,6 +80,14 @@ export type Lead = {
   };
 };
 export type Quote = {
+  format?: 'structured';
+  structuredVersion?: number;
+  structuredSummary?: {
+    title: string;
+    clientName: string;
+    totalPaise: number;
+    date: string;
+  };
   id: string;
   clientId: string;
   versions: QuoteVersion[];
@@ -98,7 +107,13 @@ export type QuoteVersion = {
   change: string;
   date: string;
 };
-export type Milestone = { id: string; label: string; amount: number };
+export type Milestone = {
+  due?: string;
+  basis?: string;
+  id: string;
+  label: string;
+  amount: number;
+};
 export type Delivery = {
   id: string;
   name: string;
@@ -114,6 +129,7 @@ export type Delivery = {
     | 'Delivered';
 };
 export type Booking = {
+  acceptedOn?: string;
   id: string;
   clientId: string;
   estimateId: string;

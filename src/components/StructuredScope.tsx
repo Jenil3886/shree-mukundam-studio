@@ -1,0 +1,1348 @@
+import { useMemo, useState } from 'react';
+import { Button, Input, Textarea } from './controls/Fields';
+import { EventCrew } from './EventCrew';
+import { Field } from './ui';
+import { money, uid } from '../data/model';
+import {
+  emptyEvent,
+  emptyOutput,
+  proposedPayments,
+  specKeys,
+  topics,
+  units,
+  type CatalogEntry,
+  type Clause,
+  type Delivery,
+  type Due,
+  type Event,
+  type Kind,
+  type Line,
+  type Milestone,
+  type Ref,
+  type Requirement,
+  type Scope,
+  type Totals,
+} from '../data/structuredEstimate';
+
+export function Text({
+  label,
+  value,
+  change,
+  required,
+  multiline = false,
+}: {
+  label: string;
+  value: string;
+  change: (value: string) => void;
+  required?: boolean;
+  multiline?: boolean;
+}) {
+  return (
+    <Field label={label}>
+      {multiline ? (
+        <Textarea
+          value={value}
+          required={required}
+          onChange={(e) => change(e.target.value)}
+        />
+      ) : (
+        <Input
+          value={value}
+          required={required}
+          onChange={(e) => change(e.target.value)}
+        />
+      )}
+    </Field>
+  );
+}
+export function Choice<T extends string>({
+  label,
+  value,
+  change,
+  choices,
+}: {
+  label: string;
+  value: T;
+  change: (value: T) => void;
+  choices: readonly T[] | readonly (readonly [T, string])[];
+}) {
+  return (
+    <Field label={label}>
+      <select
+        className="input"
+        value={value}
+        onChange={(e) => change(e.target.value as T)}
+      >
+        {choices.map((item) => {
+          const [key, text] = typeof item === 'string' ? [item, item] : item;
+          return (
+            <option key={key} value={key}>
+              {text}
+            </option>
+          );
+        })}
+      </select>
+    </Field>
+  );
+}
+export function Num({
+  label,
+  value,
+  change,
+  scale = 1,
+  min = 0,
+  max,
+  optional = false,
+}: {
+  label: string;
+  value: number | undefined;
+  change: (value: number | undefined) => void;
+  scale?: number;
+  min?: number;
+  max?: number;
+  optional?: boolean;
+}) {
+  const [draft, setDraft] = useState<{ text: string; value?: number }>();
+  const text =
+    draft && draft.value === value
+      ? draft.text
+      : value === undefined
+        ? ''
+        : String(value / scale);
+  return (
+    <Field label={label}>
+      <Input
+        type="number"
+        min={min}
+        max={max}
+        step={1 / scale}
+        value={text}
+        required={!optional}
+        onChange={(event) => {
+          const { value: input, validity, valueAsNumber } = event.currentTarget;
+          if (!validity.valid) {
+            setDraft({ text: input, value });
+            return;
+          }
+          const amount =
+            input === '' ? undefined : Math.round(valueAsNumber * scale);
+          setDraft({ text: input, value: amount });
+          change(amount);
+        }}
+      />
+    </Field>
+  );
+}
+export function Paise({
+  label,
+  value,
+  change,
+}: {
+  label: string;
+  value: number;
+  change: (value: number) => void;
+}) {
+  return (
+    <Num
+      label={label + ' (₹)'}
+      value={value}
+      change={(n) => change(n ?? 0)}
+      scale={100}
+      max={100_000_000}
+    />
+  );
+}
+export function DateField({
+  label,
+  value,
+  change,
+  time = false,
+  required = false,
+}: {
+  label: string;
+  value: string;
+  change: (value: string) => void;
+  time?: boolean;
+  required?: boolean;
+}) {
+  return (
+    <Field label={label}>
+      <Input
+        type={time ? 'time' : 'date'}
+        required={required}
+        value={value}
+        onChange={(e) => change(e.target.value)}
+      />
+    </Field>
+  );
+}
+export function SmallButton({
+  children,
+  action,
+}: {
+  children: string;
+  action: () => void;
+}) {
+  return (
+    <Button type="button" className="btn" onClick={action}>
+      {children}
+    </Button>
+  );
+}
+export function MoneyText({ paise }: { paise: number }) {
+  return <>{money(paise / 100)}</>;
+}
+export function Section({
+  title,
+  children,
+  expanded = false,
+}: {
+  title: string;
+  children: React.ReactNode;
+  expanded?: boolean;
+}) {
+  return (
+    <details className="structured-section" open={expanded || undefined}>
+      <summary>{title}</summary>
+      <div className="stack">{children}</div>
+    </details>
+  );
+}
+
+export function changeRow<T extends { id: string }>(
+  items: T[],
+  id: string,
+  patch: Partial<T>,
+) {
+  return items.map((item) => (item.id === id ? { ...item, ...patch } : item));
+}
+export function dropRow<T extends { id: string }>(items: T[], id: string) {
+  return items.filter((item) => item.id !== id);
+}
+export const reference = ({ id, revision }: CatalogEntry): Ref => ({
+  id,
+  revision,
+});
+export function CatalogPicker({
+  label,
+  catalog,
+  kind,
+  choose,
+}: {
+  label: string;
+  catalog: CatalogEntry[];
+  kind: Kind;
+  choose: (item: CatalogEntry) => void;
+}) {
+  const options = useMemo(
+    () =>
+      catalog.filter(
+        (item) => item.value.kind === kind && !item.value.archived,
+      ),
+    [catalog, kind],
+  );
+  const choices = useMemo(
+    () => [
+      ['', 'Choose…'] as const,
+      ...options.map((item) => [item.id, item.value.name] as const),
+    ],
+    [options],
+  );
+  if (!options.length) return null;
+  return (
+    <Choice
+      label={label}
+      value=""
+      choices={choices}
+      change={(key) => {
+        const item = options.find((option) => option.id === key);
+        if (item) choose(item);
+      }}
+    />
+  );
+}
+
+const dueLabels: Record<Due['anchor'], string> = {
+  fixed: 'Fixed date',
+  'event-start': 'Event starts',
+  'event-end': 'Event ends',
+  delivery: 'Delivery',
+  selections: 'Client selections received',
+  approval: 'Client approval',
+  dependency: 'Named dependency fulfilled',
+  acceptance: 'Quotation acceptance',
+  booking: 'Booking confirmation',
+};
+export function dueText(
+  due: Due | undefined,
+  events: Event[],
+  outputs: Delivery[],
+) {
+  if (!due) return 'Deadline to be agreed';
+  if (due.anchor === 'fixed') return due.date || 'Date to be agreed';
+  const scope = [...events, ...outputs].find(
+    (item) => item.id === due.sourceId,
+  )?.name;
+  const defaultScope =
+    due.anchor === 'event-start'
+      ? 'First scheduled event'
+      : due.anchor === 'event-end'
+        ? 'Last scheduled event'
+        : '';
+  const offset = due.days
+    ? Math.abs(due.days) + ' days ' + (due.days < 0 ? 'before' : 'after')
+    : '';
+  return [offset, dueLabels[due.anchor], scope || defaultScope]
+    .filter(Boolean)
+    .join(' · ');
+}
+function DueFields({
+  due,
+  change,
+  events,
+  outputs,
+  deliverable = false,
+}: {
+  due?: Due;
+  change: (due?: Due) => void;
+  events: Event[];
+  outputs: Delivery[];
+  deliverable?: boolean;
+}) {
+  const anchor = due?.anchor ?? '';
+  const anchors = (Object.keys(dueLabels) as Due['anchor'][]).filter(
+    (key) => !deliverable || key !== 'delivery',
+  );
+  const sources = anchor === 'delivery' ? outputs : events;
+  return (
+    <div className="structured-grid">
+      <Choice
+        label="Deadline trigger"
+        value={anchor}
+        choices={[
+          ...(deliverable ? [['', 'To be agreed'] as const] : []),
+          ...anchors.map((key) => [key, dueLabels[key]] as const),
+        ]}
+        change={(key) => change(key ? { anchor: key } : undefined)}
+      />
+      {anchor === 'fixed' && (
+        <DateField
+          label="Due date"
+          value={due?.date ?? ''}
+          required
+          change={(date) => change({ anchor, date })}
+        />
+      )}
+      {due && anchor !== 'fixed' && (
+        <>
+          {['event-start', 'event-end', 'delivery'].includes(anchor) && (
+            <Choice
+              label="Trigger scope"
+              value={due.sourceId ?? ''}
+              choices={[
+                [
+                  '',
+                  anchor === 'event-start'
+                    ? 'First scheduled event'
+                    : anchor === 'event-end'
+                      ? 'Last scheduled event'
+                      : 'Final booking delivery',
+                ],
+                ...sources.map(
+                  (item) => [item.id, item.name || 'Unnamed event'] as const,
+                ),
+              ]}
+              change={(key) => change({ ...due, sourceId: key || undefined })}
+            />
+          )}
+          <Num
+            label="Offset days"
+            value={due.days}
+            min={-365}
+            max={365}
+            optional
+            change={(days) => change({ ...due, days })}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+function Requirements({
+  items,
+  change,
+  catalog,
+}: {
+  items: Requirement[];
+  change: (value: Requirement[]) => void;
+  catalog: CatalogEntry[];
+}) {
+  function add(kind: Requirement['kind'], item?: CatalogEntry) {
+    change([
+      ...items,
+      {
+        id: uid(),
+        name: item?.value.name ?? '',
+        kind,
+        quantity: 1,
+        variant: '',
+        specifications: '',
+        source: 'undecided',
+        master: item && reference(item),
+      },
+    ]);
+  }
+  return (
+    <Section title="Equipment and event services">
+      {items.map((item, index) => {
+        const set = (patch: Partial<Requirement>) =>
+          change(changeRow(items, item.id, patch));
+        const master = catalog.find(
+          (entry) =>
+            entry.id === item.master?.id &&
+            entry.revision === item.master?.revision,
+        )?.value;
+        const variants = master && 'variants' in master ? master.variants : [];
+        return (
+          <fieldset className="structured-row" key={item.id}>
+            <legend>
+              {item.kind === 'equipment' ? 'Equipment' : 'Service'} {index + 1}
+            </legend>
+            <div className="structured-grid">
+              <Text
+                label="Requirement name"
+                value={item.name}
+                required
+                change={(name) => set({ name })}
+              />
+              {variants.length > 0 && (
+                <Choice
+                  label="Catalogue variant"
+                  value={
+                    variants.find((v) => v.name === item.variant)?.id ?? ''
+                  }
+                  choices={[
+                    ['', 'Custom or unspecified'],
+                    ...variants.map((v) => [v.id, v.name] as const),
+                  ]}
+                  change={(key) => {
+                    const v = variants.find((entry) => entry.id === key);
+                    set({
+                      variant: v?.name ?? '',
+                      ...(v && { specifications: v.specifications }),
+                    });
+                  }}
+                />
+              )}
+              <Text
+                label="Variant"
+                value={item.variant}
+                change={(variant) => set({ variant })}
+              />
+              <Num
+                label="Requirement quantity"
+                value={item.quantity}
+                min={1}
+                max={10000}
+                change={(n) => set({ quantity: n ?? 0 })}
+              />
+              <Choice
+                label="Fulfilment source"
+                value={item.source}
+                choices={['undecided', 'studio', 'rental', 'vendor', 'client']}
+                change={(source) => set({ source })}
+              />
+              <Text
+                label="Equipment or service specifications"
+                value={item.specifications}
+                change={(specifications) => set({ specifications })}
+              />
+            </div>
+            <SmallButton action={() => change(dropRow(items, item.id))}>
+              Remove requirement
+            </SmallButton>
+          </fieldset>
+        );
+      })}
+      <div className="structured-grid">
+        <CatalogPicker
+          label="Add catalogue equipment"
+          catalog={catalog}
+          kind="equipment"
+          choose={(item) => add('equipment', item)}
+        />
+        <CatalogPicker
+          label="Add catalogue service"
+          catalog={catalog}
+          kind="service"
+          choose={(item) => add('service', item)}
+        />
+      </div>
+      <div className="structured-actions">
+        <SmallButton action={() => add('equipment')}>
+          Add custom equipment
+        </SmallButton>
+        <SmallButton action={() => add('service')}>
+          Add custom event service
+        </SmallButton>
+      </div>
+    </Section>
+  );
+}
+
+export function EventsFields({
+  scope,
+  set,
+  catalog,
+}: {
+  scope: Scope;
+  set: (patch: Partial<Scope>) => void;
+  catalog: CatalogEntry[];
+}) {
+  const items = scope.events;
+  return (
+    <Section title="Events and coverage" expanded>
+      {items.map((item, index) => {
+        const edit = (patch: Partial<Event>) =>
+          set({ events: changeRow(items, item.id, patch) });
+        return (
+          <fieldset className="structured-row" key={item.id}>
+            <legend>Event {index + 1}</legend>
+            <div className="structured-grid">
+              <Text
+                label="Event name"
+                value={item.name}
+                required
+                change={(name) => edit({ name })}
+              />
+              <DateField
+                label="Event date"
+                value={item.date}
+                required
+                change={(date) => edit({ date })}
+              />
+              <DateField
+                label="End date"
+                value={item.endDate ?? ''}
+                change={(endDate) => edit({ endDate: endDate || undefined })}
+              />
+              <Text
+                label="Venue"
+                value={item.venue}
+                change={(venue) => edit({ venue })}
+              />
+              <DateField
+                label="Start time"
+                value={item.start}
+                time
+                change={(start) => edit({ start })}
+              />
+              <DateField
+                label="End time"
+                value={item.end}
+                time
+                change={(end) => edit({ end })}
+              />
+            </div>
+            <div
+              className="structured-actions"
+              aria-label="Coverage"
+              role="group"
+            >
+              {['Photography', 'Video', 'Drone'].map((coverage) => (
+                <label key={coverage}>
+                  <input
+                    type="checkbox"
+                    checked={item.coverage.includes(coverage)}
+                    onChange={(e) =>
+                      edit({
+                        coverage: e.target.checked
+                          ? [...item.coverage, coverage]
+                          : item.coverage.filter((entry) => entry !== coverage),
+                      })
+                    }
+                  />{' '}
+                  {coverage}
+                </label>
+              ))}
+            </div>
+            <Section title="Crew requirements">
+              <EventCrew
+                index={index}
+                event={{ ...item, clientId: '', crew: [] }}
+                submitted={false}
+                onChange={(crewRequirements) => edit({ crewRequirements })}
+              />
+            </Section>
+            <Requirements
+              items={item.requirements}
+              catalog={catalog}
+              change={(requirements) => edit({ requirements })}
+            />
+            <SmallButton
+              action={() =>
+                set({
+                  events: dropRow(items, item.id),
+                  deliverables: scope.deliverables.map((entry) => ({
+                    ...entry,
+                    ...(entry.eventId === item.id && { eventId: undefined }),
+                    ...(entry.deadline?.sourceId === item.id && {
+                      deadline: { ...entry.deadline, sourceId: undefined },
+                    }),
+                  })),
+                  lines: scope.lines.map((entry) => ({
+                    ...entry,
+                    ...(entry.eventId === item.id && { eventId: undefined }),
+                    ...(item.requirements.some(
+                      (r) => r.id === entry.requirementId,
+                    ) && { requirementId: undefined }),
+                  })),
+                  milestones: scope.milestones.map((entry) =>
+                    entry.due.sourceId === item.id
+                      ? { ...entry, due: { ...entry.due, sourceId: undefined } }
+                      : entry,
+                  ),
+                })
+              }
+            >
+              Remove event
+            </SmallButton>
+          </fieldset>
+        );
+      })}
+      <SmallButton action={() => set({ events: [...items, emptyEvent()] })}>
+        Add event
+      </SmallButton>
+    </Section>
+  );
+}
+
+function EventChoice({
+  value,
+  change,
+  events,
+}: {
+  value?: string;
+  change: (id?: string) => void;
+  events: Event[];
+}) {
+  return (
+    <Choice
+      label="Event scope"
+      value={value ?? ''}
+      choices={[
+        ['', 'Complete booking'],
+        ...events.map((e) => [e.id, e.name || 'Unnamed event'] as const),
+      ]}
+      change={(id) => change(id || undefined)}
+    />
+  );
+}
+
+export function OutputFieldsEditor({
+  item,
+  edit,
+  fields,
+}: {
+  item: Delivery | ReturnType<typeof emptyOutput>;
+  edit: (patch: Partial<Delivery>) => void;
+  fields: readonly (typeof specKeys)[number][];
+}) {
+  return (
+    <>
+      <div className="structured-grid">
+        <Num
+          label="Deliverable quantity"
+          value={item.quantity}
+          min={1}
+          max={10000}
+          change={(n) => edit({ quantity: n ?? 0 })}
+        />
+        <Text
+          label="Deliverable unit"
+          value={item.unit}
+          required
+          change={(unit) => edit({ unit })}
+        />
+        <Text
+          label="Delivery method"
+          value={item.deliveryMethod}
+          change={(deliveryMethod) => edit({ deliveryMethod })}
+        />
+        {fields.map((key) =>
+          key === 'pages' || key === 'copies' ? (
+            <Num
+              key={key}
+              label={key === 'pages' ? 'Album pages' : 'Number of copies'}
+              value={item.specifications[key]}
+              min={1}
+              max={10000}
+              optional
+              change={(value) =>
+                edit({
+                  specifications: { ...item.specifications, [key]: value },
+                })
+              }
+            />
+          ) : (
+            <Text
+              key={key}
+              label={key[0].toUpperCase() + key.slice(1)}
+              value={item.specifications[key] ?? ''}
+              change={(value) =>
+                edit({
+                  specifications: {
+                    ...item.specifications,
+                    [key]: value || undefined,
+                  },
+                })
+              }
+            />
+          ),
+        )}
+        <Num
+          label="Gallery access days after delivery"
+          value={item.galleryAccessDays}
+          min={1}
+          max={3650}
+          optional
+          change={(galleryAccessDays) => edit({ galleryAccessDays })}
+        />
+        <Num
+          label="Studio retention days after delivery"
+          value={item.retentionDays}
+          min={1}
+          max={3650}
+          optional
+          change={(retentionDays) => edit({ retentionDays })}
+        />
+      </div>
+      <Text
+        label="Client dependencies"
+        value={item.dependencies}
+        change={(dependencies) => edit({ dependencies })}
+      />
+      <Text
+        label="Deliverable notes"
+        value={item.notes}
+        change={(notes) => edit({ notes })}
+      />
+    </>
+  );
+}
+export function DeliverableFields({
+  scope,
+  set,
+  catalog,
+}: {
+  scope: Scope;
+  set: (patch: Partial<Scope>) => void;
+  catalog: CatalogEntry[];
+}) {
+  function add(entry?: CatalogEntry) {
+    const master =
+      entry?.value.kind === 'deliverable' ? entry.value : undefined;
+    set({
+      deliverables: [
+        ...scope.deliverables,
+        {
+          ...(master?.defaults ?? emptyOutput()),
+          id: uid(),
+          name: master?.name ?? '',
+          master: entry && reference(entry),
+        },
+      ],
+    });
+  }
+  return (
+    <Section title="Structured deliverables">
+      {scope.deliverables.map((item, index) => {
+        const edit = (patch: Partial<Delivery>) =>
+          set({ deliverables: changeRow(scope.deliverables, item.id, patch) });
+        const master = catalog.find(
+          (record) =>
+            record.id === item.master?.id &&
+            record.revision === item.master?.revision,
+        )?.value;
+        return (
+          <fieldset className="structured-row" key={item.id}>
+            <legend>Deliverable {index + 1}</legend>
+            <div className="structured-grid">
+              <Text
+                label="Deliverable name"
+                value={item.name}
+                required
+                change={(name) => edit({ name })}
+              />
+              <EventChoice
+                value={item.eventId}
+                events={scope.events}
+                change={(eventId) => edit({ eventId })}
+              />
+            </div>
+            <OutputFieldsEditor
+              item={item}
+              edit={edit}
+              fields={master?.kind === 'deliverable' ? master.fields : specKeys}
+            />
+            <DueFields
+              due={item.deadline}
+              events={scope.events}
+              outputs={[]}
+              deliverable
+              change={(deadline) => edit({ deadline })}
+            />
+            <SmallButton
+              action={() =>
+                set({
+                  deliverables: dropRow(scope.deliverables, item.id),
+                  milestones: scope.milestones.map((entry) =>
+                    entry.due.sourceId === item.id
+                      ? { ...entry, due: { ...entry.due, sourceId: undefined } }
+                      : entry,
+                  ),
+                })
+              }
+            >
+              Remove deliverable
+            </SmallButton>
+          </fieldset>
+        );
+      })}
+      <CatalogPicker
+        label="Add deliverable definition"
+        catalog={catalog}
+        kind="deliverable"
+        choose={add}
+      />
+      <SmallButton action={() => add()}>Add custom deliverable</SmallButton>
+    </Section>
+  );
+}
+
+const priceStates = [
+  ['included', 'Included in package'],
+  ['extra', 'Selected extra'],
+  ['optional', 'Optional upgrade'],
+] as const;
+export function PriceFields({
+  scope,
+  set,
+  catalog,
+  owner,
+}: {
+  scope: Scope;
+  set: (patch: Partial<Scope>) => void;
+  catalog: CatalogEntry[];
+  owner: boolean;
+}) {
+  function add(entry?: CatalogEntry) {
+    const service = entry?.value.kind === 'service' ? entry.value : undefined;
+    set({
+      lines: [
+        ...scope.lines,
+        {
+          id: uid(),
+          name: service?.name ?? '',
+          state: 'extra',
+          quantity: 1,
+          unit: service?.unit ?? 'item',
+          unitPaise: service?.unitPaise ?? 0,
+          master: entry && reference(entry),
+        },
+      ],
+    });
+  }
+  const requirements = scope.events.flatMap((event) =>
+    event.requirements.map((r) => [r.id, event.name + ' · ' + r.name] as const),
+  );
+  return (
+    <Section title="Pricing and add-ons" expanded>
+      <Paise
+        label="Base package"
+        value={scope.basePaise}
+        change={(basePaise) => set({ basePaise })}
+      />
+      {scope.lines.map((line, index) => {
+        const edit = (patch: Partial<Line>) =>
+          set({ lines: changeRow(scope.lines, line.id, patch) });
+        const master = catalog.find(
+          (entry) =>
+            entry.id === line.master?.id &&
+            entry.revision === line.master?.revision,
+        )?.value;
+        const service = master?.kind === 'service' ? master : undefined;
+        return (
+          <fieldset className="structured-row" key={line.id}>
+            <legend>Price line {index + 1}</legend>
+            <div className="structured-grid">
+              <Text
+                label="Price line name"
+                value={line.name}
+                required
+                change={(name) => edit({ name })}
+              />
+              <Choice
+                label="Charge treatment"
+                value={line.state}
+                choices={priceStates}
+                change={(state) => edit({ state })}
+              />
+              <Num
+                label="Billable quantity"
+                value={line.quantity}
+                min={1}
+                max={10000}
+                change={(quantity) => edit({ quantity: quantity ?? 0 })}
+              />
+              {!!service?.variants.length && (
+                <Choice
+                  label="Service variant"
+                  value={line.variantId ?? ''}
+                  choices={[
+                    ['', 'Base service'],
+                    ...service.variants.map(
+                      (entry) => [entry.id, entry.name] as const,
+                    ),
+                  ]}
+                  change={(key) => {
+                    const selected = service.variants.find(
+                      (entry) => entry.id === key,
+                    );
+                    edit({
+                      variantId: selected?.id,
+                      name: selected
+                        ? service.name + ' · ' + selected.name
+                        : service.name,
+                      unit: (selected ?? service).unit,
+                      unitPaise: (selected ?? service).unitPaise,
+                      overrideReason: undefined,
+                    });
+                  }}
+                />
+              )}
+              {!line.master || owner ? (
+                <>
+                  <Choice
+                    label="Billing unit"
+                    value={line.unit}
+                    choices={units}
+                    change={(unit) => edit({ unit })}
+                  />
+                  <Paise
+                    label="Unit price"
+                    value={line.unitPaise}
+                    change={(unitPaise) => edit({ unitPaise })}
+                  />
+                </>
+              ) : (
+                <p>
+                  {money(line.unitPaise / 100)} / {line.unit}
+                </p>
+              )}
+              {!!line.master && owner && (
+                <Text
+                  label="Override reason"
+                  value={line.overrideReason ?? ''}
+                  change={(overrideReason) =>
+                    edit({ overrideReason: overrideReason || undefined })
+                  }
+                />
+              )}
+              <EventChoice
+                value={line.eventId}
+                change={(eventId) => edit({ eventId })}
+                events={scope.events}
+              />
+              {requirements.length > 0 && (
+                <Choice
+                  label="Linked requirement"
+                  value={line.requirementId ?? ''}
+                  choices={[['', 'None'], ...requirements]}
+                  change={(id) => edit({ requirementId: id || undefined })}
+                />
+              )}
+            </div>
+            <SmallButton
+              action={() => set({ lines: dropRow(scope.lines, line.id) })}
+            >
+              Remove price line
+            </SmallButton>
+          </fieldset>
+        );
+      })}
+      <CatalogPicker
+        label="Add catalogue price line"
+        catalog={catalog}
+        kind="service"
+        choose={add}
+      />
+      <SmallButton action={() => add()}>Add custom price line</SmallButton>
+      <div className="structured-grid">
+        <Choice
+          label="Discount basis"
+          value={scope.discount.mode}
+          choices={['fixed', 'percentage']}
+          change={(mode) => set({ discount: { mode, value: 0 } })}
+        />
+        {scope.discount.mode === 'fixed' ? (
+          <Paise
+            label="Fixed discount"
+            value={scope.discount.value}
+            change={(value) => set({ discount: { mode: 'fixed', value } })}
+          />
+        ) : (
+          <Num
+            label="Discount (%)"
+            value={scope.discount.value}
+            scale={100}
+            max={100}
+            change={(value) =>
+              set({ discount: { mode: 'percentage', value: value ?? 0 } })
+            }
+          />
+        )}
+        <Choice
+          label="Tax treatment"
+          value={scope.tax.treatment}
+          choices={[
+            ['inactive', 'Inactive'],
+            ['pending', 'Pending approval'],
+          ]}
+          change={(treatment) => set({ tax: { ...scope.tax, treatment } })}
+        />
+        {scope.tax.treatment === 'pending' && (
+          <Text
+            label="Tax review note"
+            value={scope.tax.note}
+            change={(note) => set({ tax: { ...scope.tax, note } })}
+          />
+        )}
+      </div>
+    </Section>
+  );
+}
+export function MilestoneFields({
+  items,
+  change,
+  events = [],
+  outputs = [],
+}: {
+  items: Milestone[];
+  change: (items: Milestone[]) => void;
+  events?: Event[];
+  outputs?: Delivery[];
+}) {
+  return (
+    <>
+      {items.map((item, index) => {
+        const set = (patch: Partial<Milestone>) =>
+          change(changeRow(items, item.id, patch));
+        return (
+          <fieldset className="structured-row" key={item.id}>
+            <legend>Milestone {index + 1}</legend>
+            <div className="structured-grid">
+              <Text
+                label="Milestone name"
+                value={item.name}
+                required
+                change={(name) => set({ name })}
+              />
+              <Choice
+                label="Calculation basis"
+                value={item.mode}
+                choices={[
+                  ['fixed', 'Fixed amount'],
+                  ['percentage', 'Percentage of final payable total'],
+                  ['remaining', 'Remaining balance'],
+                ]}
+                change={(mode) => set({ mode, value: 0 })}
+              />
+              {item.mode === 'fixed' && (
+                <Paise
+                  label="Milestone amount"
+                  value={item.value}
+                  change={(value) => set({ value })}
+                />
+              )}
+              {item.mode === 'percentage' && (
+                <Num
+                  label="Milestone (%)"
+                  value={item.value}
+                  scale={100}
+                  max={100}
+                  change={(value) => set({ value: value ?? 0 })}
+                />
+              )}
+            </div>
+            <DueFields
+              due={item.due}
+              events={events}
+              outputs={outputs}
+              change={(due) => due && set({ due })}
+            />
+            <SmallButton action={() => change(dropRow(items, item.id))}>
+              Remove milestone
+            </SmallButton>
+          </fieldset>
+        );
+      })}
+      <SmallButton
+        action={() =>
+          change([
+            ...items,
+            {
+              id: uid(),
+              name: '',
+              mode: 'remaining',
+              value: 0,
+              due: { anchor: 'booking' },
+            },
+          ])
+        }
+      >
+        Add payment milestone
+      </SmallButton>
+      {!items.length && (
+        <SmallButton action={() => change(proposedPayments())}>
+          Use proposed 50 / 30 / 20 split
+        </SmallButton>
+      )}
+    </>
+  );
+}
+
+export function ClauseFields({
+  items,
+  change,
+}: {
+  items: Clause[];
+  change: (items: Clause[]) => void;
+}) {
+  function move(index: number, by: number) {
+    const next = [...items];
+    [next[index], next[index + by]] = [next[index + by], next[index]];
+    change(next);
+  }
+  return (
+    <>
+      {items.map((item, index) => (
+        <fieldset className="structured-row" key={item.id}>
+          <legend>Clause {index + 1}</legend>
+          <Choice
+            label="Policy topic"
+            value={item.topic}
+            choices={topics}
+            change={(topic) => change(changeRow(items, item.id, { topic }))}
+          />
+          <Text
+            label="Clause wording"
+            value={item.text}
+            required
+            multiline
+            change={(text) => change(changeRow(items, item.id, { text }))}
+          />
+          <div className="structured-actions">
+            {index > 0 && (
+              <SmallButton action={() => move(index, -1)}>
+                Move clause up
+              </SmallButton>
+            )}
+            {index < items.length - 1 && (
+              <SmallButton action={() => move(index, 1)}>
+                Move clause down
+              </SmallButton>
+            )}
+            <SmallButton action={() => change(dropRow(items, item.id))}>
+              Remove clause
+            </SmallButton>
+          </div>
+        </fieldset>
+      ))}
+      <SmallButton
+        action={() =>
+          change([
+            ...items,
+            { id: uid(), topic: 'Booking and payment', text: '' },
+          ])
+        }
+      >
+        Add policy clause
+      </SmallButton>
+    </>
+  );
+}
+
+export function ScopeFields({
+  scope,
+  set,
+  catalog,
+  owner,
+}: {
+  scope: Scope;
+  set: (patch: Partial<Scope>) => void;
+  catalog: CatalogEntry[];
+  owner: boolean;
+}) {
+  return (
+    <>
+      <EventsFields {...{ scope, set, catalog }} />
+      <DeliverableFields {...{ scope, set, catalog }} />
+      <PriceFields {...{ scope, set, catalog, owner }} />
+      <Section title="Payment schedule">
+        <CatalogPicker
+          label="Apply payment template"
+          catalog={catalog}
+          kind="payment"
+          choose={(entry) => {
+            if (
+              entry.value.kind === 'payment' &&
+              (!scope.milestones.length ||
+                window.confirm('Replace the current payment schedule?'))
+            )
+              set({
+                paymentTemplate: reference(entry),
+                milestones: entry.value.milestones.map((row) => ({
+                  ...row,
+                  id: uid(),
+                })),
+              });
+          }}
+        />
+        <MilestoneFields
+          items={scope.milestones}
+          events={scope.events}
+          outputs={scope.deliverables}
+          change={(milestones) => set({ milestones })}
+        />
+      </Section>
+      <Section title="Terms and conditions">
+        <CatalogPicker
+          label="Apply terms template"
+          catalog={catalog}
+          kind="terms"
+          choose={(entry) => {
+            if (
+              entry.value.kind === 'terms' &&
+              (!scope.clauses.length ||
+                window.confirm('Replace the current policy clauses?'))
+            )
+              set({
+                termsTemplate: reference(entry),
+                clauses: entry.value.clauses.map((row) => ({
+                  ...row,
+                  id: uid(),
+                })),
+              });
+          }}
+        />
+        <ClauseFields
+          items={scope.clauses}
+          change={(clauses) => set({ clauses })}
+        />
+      </Section>
+    </>
+  );
+}
+
+export function CommercialSummary({
+  scope,
+  totals,
+}: {
+  scope: Scope;
+  totals?: Totals;
+}) {
+  return (
+    <div className="stack">
+      <p>
+        Base package{' '}
+        <strong>
+          <MoneyText paise={scope.basePaise} />
+        </strong>
+      </p>
+      {!!scope.lines.length && (
+        <ul className="structured-list">
+          {scope.lines.map((line) => (
+            <li key={line.id}>
+              {line.name || 'Unnamed price line'} · {line.quantity} ×{' '}
+              <MoneyText paise={line.unitPaise} /> per {line.unit}
+              {' · '}
+              {priceStates.find(([key]) => key === line.state)?.[1]}
+              {totals && (
+                <>
+                  {' '}
+                  ·{' '}
+                  <MoneyText
+                    paise={
+                      totals.priced.find((entry) => entry.id === line.id)
+                        ?.quotedPaise ?? 0
+                    }
+                  />
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {totals && (
+        <dl className="structured-totals">
+          <div>
+            <dt>Subtotal</dt>
+            <dd>
+              <MoneyText paise={totals.subtotalPaise} />
+            </dd>
+          </div>
+          <div>
+            <dt>Discount</dt>
+            <dd>
+              <MoneyText paise={totals.discountPaise} />
+            </dd>
+          </div>
+          <div>
+            <dt>Tax · {scope.tax.treatment}</dt>
+            <dd>
+              <MoneyText paise={totals.taxPaise} />
+            </dd>
+          </div>
+          <div>
+            <dt>Final payable</dt>
+            <dd>
+              <strong>
+                <MoneyText paise={totals.totalPaise} />
+              </strong>
+            </dd>
+          </div>
+        </dl>
+      )}
+      {!!scope.milestones.length && (
+        <ul className="structured-list">
+          {scope.milestones.map((item) => (
+            <li key={item.id}>
+              {item.name || 'Unnamed milestone'} ·{' '}
+              {item.mode === 'percentage'
+                ? item.value / 100 + '% of total'
+                : item.mode === 'fixed'
+                  ? 'Fixed amount'
+                  : 'Remaining balance'}
+              {totals && (
+                <>
+                  {' '}
+                  ·{' '}
+                  <MoneyText
+                    paise={
+                      totals.amounts.find((row) => row.id === item.id)
+                        ?.amountPaise ?? 0
+                    }
+                  />
+                </>
+              )}
+              {' · '}
+              {dueText(item.due, scope.events, scope.deliverables)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

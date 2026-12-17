@@ -1,3 +1,10 @@
+import { Equipment } from './BookingOperations';
+import {
+  QuotationConfiguration,
+  useQuotationsEnabled,
+} from './QuotationManagement';
+import { EstimateCatalog } from './EstimateCatalog';
+import { useStructuredEnabled } from './StructuredEstimates';
 import { Operations, BusinessActivity } from './Operations';
 import { DashboardFinance } from './Reports';
 import { useQuery } from '../data/directory';
@@ -281,7 +288,9 @@ export function Dashboard() {
 }
 
 export function StudioSettings() {
-  const { data, run, saving } = useStudio();
+  const structured = useStructuredEnabled();
+  const quotations = useQuotationsEnabled();
+  const { data, run, saving, role } = useStudio();
   const [draft, setDraft] = useState(data.settings);
   const [packagePrices, setPackagePrices] = useState<Record<string, string>>(
     {},
@@ -298,15 +307,22 @@ export function StudioSettings() {
         title="Studio Settings & Team Access"
         eyebrow="Studio Configuration"
         actions={
-          <Button form="settings" className="btn primary" disabled={saving}>
-            Save Settings
-          </Button>
+          tab !== 'Estimation Catalogue' &&
+          tab !== 'Equipment' &&
+          tab !== 'Quotation Policies' && (
+            <Button form="settings" className="btn primary" disabled={saving}>
+              Save Settings
+            </Button>
+          )
         }
       />
       <Tabs
         values={[
           'Branding & Numbering',
           'Service Packages',
+          ...(structured ? ['Estimation Catalogue'] : []),
+          ...(quotations ? ['Quotation Policies'] : []),
+          ...(quotations && role === 'owner' ? ['Equipment'] : []),
           'Team & Role Views',
         ]}
         value={tab}
@@ -317,9 +333,18 @@ export function StudioSettings() {
         label="Settings sections"
       />
       {message && <p role="status">{message}</p>}
+      {tab === 'Estimation Catalogue' && <EstimateCatalog />}
+      {tab === 'Quotation Policies' && <QuotationConfiguration />}
+      {tab === 'Equipment' && <Equipment />}
       <form
         id="settings"
-        className="stack"
+        className={
+          ['Estimation Catalogue', 'Quotation Policies', 'Equipment'].includes(
+            tab,
+          )
+            ? 'hidden'
+            : 'stack'
+        }
         onSubmit={async (e) => {
           e.preventDefault();
           setMessage('');

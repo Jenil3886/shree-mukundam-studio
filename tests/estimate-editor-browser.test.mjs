@@ -567,7 +567,9 @@ test(
     assert.match(await summary.innerText(), /2 Short Video/);
     await button('Add Custom Deliverable').click();
     await field('Custom deliverable 1').fill('Private online gallery');
-    assert.match(await summary.innerText(), /Private online gallery/);
+    await summary
+      .getByText('Private online gallery', { exact: true })
+      .waitFor({ state: 'visible' });
     assert.match(await summary.innerText(), /75,000/);
     await page
       .locator('.estimate-summary')
@@ -584,6 +586,7 @@ test(
     );
     assert.equal(command.id, 'estimate');
     assert.ok(saved.deliverables.includes('2 Short Video'));
+    assert.ok(saved.deliverables.includes('Private online gallery'));
     assert.ok(saved.deliverables.includes('1 Full Video'));
     assert.doesNotMatch(
       saved.deliverables.join(' '),
@@ -821,6 +824,9 @@ test(
             await button('Menu').click();
             const drawer = page.getByRole('dialog', { name: 'Studio menu' });
             const navigation = drawer.getByRole('navigation');
+            await navigation
+              .getByRole('link', { name: label, exact: true })
+              .waitFor();
             assert.deepEqual(
               await navigation.getByRole('link').allTextContents(),
               [label],
