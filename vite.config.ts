@@ -35,6 +35,7 @@ export default defineConfig({
           return `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <title>Shree Capture Studio</title>
 <script>
