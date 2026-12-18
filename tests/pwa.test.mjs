@@ -279,6 +279,7 @@ test(
             });
             event.prompt = async () => {
               window.prompts++;
+              if (outcome === 'error') throw new Error('Installer unavailable');
               return { outcome };
             };
             return window.dispatchEvent(event);
@@ -307,7 +308,14 @@ test(
         assert.equal(await target.evaluate(() => window.prompts), 0);
         await install.click();
         await target.getByText(/Installation dismissed/).waitFor();
-        assert.equal(await install.count(), 0);
+        await install.click();
+        await target.getByRole('dialog').waitFor();
+        assert.equal(await target.evaluate(() => window.prompts), 1);
+        await target.keyboard.press('Escape');
+        await offer('error');
+        await install.click();
+        await target.getByText(/Could not open the installer/).waitFor();
+        assert.equal(await target.getByText('App Installed').count(), 0);
         await offer('accepted');
         await install.click();
         await target.getByText(/Installation requested/).waitFor();
@@ -318,7 +326,7 @@ test(
         await target.getByText('App Installed').waitFor();
         await offer('accepted');
         assert.equal(await install.count(), 0);
-        assert.equal(await target.evaluate(() => window.prompts), 2);
+        assert.equal(await target.evaluate(() => window.prompts), 3);
         await target.close();
       },
     );
@@ -600,41 +608,84 @@ test(
       },
     );
     await t.test(
-      'Safari instructions and unsupported browser fallback',
+      'Browser-specific instructions appear only on request and never imply success',
       async () => {
-        for (const agent of [
-          'iPhone Safari/604',
-          'Macintosh Safari/604',
-          'Firefox/130',
+        for (const [name, agent, width, step] of [
+          ['iphone', 'iPhone Safari/604', 390, 'Add to Home Screen'],
+          ['ipad', 'Macintosh Safari/604', 820, 'Add to Home Screen'],
+          ['safari', 'Macintosh Version/18.1 Safari/605', 1440, 'Add to Dock'],
+          [
+            'chrome',
+            'Macintosh Chrome/130 Safari/605',
+            1280,
+            'Install page as app',
+          ],
+          [
+            'edge',
+            'Chrome/130 Safari/605 Edg/130',
+            1280,
+            'Install this site as an app',
+          ],
+          [
+            'android',
+            'Android Chrome/130 Mobile Safari/605',
+            320,
+            'Add to Home screen',
+          ],
+          ['android-edge', 'Android Chrome/130 EdgA/130', 390, 'Add to phone'],
+          ['android-firefox', 'Android Firefox/130', 390, 'Install'],
+          ['unsupported', 'Firefox/130', 390, null],
+          ['old-safari', 'Macintosh Version/16.2 Safari/605', 1280, null],
         ]) {
           const target = await browser.newPage({
             userAgent: agent,
-            viewport: { width: 390, height: 844 },
+            viewport: { width, height: 844 },
+            hasTouch: width < 1000,
           });
           target.setDefaultTimeout(5000);
-          if (agent.startsWith('Macintosh'))
-            await target.addInitScript(() => {
+          await target.addInitScript((name) => {
+            if (name === 'ipad') {
               Object.defineProperty(navigator, 'platform', {
                 value: 'MacIntel',
               });
               Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 });
-            });
+            }
+            if (name === 'iphone' || name === 'edge')
+              window.localStorage.setItem('studio-appearance', 'dark');
+          }, name);
           await target.goto(origin + scope + 'settings/install');
           await target.locator('#application').waitFor();
           const install = target.getByRole('button', { name: 'Install App' });
-          if (agent.startsWith('Firefox')) {
+          if (!step) {
             assert.equal(await install.count(), 0);
             await target.getByText(/Installation is unavailable/).waitFor();
           } else {
             const dialog = target.getByRole('dialog');
             assert.equal(await dialog.count(), 0);
+            await capture(name + '-application', target);
             await install.click();
-            await dialog
-              .getByText('Add to Home Screen', { exact: true })
-              .waitFor();
-            await capture('ios-instructions', target);
-            await target.keyboard.press('Escape');
+            await dialog.getByText(step, { exact: true }).waitFor();
+            if (name === 'safari')
+              assert.match(
+                await dialog.innerText(),
+                /File[\s\S]*Add to Dock[\s\S]*Add\./,
+              );
+            assert.ok(
+              await dialog.evaluate(
+                (el) =>
+                  el.scrollWidth <= el.clientWidth &&
+                  document.documentElement.scrollWidth <= window.innerWidth,
+              ),
+            );
+            await capture(name + '-instructions', target);
+            if (name === 'iphone')
+              await dialog.getByText('Done', { exact: true }).click();
+            else await target.keyboard.press('Escape');
             await dialog.waitFor({ state: 'hidden' });
+            assert.ok(
+              await install.evaluate((el) => el === document.activeElement),
+            );
+            assert.equal(await target.getByText('App Installed').count(), 0);
           }
           await target.close();
         }

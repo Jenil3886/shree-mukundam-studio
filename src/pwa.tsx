@@ -20,11 +20,35 @@ const ios =
   /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
+// A menu path is guidance only. A captured prompt always takes priority.
+export function installationGuide() {
+  if (!window.isSecureContext) return;
+  const ua = navigator.userAgent;
+  if (ios) return 'ios';
+  if (/; wv\)|FBAN|FBAV|Instagram/.test(ua)) return;
+  const android = /Android/.test(ua);
+  if (/EdgA?\//.test(ua)) return android ? 'edgeAndroid' : 'edge';
+  if (android && /Firefox\//.test(ua)) return 'firefoxAndroid';
+  if (android && /SamsungBrowser\//.test(ua)) return 'samsung';
+  if (/Chrome\//.test(ua) && !/OPR\//.test(ua))
+    return android ? 'chromeAndroid' : 'chrome';
+  if (/Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrom|OPR\//.test(ua)) {
+    const version = ua.match(/Version\/(\d+)/);
+    if (!version || Number(version[1]) >= 17) return 'mac';
+  }
+}
+
 export function startStudioApp() {
   standalone.addEventListener('change', notify);
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault();
-    if (installed || standalone.matches || ios || progress === 'prompting')
+    if (
+      installed ||
+      runningStandalone() ||
+      ios ||
+      progress === 'prompting' ||
+      progress === 'accepted'
+    )
       return;
     progress = undefined;
     promptEvent = event as InstallEvent;
@@ -74,7 +98,6 @@ export function useStandalone() {
 export function useInstallation() {
   return useSyncExternalStore(subscribe, () => {
     if (installed || runningStandalone()) return 'installed';
-    if (ios) return 'ios';
     if (promptEvent) return 'available';
     return progress ?? 'manual';
   });
@@ -82,7 +105,7 @@ export function useInstallation() {
 
 export async function installStudio() {
   const event = promptEvent;
-  if (!event || installed || standalone.matches) return;
+  if (!event || installed || runningStandalone()) return;
   // Each browser event may be consumed only once, even on dismissal.
   promptEvent = undefined;
   progress = 'prompting';
