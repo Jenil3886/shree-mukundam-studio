@@ -1,4 +1,7 @@
 const paths = {
+  studio: 'M3 21h18 M5 21V4h9v17 M14 10h5v11 M8 8h3 M8 12h3 M8 16h3',
+  package: 'M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10 M7 5l9 5',
+  appearance:'M12 3a9 9 0 1 0 0 18c2 0 3-2 2-4s1-3 3-3h1c5 0 4-11-6-11z M7 11h.5 M10 7h.5 M15 7h.5 M17 10h.5',
   dashboard: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   enquiry: 'M4 4h16v12H8l-4 4z M8 8h8 M8 12h5',
   clients: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M16 3a4 4 0 0 1 0 8 M22 21v-2a4 4 0 0 0-3-3.9 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
@@ -44,6 +47,7 @@ const paths = {
   save: 'M5 3h12l4 4v14H3V3z M7 3v6h10V3 M7 21v-7h10v7',
   menu: 'M4 6h16 M4 12h16 M4 18h16',
   failure: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 7v6 M12 16v.1',
+  logout: 'M10 4H4v16h6 M9 12h12 M17 8l4 4-4 4',
   auth: 'M10 5V3h10v18H10v-2 M3 12h12 M11 8l4 4-4 4',
   member:
     'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2',

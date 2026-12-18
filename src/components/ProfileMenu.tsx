@@ -1,133 +1,115 @@
-import { Button, Radio } from './controls/Fields';
 import { DropdownMenu } from './controls/Popup';
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { OwnerSession } from '../data/api';
-import {
-  appearanceKey,
-  appearances,
-  currentAppearance,
-  setAppearance,
-} from '../data/appearance';
+import { displayName, useAccount } from '../data/account';
+import WorkspaceIcon from './WorkspaceIcon';
 
-export default function ProfileMenu({
-  session,
-  onSignOut,
-  onSignOutAll,
+export function Avatar({
+  small = false,
+  name,
+  photo,
 }: {
-  session: OwnerSession;
-  onSignOut: () => void;
-  onSignOutAll: () => void;
+  small?: boolean;
+  name?: string;
+  photo?: string;
 }) {
-  const [appearance, updateAppearance] = useState(currentAppearance);
+  const { session } = useAccount();
+  const image = photo ?? session.photo;
+  if (image?.startsWith('data:image/webp;base64,'))
+    return (
+      <img
+        src={image}
+        alt=""
+        className={`shrink-0 rounded-full object-cover ${small ? 'size-8' : 'size-11'}`}
+      />
+    );
+  const parts = ((name ?? session.name)?.trim() || session.email)
+    .split('@')[0]
+    .split(/[\s._-]+/)
+    .filter(Boolean);
+  const initials = [parts[0], parts.length > 1 ? parts.at(-1) : '']
+    .map((part) => Array.from(part || '')[0])
+    .join('')
+    .toUpperCase();
+  return (
+    <span
+      aria-hidden="true"
+      className={`grid shrink-0 place-items-center rounded-full bg-selected font-semibold text-selected-ink ${small ? 'size-8 text-xs' : 'size-11 text-sm'}`}
+    >
+      {initials || 'S'}
+    </span>
+  );
+}
 
-  useEffect(() => {
-    const sync = (event: StorageEvent) => {
-      if (event.key !== appearanceKey && event.key !== null) return;
-      const next =
-        event.newValue === 'dark' || event.newValue === 'system'
-          ? event.newValue
-          : 'light';
-      document.documentElement.dataset.appearance = next;
-      updateAppearance(next);
-    };
-    window.addEventListener('storage', sync);
-    return () => {
-      window.removeEventListener('storage', sync);
-    };
-  }, []);
+export function AccountIdentity() {
+  const { session } = useAccount();
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      <Avatar />
+      <div className="min-w-0 [overflow-wrap:anywhere]">
+        <p className="text-sm font-semibold">{displayName(session)}</p>
+        <p className="mt-0.5 text-xs text-muted">{session.email}</p>
+        <p className="mt-1 text-xs capitalize text-accent">
+          {session.role.replaceAll('-', ' ')}
+        </p>
+      </div>
+    </div>
+  );
+}
 
+export default function ProfileMenu({ onSignOut }: { onSignOut: () => void }) {
+  const { session } = useAccount();
+  const name = displayName(session);
   return (
     <div className="ml-auto min-w-0">
       <DropdownMenu
-        aria-label={`Profile for ${session.name || session.email}`}
+        className="account-trigger"
+        aria-label={`Profile for ${name}`}
         trigger={
           <>
-            <span
-              className="grid h-6 w-6 shrink-0 place-items-center rounded bg-selected font-semibold text-selected-ink sm:hidden"
+            <Avatar small />
+            <span className="hidden min-w-0 max-w-40 truncate text-sm font-medium min-[360px]:block">
+              {name}
+            </span>
+            <svg
               aria-hidden="true"
+              width="14"
+              height="14"
+              className="shrink-0 text-muted"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
             >
-              {(session.name || session.email).charAt(0).toUpperCase()}
-            </span>
-            <span className="hidden min-w-0 text-left sm:block">
-              <span className="block max-w-32 truncate lg:max-w-56">
-                {session.name || session.email}
-              </span>
-              <span className="block text-xs capitalize text-muted">
-                {session.role.replaceAll('-', ' ')}
-              </span>
-            </span>
-            <span className="hidden sm:inline" aria-hidden="true">
-              ▾
-            </span>
+              <path d="m3 6 5 5 5-5" />
+            </svg>
           </>
         }
       >
         {(close) => (
-          <div className="w-60 max-w-full p-2">
-            <div className="mb-3 border-b border-line pb-3">
-              <p className="break-all text-sm font-medium">
-                {session.name || session.email}
-              </p>
-              {session.name && (
-                <p className="break-all text-xs text-muted">{session.email}</p>
-              )}
-              <p className="text-xs capitalize text-muted">
-                {session.role.replaceAll('-', ' ')}
-              </p>
+          <div className="account-popup w-64 max-w-full">
+            <div className="mb-1 border-b border-line px-2 pb-3 pt-1">
+              <AccountIdentity />
             </div>
-            <fieldset>
-              <legend className="mb-2 text-sm font-semibold">Appearance</legend>
-              <div className="grid grid-cols-3 gap-1">
-                {appearances.map((option) => (
-                  <label
-                    key={option}
-                    className="appearance-option relative cursor-pointer"
-                  >
-                    <Radio
-                      className="sr-only"
-                      name="appearance"
-                      value={option}
-                      checked={appearance === option}
-                      onChange={() => {
-                        setAppearance(option);
-                        updateAppearance(option);
-                      }}
-                    />
-                    <span className="block rounded-md border border-line px-2 py-2 text-center text-sm capitalize">
-                      {option}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <div className="mt-3 grid gap-1 border-t border-line pt-2 text-sm">
-              <Link
-                className="profile-action"
-                to="/studio/login?switch=1"
-                onClick={close}
-              >
-                Switch account
-              </Link>
-              <Button
-                className="profile-action"
-                onClick={() => {
-                  close();
-                  onSignOut();
-                }}
-              >
-                Sign out
-              </Button>
-              <Button
-                className="profile-action"
-                onClick={() => {
-                  close();
-                  onSignOutAll();
-                }}
-              >
-                Sign out all devices
-              </Button>
-            </div>
+            <Link
+              data-initial-focus
+              className="profile-action"
+              to="/profile"
+              onClick={close}
+            >
+              <WorkspaceIcon name="member" className="size-4" />
+              View Profile
+            </Link>
+            <button
+              type="button"
+              className="profile-action text-danger"
+              onClick={() => {
+                close();
+                onSignOut();
+              }}
+            >
+              <WorkspaceIcon name="logout" className="size-4" />
+              Logout
+            </button>
           </div>
         )}
       </DropdownMenu>

@@ -1,3 +1,4 @@
+import { FilterBar, choice, namedChoice, range } from '../components/FilterBar';
 import DocumentViewport from '../components/DocumentViewport';
 import { DocumentPaper } from '../components/DocumentPaper';
 import { DocumentHeader } from '../components/DocumentHeader';
@@ -17,7 +18,13 @@ import { Dialog, DialogActions, Field, Panel, Rows } from '../components/ui';
 import { Button, Tabs } from '../components/controls/Fields';
 import { NumberInput } from '../components/controls/NumberInput';
 
-type Person = { id: string; name: string; basis: string; roles: string[] };
+type Person = {
+  id: string;
+  name: string;
+  basis: string;
+  roles: string[];
+  skills?: string[];
+};
 type Rate = {
   id: string;
   member: string;
@@ -458,6 +465,7 @@ function Modal({
             <datalist id="roles">
               {options([
                 ...(person?.roles || []),
+                ...(person?.skills || []),
                 ...professions,
                 ...l.rows.filter((x) => x.member === member).map((x) => x.role),
               ])}
@@ -907,10 +915,6 @@ export default function LedgerView({
         {dialog}
       </div>
     );
-  const set = (key: string, value: string) => {
-    setFilters({ ...filters, [key]: value });
-    setPage(0);
-  };
   const dateMatch = (d: string) =>
     (!filters.start || d >= filters.start) &&
     (!filters.end || d <= filters.end);
@@ -1101,26 +1105,6 @@ export default function LedgerView({
       </div>
     );
   };
-  const filter = (
-    key: string,
-    title: string,
-    values: string[],
-    display = (v: string) => v,
-  ) => (
-    <Field label={title}>
-      <select
-        value={filters[key] || ''}
-        onChange={(e) => set(key, e.target.value)}
-      >
-        <option value="">{key === 'sort' ? 'Default' : 'All'}</option>
-        {[...new Set(values)].map((x) => (
-          <option key={x} value={x}>
-            {display(x)}
-          </option>
-        ))}
-      </select>
-    </Field>
-  );
   const documentLink = (id: string, number: string) => (
     <Link className="font-semibold text-accent underline" to={path + id}>
       {number}
@@ -1200,70 +1184,62 @@ export default function LedgerView({
           >
             {options(views)}
           </select>
-          <details className="rounded-lg border border-line bg-surface p-3">
-            <summary className="cursor-pointer text-sm font-medium">
-              Search &amp; filters{' '}
-              {Object.values(filters).some(Boolean) && '· Active'}
-            </summary>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <Field label="Search">
-                <input
-                  type="search"
-                  placeholder="Member, work or reference"
-                  value={filters.q || ''}
-                  onChange={(e) => set('q', e.target.value)}
-                />
-              </Field>
-              {!member &&
-                filter(
-                  'member',
-                  'Member',
-                  members.map((m) => m.id),
-                  name,
-                )}
-              {filter(
+          <FilterBar
+            label="Search team payments"
+            placeholder="Member, work or reference"
+            values={{
+              ...filters,
+              from: filters.start || '',
+              to: filters.end || '',
+            }}
+            onChange={({ from, to, ...patch }) => {
+              setFilters({
+                ...filters,
+                ...patch,
+                start: from ?? filters.start,
+                end: to ?? filters.end,
+              });
+              setPage(0);
+            }}
+            fields={[
+              ...(!member ? [namedChoice('member', 'Member', members)] : []),
+              choice(
                 'role',
                 'Professional role',
                 l.rows.map((r) => r.role),
-              )}
-              {!project &&
-                filter(
-                  'project',
-                  'Project',
-                  l.rows.map((r) => r.projectId),
-                  (id) => l.rows.find((r) => r.projectId === id)!.project,
-                )}
-              {filter(
+              ),
+              ...(!project
+                ? [
+                    namedChoice('project', 'Project', [
+                      ...new Map(
+                        l.rows
+                          .filter((r) => r.projectId)
+                          .map((r) => [
+                            r.projectId,
+                            { id: r.projectId, name: r.project },
+                          ]),
+                      ).values(),
+                    ]),
+                  ]
+                : []),
+              choice(
                 'status',
                 'Status',
                 l.rows.map((r) => r.statusLabel),
-              )}
-              {['start', 'end'].map((key) => (
-                <Field
-                  key={key}
-                  label={
-                    (activity ? 'Activity' : cash ? 'Transfer' : 'Due / work') +
-                    (key === 'start' ? ' from' : ' to')
-                  }
-                >
-                  <input
-                    type="date"
-                    value={filters[key] || ''}
-                    onChange={(e) => set(key, e.target.value)}
-                  />
-                </Field>
-              ))}
-              {filter('sort', 'Sort', ['Member', 'Amount', 'Newest'])}
-              <Button
-                onClick={() => {
-                  setFilters({});
-                  setPage(0);
-                }}
-              >
-                Clear filters
-              </Button>
-            </div>
-          </details>
+              ),
+              ...range(
+                ...(activity
+                  ? ['Activity from', 'Activity to']
+                  : cash
+                    ? ['Transfer from', 'Transfer to']
+                    : ['Due / work from', 'Due / work to']),
+              ),
+              {
+                ...choice('sort', 'Sort', ['Member', 'Amount', 'Newest']),
+                empty: 'Default',
+              },
+            ]}
+          />
         </>
       )}
       <Panel
@@ -1534,9 +1510,7 @@ export function TeamDocument() {
           </table>
           <div className="break-inside-avoid">
             {d.amount && (
-              <h2 className="mt-4 text-right">
-                Transfer · {price(d.amount)}
-              </h2>
+              <h2 className="mt-4 text-right">Transfer · {price(d.amount)}</h2>
             )}
             <p className="mt-6 font-semibold">Member balances at issue</p>
             <div className="my-2 grid grid-cols-5 gap-3 bg-surface-muted p-3">

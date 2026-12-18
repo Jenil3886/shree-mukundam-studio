@@ -73,3 +73,250 @@
     font-size: 16px;
   }
 }
+
+.report-view {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.report-view summary {
+  cursor: pointer;
+  color: rgb(var(--accent));
+  font-weight: 500;
+  line-height: 1.8;
+}
+.pl-toolbar,
+.pl-total,
+.pl-pair dl > div,
+.pl-kpis h2,
+.pl-tooltip div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.pl-toolbar {
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgb(var(--line));
+}
+.pl-tabs,
+.pl-switch {
+  display: flex;
+  gap: 3px;
+  align-self: end;
+}
+.pl-tabs button,
+.pl-switch button {
+  padding: 0 12px;
+  min-height: 40px;
+  color: rgb(var(--muted));
+  font-weight: 500;
+  border-radius: 6px;
+}
+.pl-switch {
+  background: rgb(var(--surface-muted));
+  padding: 2px;
+  border-radius: 7px;
+}
+.pl-switch button {
+  min-height: 34px;
+  font-size: 13px;
+}
+.pl-tabs button[aria-pressed='true'],
+.pl-switch button[aria-pressed='true'] {
+  background: rgb(var(--selected));
+  color: rgb(var(--selected-ink));
+  font-weight: 600;
+}
+.pl-kpis,
+.pl-pair,
+.pl-balances {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.pl-kpis h2,
+.pl-balances dt,
+.pl-cash {
+  color: rgb(var(--muted));
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: normal;
+}
+.pl-kpis strong {
+  display: block;
+  font-size: clamp(22px, 2.4cqw, 32px);
+  letter-spacing: -0.04em;
+  line-height: 1.2;
+  margin: 12px 0 5px;
+}
+.pl-kpis span,
+.pl-pair small {
+  display: block;
+  color: rgb(var(--muted));
+  font-size: 12px;
+}
+.pl-review {
+  background: rgb(var(--warning-surface));
+  color: rgb(var(--warning));
+  padding: 10px 16px;
+  border-radius: 8px;
+}
+.report-view .pl-review summary {
+  color: inherit;
+}
+.pl-review summary span {
+  float: right;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pl-review p,
+.pl-review a {
+  display: block;
+  margin-top: 8px;
+}
+.pl-review a {
+  text-decoration: underline;
+}
+.pl-chart {
+  position: relative;
+  min-width: 0;
+}
+.pl-plot {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.pl-plot text {
+  fill: rgb(var(--muted));
+  font-size: 12px;
+}
+.pl-key,
+.pl-cash {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  align-items: center;
+}
+.pl-key {
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+.pl-key span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pl-key i {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+}
+.pl-series-0 {
+  fill: rgb(var(--focus));
+  background: rgb(var(--focus));
+}
+.pl-series-1 {
+  fill: color-mix(in srgb, rgb(var(--danger)) 76%, rgb(var(--surface)));
+  background: color-mix(in srgb, rgb(var(--danger)) 76%, rgb(var(--surface)));
+}
+.pl-key .pl-series-2 {
+  background: rgb(var(--ink));
+  height: 2px;
+  width: 16px;
+}
+.pl-tooltip {
+  position: absolute;
+  top: 42px;
+  pointer-events: none;
+  width: min(224px, 100%);
+  border-radius: 8px;
+  background: rgb(var(--ink));
+  color: rgb(var(--surface));
+  font-size: 13px;
+  padding: 12px;
+  line-height: 1.8;
+}
+.pl-cash {
+  border-top: 1px solid rgb(var(--line));
+  padding-top: 12px;
+}
+.pl-cash b {
+  color: rgb(var(--ink));
+  margin-left: 5px;
+}
+.pl-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pl-pair dl > div {
+  padding: 7px 0;
+}
+.pl-pair dd {
+  font-weight: 600;
+  text-align: right;
+}
+.pl-total {
+  margin-top: auto;
+  border-top: 1px solid rgb(var(--line));
+  padding-top: 12px;
+  font-weight: 600;
+}
+.pl-total strong,
+.pl-balances dd {
+  font-size: 18px;
+  letter-spacing: -0.025em;
+  font-weight: 600;
+}
+.pl-balances {
+  gap: 20px;
+}
+@container (max-width:920px) {
+  .pl-kpis,
+  .pl-balances {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width:640px) {
+  .pl-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pl-kpis {
+    gap: 8px;
+  }
+  .pl-kpis h2,
+  .pl-balances dt {
+    font-size: 13px;
+  }
+  .pl-kpis h2 svg {
+    display: none;
+  }
+  .pl-tabs {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .pl-tabs button {
+    font-size: 13px;
+    padding-inline: 5px;
+  }
+  .pl-review summary span {
+    float: none;
+    display: block;
+  }
+  .pl-toolbar .control-trigger {
+    min-width: 136px;
+  }
+  .pl-switch button {
+    min-height: 40px;
+  }
+  .report-view td {
+    min-width: 0;
+  }
+}
+@container (max-width:330px) {
+  .pl-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pl-kpis strong {
+    margin: 4px 0;
+  }
+}

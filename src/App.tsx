@@ -1,3 +1,5 @@
+import { useAccountGuard } from './data/account';
+import { UpdateStudio } from './pwa';
 import PasswordConfirmation from './components/PasswordConfirmation';
 import { Button } from './components/controls/Fields';
 import {
@@ -84,9 +86,8 @@ const ProfitLoss = lazy(() =>
 const Dashboard = lazy(() =>
   workspace().then((m) => ({ default: m.Dashboard })),
 );
-const StudioSettings = lazy(() =>
-  workspace().then((m) => ({ default: m.StudioSettings })),
-);
+const ApplicationSettings = lazy(() => import('./pages/ApplicationSettings'));
+
 const Assignments = lazy(assignments);
 const AssignmentDetails = lazy(() =>
   assignments().then((m) => ({ default: m.AssignmentDetails })),
@@ -180,11 +181,6 @@ const screens = [
   { path: '/payments', title: 'Payments & Outstanding', Page: Payments },
   { path: '/expenses', title: 'Expenses', Page: Expenses },
   { path: '/profit-loss', title: 'Profit & Loss', Page: ProfitLoss },
-  {
-    path: '/settings',
-    title: 'Studio Settings & Team Access',
-    Page: StudioSettings,
-  },
   { path: '/team-members', title: 'Team Members', Page: TeamMembers },
   { path: '/team-members/:id', title: 'Team Member', Page: MemberProfile },
   { path: '/activity-log', title: 'Activity Log', Page: ActivityLog },
@@ -222,9 +218,12 @@ function Workspace({
   draftOwner?: string;
 }) {
   const { pathname } = useLocation();
-  const recordRoute = pathname.startsWith('/estimates/')
-    ? '/estimates'
-    : pathname;
+  const recordRoute =
+    pathname.startsWith('/settings') || pathname === '/profile'
+      ? '/settings'
+      : pathname.startsWith('/estimates/')
+        ? '/estimates'
+        : pathname;
   const [records, setRecords] = useState<WorkspaceRecords>();
   const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -233,6 +232,11 @@ function Workspace({
   const [saving, setSaving] = useState(false);
   const active = useRef(false);
   const [estimateDrafts] = useState(() => new Map<string, EstimateDraft>());
+  useAccountGuard(
+    () =>
+      saving ||
+      Array.from(estimateDrafts.values()).some((draft) => draft.unsent),
+  );
   const retry = useRef<{ fingerprint: string; id: string } | undefined>(
     undefined,
   );
@@ -324,15 +328,16 @@ function Workspace({
       );
       retry.current = undefined;
       if (paymentKey) sessionStorage.removeItem(paymentKey);
-      setConfirmation(
-        command.type === 'payment.record'
-          ? 'Payment saved. Totals updated and receipt issued.'
-          : command.type === 'expense.create'
-            ? 'Expense saved. Totals updated.'
-            : command.type === 'quote.save'
-              ? 'Estimate saved.'
-              : 'Changes saved.',
-      );
+      if (command.type !== 'settings.save')
+        setConfirmation(
+          command.type === 'payment.record'
+            ? 'Payment saved. Totals updated and receipt issued.'
+            : command.type === 'expense.create'
+              ? 'Expense saved. Totals updated.'
+              : command.type === 'quote.save'
+                ? 'Estimate saved.'
+                : 'Changes saved.',
+        );
       return result.result;
     } catch (cause) {
       if (cause instanceof StudioRequestError && cause.status === 401) {
@@ -340,6 +345,7 @@ function Workspace({
       }
       if (cause instanceof StudioRequestError && cause.status === 409)
         setAttempt((n) => n + 1);
+      if (command.type === 'settings.save') throw cause;
       setError(
         cause instanceof TypeError
           ? 'Save could not be confirmed. Your input is still here. Retry the same save when you are online.'
@@ -392,6 +398,11 @@ function Workspace({
         refresh: () => setAttempt((n) => n + 1),
       }}
     >
+      {saving && (
+        <p role="status" className="sr-only">
+          Saving changes…
+        </p>
+      )}
       {confirmation && (
         <div
           className="print-hidden studio-feedback studio-feedback-success"
@@ -426,6 +437,11 @@ function Workspace({
               />
             }
           />
+          <Route path="/profile" element={<ApplicationSettings />} />
+          <Route
+            path="/settings/:category?"
+            element={<ApplicationSettings />}
+          />
           {role === 'editor' ? (
             <>
               <Route path="/delivery" element={<DeliveryPage />} />
@@ -447,8 +463,7 @@ function Workspace({
                 .filter(
                   ({ path }) =>
                     role === 'owner' ||
-                    (path !== '/settings' &&
-                      path !== '/team' &&
+                    (path !== '/team' &&
                       !path.startsWith('/team-payments') &&
                       path !== '/activity-log'),
                 )
@@ -465,10 +480,12 @@ function Workspace({
 }
 
 function StudioEntry({
+  revoked,
   onAccess,
   expired,
 }: {
   expired: boolean;
+  revoked: boolean;
   onAccess: (session: OwnerSession) => void;
 }) {
   const [status, setStatus] = useState<'loading' | 'setup' | 'login' | 'error'>(
@@ -510,7 +527,7 @@ function StudioEntry({
     );
   }
   if (status === 'login')
-    return <SignIn onAccess={onAccess} expired={expired} />;
+    return <SignIn onAccess={onAccess} expired={expired} revoked={revoked} />;
   return (
     <AccessPanel title="Studio access">
       {status === 'loading' ? (
@@ -542,7 +559,7 @@ function SessionProblem({
   retry: () => void;
 }) {
   const message = {
-    checking: 'Checking Studio access…',
+    checking: 'Reconnecting and checking Studio access…',
     network: 'Could not reach Studio. Check your connection and try again.',
     unavailable: 'Studio is temporarily unavailable. Try again shortly.',
     forbidden:
@@ -552,6 +569,11 @@ function SessionProblem({
   return (
     <AccessPanel title="Studio access">
       <p role={status === 'checking' ? 'status' : 'alert'}>{message}</p>
+      {status === 'network' && (
+        <p>
+          Studio is offline. Keep this window open to preserve unsaved edits.
+        </p>
+      )}
       {status !== 'checking' && (
         <Button className="btn" type="button" onClick={retry}>
           Try again
@@ -613,6 +635,7 @@ export default function App() {
   const { session, status, refresh, update } = useOwnerSession(!standalone);
   const verified = status === 'authenticated';
   const [error, setError] = useState('');
+  const [revoked, setRevoked] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
 
   async function signOut() {
@@ -631,9 +654,11 @@ export default function App() {
   const signOutDialog = confirmSignOut && session && (
     <PasswordConfirmation
       title="Sign out all devices"
+      revokeSessions
       onClose={() => setConfirmSignOut(false)}
       onConfirm={async (currentPassword) => {
         await studioRequest('sessions/revoke-all', { currentPassword });
+        setRevoked(true);
         setConfirmSignOut(false);
         update(null);
         navigate('/studio/login', { replace: true });
@@ -661,14 +686,19 @@ export default function App() {
     return <SessionProblem status={status} retry={refresh} />;
   if (login && (signedOut || switching))
     return (
-      <StudioEntry
-        expired={status === 'expired'}
-        onAccess={(account) => {
-          setError('');
-          update(account);
-          navigate(returnPath(location.search), { replace: true });
-        }}
-      />
+      <>
+        {signedOut && <UpdateStudio signedOut />}
+        <StudioEntry
+          expired={status === 'expired'}
+          revoked={revoked}
+          onAccess={(account) => {
+            setRevoked(false);
+            setError('');
+            update(account);
+            navigate(returnPath(location.search), { replace: true });
+          }}
+        />
+      </>
     );
   if (!session) {
     const next = new URLSearchParams({
@@ -681,6 +711,7 @@ export default function App() {
     session.role === 'portfolio-editor' ? (
       <Layout
         session={session}
+        refreshSession={refresh}
         editor={false}
         owner={false}
         onSignOut={() => void signOut()}
@@ -691,6 +722,11 @@ export default function App() {
         <StudioRouteBoundary pathname={location.pathname}>
           <Routes>
             <Route path="/media" element={<Media />} />
+            <Route path="/profile" element={<ApplicationSettings />} />
+            <Route
+              path="/settings/:category?"
+              element={<ApplicationSettings />}
+            />
             <Route path="*" element={<Navigate to="/media" replace />} />
           </Routes>
         </StudioRouteBoundary>
@@ -698,6 +734,7 @@ export default function App() {
     ) : (
       <Layout
         session={session}
+        refreshSession={refresh}
         editor={session.role === 'editor'}
         owner={session.role === 'owner'}
         onSignOut={() => void signOut()}

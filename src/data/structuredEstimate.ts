@@ -81,7 +81,38 @@ export type Specifications = {
   pages?: number;
   copies?: number;
 };
+export type Photo = { alt: string; jpeg: string };
+export type Proposal = {
+  sections: { heading: string; text: string; enabled: boolean }[];
+  photos: Photo[];
+  portfolio: boolean;
+  optionalServices: boolean;
+  contacts: boolean;
+  instagram?: string;
+  youtube?: string;
+  maps?: string;
+};
+export const presets = [
+  'Studio default',
+  'Wedding',
+  'Pre-Wedding',
+  'Engagement',
+  'Portrait',
+  'Custom',
+] as const;
+export const emptyProposal = (): Proposal => ({
+  sections: [],
+  photos: [],
+  portfolio: false,
+  optionalServices: true,
+  contacts: true,
+});
 export type OutputFields = {
+  category?: string;
+  description?: string;
+  editingStyle?: string;
+  aspectRatio?: string;
+
   unit: string;
   quantity: number;
   specifications: Specifications;
@@ -93,8 +124,19 @@ export type OutputFields = {
   retentionDays?: number;
 };
 export type Delivery = Named &
-  OutputFields & { eventId?: string; master?: Ref };
+  OutputFields & {
+    coverageMode?: 'all' | 'combined' | 'selected';
+    eventIds?: string[];
+    eventId?: string;
+    master?: Ref;
+  };
 export type Line = Named & {
+  description?: string;
+  duration?: string;
+  details?: string;
+  onRequest?: boolean;
+  photo?: Photo;
+
   state: 'included' | 'extra' | 'optional';
   quantity: number;
   unit: Unit;
@@ -117,6 +159,7 @@ export type Clause = {
 };
 export type Adjustment = { mode: 'fixed' | 'percentage'; value: number };
 export type Scope = {
+  proposal?: Proposal;
   events: Event[];
   deliverables: Delivery[];
   basePaise: number;
@@ -137,10 +180,20 @@ export type CatalogMeta = {
   archived: boolean;
 };
 type Catalogs = {
+  proposal: { proposal: Proposal; preset: (typeof presets)[number] };
   service: {
+    clientDescription?: string;
+    includeByDefault?: boolean;
+    displayOrder?: number;
+    onRequest?: boolean;
+    duration?: string;
+    details?: string;
+    photo?: Photo;
     unit: Unit;
     unitPaise: number;
     variants: (Named & {
+      duration?: string;
+      onRequest?: boolean;
       unit: Unit;
       unitPaise: number;
       specifications: string;
@@ -188,7 +241,15 @@ export const structuredRequest = <T>(
   path: string,
   body?: object,
   signal?: AbortSignal,
-) => studioRequest<T>('structured-estimates/' + path, body, signal);
+) => {
+  if (body && new Blob([JSON.stringify(body)]).size > 512 * 1024)
+    return Promise.reject<T>(
+      new Error(
+        'This record exceeds 512 KB. Remove some photographs or use smaller images before saving.',
+      ),
+    );
+  return studioRequest<T>('structured-estimates/' + path, body, signal);
+};
 export const emptyEvent = (): Event => ({
   id: uid(),
   name: '',
@@ -260,6 +321,8 @@ export function copyScope(scope: Scope) {
   for (const item of [...copy.deliverables, ...copy.lines]) {
     if (item.eventId) item.eventId = mapping.get(item.eventId);
   }
+  for (const d of copy.deliverables)
+    if (d.eventIds) d.eventIds = d.eventIds.map((id) => mapping.get(id) ?? id);
   for (const line of copy.lines) {
     if (line.requirementId)
       line.requirementId = mapping.get(line.requirementId);
@@ -271,4 +334,99 @@ export function copyScope(scope: Scope) {
     if (due?.sourceId) due.sourceId = mapping.get(due.sourceId);
   }
   return copy;
+}
+
+type Service = Extract<Catalog, { kind: 'service' }>;
+export function serviceLine(
+  service: Service,
+  variant?: Service['variants'][number],
+) {
+  const source = variant ?? service;
+  return {
+    name: variant ? service.name + ' · ' + variant.name : service.name,
+    variantId: variant?.id,
+    unit: source.unit,
+    unitPaise: source.unitPaise,
+    onRequest: source.onRequest,
+    description: service.clientDescription,
+    details: variant?.specifications || service.details,
+    duration: variant?.duration || service.duration,
+    photo: service.photo,
+  };
+}
+export function proposalDefaults(catalog: CatalogEntry[]) {
+  const enabled = catalog.filter((e) => !e.value.archived);
+  const preset = enabled.find(
+    (e) => e.value.kind === 'proposal' && e.value.preset === 'Studio default',
+  )?.value;
+  const lines: Line[] = enabled
+    .flatMap(({ value, id, revision }) => {
+      if (value.kind !== 'service' || !value.includeByDefault) return [];
+      return (value.variants.length ? value.variants : [undefined]).map(
+        (v) => ({
+          order: value.displayOrder ?? 0,
+          line: {
+            ...serviceLine(value, v),
+            id: uid(),
+            state: 'optional' as const,
+            quantity: 1,
+            master: { id, revision },
+          },
+        }),
+      );
+    })
+    .sort((a, b) => a.order - b.order)
+    .map((x) => x.line);
+  return {
+    lines,
+    proposal:
+      preset?.kind === 'proposal'
+        ? structuredClone(preset.proposal)
+        : undefined,
+  };
+}
+
+export const starters = [
+  ...[
+    'Cinematic wedding teaser',
+    'All-function cinematic highlight',
+    'Full-function edited video',
+    'Instagram reel',
+    'Same-day cinematic highlight',
+  ].map((name) => ({ name, category: 'Film', unit: 'film' })),
+  ...[
+    'Professionally edited photographs',
+    'Couple and family photo editing',
+    'All-function photo colour correction',
+  ].map((name) => ({ name, category: 'Photography', unit: 'photo' })),
+  ...['Online photo gallery', 'AI face-search photo gallery'].map((name) => ({
+    name,
+    category: 'Gallery',
+    unit: 'gallery',
+  })),
+  { name: 'Customised USB box', category: 'Physical media', unit: 'box' },
+  { name: 'Wedding album', category: 'Album', unit: 'album' },
+  {
+    name: 'Raw photo and video delivery',
+    category: 'Raw media',
+    unit: 'collection',
+  },
+];
+export function suggestedFields(
+  category?: string,
+): (typeof specKeys)[number][] {
+  switch (category) {
+    case 'Film':
+      return ['duration', 'resolution'];
+    case 'Album':
+      return ['dimensions', 'pages', 'copies'];
+    case 'Physical media':
+      return ['dimensions', 'copies'];
+    case 'Gallery':
+    case 'Raw media':
+    case 'Photography':
+      return [];
+    default:
+      return [...specKeys];
+  }
 }

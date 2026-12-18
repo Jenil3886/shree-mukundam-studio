@@ -1,3 +1,5 @@
+import { Combobox, Option } from './controls';
+import { ProposalFields } from './ProposalFields';
 import { useMemo, useState } from 'react';
 import { Button, Input, Textarea } from './controls/Fields';
 import { EventCrew } from './EventCrew';
@@ -6,8 +8,12 @@ import { money, uid } from '../data/model';
 import {
   emptyEvent,
   emptyOutput,
+  emptyProposal,
+  serviceLine,
   proposedPayments,
   specKeys,
+  starters,
+  suggestedFields,
   topics,
   units,
   type CatalogEntry,
@@ -241,24 +247,24 @@ export function CatalogPicker({
       ),
     [catalog, kind],
   );
-  const choices = useMemo(
-    () => [
-      ['', 'Choose…'] as const,
-      ...options.map((item) => [item.id, item.value.name] as const),
-    ],
-    [options],
-  );
   if (!options.length) return null;
   return (
-    <Choice
-      label={label}
-      value=""
-      choices={choices}
-      change={(key) => {
-        const item = options.find((option) => option.id === key);
-        if (item) choose(item);
-      }}
-    />
+    <Field label={label}>
+      <Combobox
+        value=""
+        onValueChange={(id) => {
+          const entry = options.find((x) => x.id === id);
+          if (entry) choose(entry);
+        }}
+      >
+        <Option value="">Choose…</Option>
+        {options.map((e) => (
+          <Option key={e.id} value={e.id}>
+            {e.value.name}
+          </Option>
+        ))}
+      </Combobox>
+    </Field>
   );
 }
 
@@ -586,6 +592,9 @@ export function EventsFields({
                   events: dropRow(items, item.id),
                   deliverables: scope.deliverables.map((entry) => ({
                     ...entry,
+                    ...(entry.eventIds && {
+                      eventIds: entry.eventIds.filter((id) => id !== item.id),
+                    }),
                     ...(entry.eventId === item.id && { eventId: undefined }),
                     ...(entry.deadline?.sourceId === item.id && {
                       deadline: { ...entry.deadline, sourceId: undefined },
@@ -640,6 +649,30 @@ function EventChoice({
   );
 }
 
+export function StarterPicker({
+  choose,
+}: {
+  choose: (s: (typeof starters)[number]) => void;
+}) {
+  return (
+    <Field label="Start from a deliverable type">
+      <Combobox
+        value=""
+        onValueChange={(v) => {
+          const match = starters.find((s) => s.name === v);
+          if (match) choose(match);
+        }}
+      >
+        <Option value="">Choose…</Option>
+        {starters.map((s) => (
+          <Option key={s.name} value={s.name}>
+            {s.name}
+          </Option>
+        ))}
+      </Combobox>
+    </Field>
+  );
+}
 export function OutputFieldsEditor({
   item,
   edit,
@@ -670,6 +703,29 @@ export function OutputFieldsEditor({
           value={item.deliveryMethod}
           change={(deliveryMethod) => edit({ deliveryMethod })}
         />
+        <Text
+          label="Client-facing description"
+          multiline
+          value={item.description ?? ''}
+          change={(description) => edit({ description })}
+        />
+        {(item.category === 'Photography' ||
+          fields.includes('resolution') ||
+          fields.includes('duration') ||
+          item.editingStyle) && (
+          <Text
+            label="Editing style"
+            value={item.editingStyle ?? ''}
+            change={(editingStyle) => edit({ editingStyle })}
+          />
+        )}
+        {(fields.includes('duration') || item.aspectRatio) && (
+          <Text
+            label="Aspect ratio"
+            value={item.aspectRatio ?? ''}
+            change={(aspectRatio) => edit({ aspectRatio })}
+          />
+        )}
         {fields.map((key) =>
           key === 'pages' || key === 'copies' ? (
             <Num
@@ -685,6 +741,23 @@ export function OutputFieldsEditor({
                 })
               }
             />
+          ) : key === 'resolution' ? (
+            <Field key={key} label="Resolution">
+              <input
+                className="input"
+                list="video-resolutions"
+                placeholder="Not applicable"
+                value={item.specifications.resolution ?? ''}
+                onChange={(e) =>
+                  edit({
+                    specifications: {
+                      ...item.specifications,
+                      resolution: e.target.value || undefined,
+                    },
+                  })
+                }
+              />
+            </Field>
           ) : (
             <Text
               key={key}
@@ -701,14 +774,19 @@ export function OutputFieldsEditor({
             />
           ),
         )}
-        <Num
-          label="Gallery access days after delivery"
-          value={item.galleryAccessDays}
-          min={1}
-          max={3650}
-          optional
-          change={(galleryAccessDays) => edit({ galleryAccessDays })}
-        />
+        {(item.galleryAccessDays !== undefined ||
+          !['Album', 'Physical media', 'Raw media', 'Film'].includes(
+            item.category ?? '',
+          )) && (
+          <Num
+            label="Gallery access days after delivery"
+            value={item.galleryAccessDays}
+            min={1}
+            max={3650}
+            optional
+            change={(galleryAccessDays) => edit({ galleryAccessDays })}
+          />
+        )}
         <Num
           label="Studio retention days after delivery"
           value={item.retentionDays}
@@ -724,7 +802,7 @@ export function OutputFieldsEditor({
         change={(dependencies) => edit({ dependencies })}
       />
       <Text
-        label="Deliverable notes"
+        label="Private deliverable notes"
         value={item.notes}
         change={(notes) => edit({ notes })}
       />
@@ -748,6 +826,8 @@ export function DeliverableFields({
         ...scope.deliverables,
         {
           ...(master?.defaults ?? emptyOutput()),
+          category: master?.category,
+          description: master?.defaults.description,
           id: uid(),
           name: master?.name ?? '',
           master: entry && reference(entry),
@@ -757,6 +837,10 @@ export function DeliverableFields({
   }
   return (
     <Section title="Structured deliverables">
+      <datalist id="video-resolutions">
+        <option value="4K UHD" />
+        <option value="Full HD" />
+      </datalist>
       {scope.deliverables.map((item, index) => {
         const edit = (patch: Partial<Delivery>) =>
           set({ deliverables: changeRow(scope.deliverables, item.id, patch) });
@@ -775,16 +859,72 @@ export function DeliverableFields({
                 required
                 change={(name) => edit({ name })}
               />
-              <EventChoice
-                value={item.eventId}
-                events={scope.events}
-                change={(eventId) => edit({ eventId })}
+              <Text
+                label="Deliverable category"
+                value={item.category ?? ''}
+                change={(category) => edit({ category })}
               />
+              <Choice
+                label="Function coverage"
+                value={item.coverageMode ?? (item.eventId ? 'selected' : '')}
+                choices={
+                  [
+                    ['', 'Not specified'],
+                    ['all', 'All booked functions'],
+                    ['selected', 'Selected functions'],
+                    ['combined', 'Combined coverage'],
+                  ] as const
+                }
+                change={(mode) =>
+                  edit({
+                    coverageMode: mode || undefined,
+                    eventId: undefined,
+                    eventIds: undefined,
+                  })
+                }
+              />
+              {(item.coverageMode === 'selected' || item.eventId) && (
+                <fieldset>
+                  <legend>Functions</legend>
+                  {scope.events.map((e) => {
+                    const ids =
+                      item.eventIds ?? (item.eventId ? [item.eventId] : []);
+                    return (
+                      <label className="block py-1" key={e.id}>
+                        <input
+                          type="checkbox"
+                          checked={ids.includes(e.id)}
+                          onChange={(ev) =>
+                            edit({
+                              eventId: undefined,
+                              coverageMode: 'selected',
+                              eventIds: ev.target.checked
+                                ? [...ids, e.id]
+                                : ids.filter((id) => id !== e.id),
+                            })
+                          }
+                        />{' '}
+                        {e.name} · {e.date}
+                      </label>
+                    );
+                  })}
+                </fieldset>
+              )}
             </div>
             <OutputFieldsEditor
               item={item}
               edit={edit}
-              fields={master?.kind === 'deliverable' ? master.fields : specKeys}
+              fields={
+                master?.kind === 'deliverable'
+                  ? master.fields
+                  : suggestedFields(item.category).concat(
+                      specKeys.filter(
+                        (k) =>
+                          item.specifications[k] !== undefined &&
+                          !suggestedFields(item.category).includes(k),
+                      ),
+                    )
+              }
             />
             <DueFields
               due={item.deadline}
@@ -816,6 +956,16 @@ export function DeliverableFields({
         kind="deliverable"
         choose={add}
       />
+      <StarterPicker
+        choose={(starter) =>
+          set({
+            deliverables: [
+              ...scope.deliverables,
+              { ...emptyOutput(), ...starter, id: uid() },
+            ],
+          })
+        }
+      />
       <SmallButton action={() => add()}>Add custom deliverable</SmallButton>
     </Section>
   );
@@ -845,10 +995,11 @@ export function PriceFields({
         {
           id: uid(),
           name: service?.name ?? '',
-          state: 'extra',
+          state: service ? 'optional' : 'extra',
           quantity: 1,
           unit: service?.unit ?? 'item',
           unitPaise: service?.unitPaise ?? 0,
+          ...(service && serviceLine(service)),
           master: entry && reference(entry),
         },
       ],
@@ -876,99 +1027,124 @@ export function PriceFields({
         return (
           <fieldset className="structured-row" key={line.id}>
             <legend>Price line {index + 1}</legend>
-            <div className="structured-grid">
-              <Text
-                label="Price line name"
-                value={line.name}
-                required
-                change={(name) => edit({ name })}
-              />
-              <Choice
-                label="Charge treatment"
-                value={line.state}
-                choices={priceStates}
-                change={(state) => edit({ state })}
-              />
-              <Num
-                label="Billable quantity"
-                value={line.quantity}
-                min={1}
-                max={10000}
-                change={(quantity) => edit({ quantity: quantity ?? 0 })}
-              />
-              {!!service?.variants.length && (
-                <Choice
-                  label="Service variant"
-                  value={line.variantId ?? ''}
-                  choices={[
-                    ['', 'Base service'],
-                    ...service.variants.map(
-                      (entry) => [entry.id, entry.name] as const,
-                    ),
-                  ]}
-                  change={(key) => {
-                    const selected = service.variants.find(
-                      (entry) => entry.id === key,
-                    );
-                    edit({
-                      variantId: selected?.id,
-                      name: selected
-                        ? service.name + ' · ' + selected.name
-                        : service.name,
-                      unit: (selected ?? service).unit,
-                      unitPaise: (selected ?? service).unitPaise,
-                      overrideReason: undefined,
-                    });
-                  }}
-                />
-              )}
-              {!line.master || owner ? (
-                <>
-                  <Choice
-                    label="Billing unit"
-                    value={line.unit}
-                    choices={units}
-                    change={(unit) => edit({ unit })}
-                  />
-                  <Paise
-                    label="Unit price"
-                    value={line.unitPaise}
-                    change={(unitPaise) => edit({ unitPaise })}
-                  />
-                </>
-              ) : (
-                <p>
-                  {money(line.unitPaise / 100)} / {line.unit}
-                </p>
-              )}
-              {!!line.master && owner && (
+            <details open={line.state !== 'optional'}>
+              <summary>
+                {line.name || 'New service'} ·{' '}
+                {line.state === 'optional'
+                  ? 'Optional · excluded from total'
+                  : line.state}
+              </summary>
+              <div className="structured-grid">
                 <Text
-                  label="Override reason"
-                  value={line.overrideReason ?? ''}
-                  change={(overrideReason) =>
-                    edit({ overrideReason: overrideReason || undefined })
-                  }
+                  label="Price line name"
+                  value={line.name}
+                  required
+                  change={(name) => edit({ name })}
                 />
-              )}
-              <EventChoice
-                value={line.eventId}
-                change={(eventId) => edit({ eventId })}
-                events={scope.events}
-              />
-              {requirements.length > 0 && (
                 <Choice
-                  label="Linked requirement"
-                  value={line.requirementId ?? ''}
-                  choices={[['', 'None'], ...requirements]}
-                  change={(id) => edit({ requirementId: id || undefined })}
+                  label="Charge treatment"
+                  value={line.state}
+                  choices={line.onRequest ? [priceStates[2]] : priceStates}
+                  change={(state) => edit({ state })}
                 />
-              )}
-            </div>
-            <SmallButton
-              action={() => set({ lines: dropRow(scope.lines, line.id) })}
-            >
-              Remove price line
-            </SmallButton>
+                <Num
+                  label="Billable quantity"
+                  value={line.quantity}
+                  min={1}
+                  max={10000}
+                  change={(quantity) => edit({ quantity: quantity ?? 0 })}
+                />
+                {!!service?.variants.length && (
+                  <Choice
+                    label="Service variant"
+                    value={line.variantId ?? ''}
+                    choices={[
+                      ['', 'Base service'],
+                      ...service.variants.map(
+                        (entry) => [entry.id, entry.name] as const,
+                      ),
+                    ]}
+                    change={(key) => {
+                      const selected = service.variants.find(
+                        (entry) => entry.id === key,
+                      );
+                      edit({
+                        ...serviceLine(service, selected),
+                        state:
+                          selected?.onRequest ||
+                          (!selected && service.onRequest)
+                            ? 'optional'
+                            : line.state,
+                        overrideReason: undefined,
+                      });
+                    }}
+                  />
+                )}
+                {line.onRequest ? (
+                  <p>Price on request</p>
+                ) : !line.master || owner ? (
+                  <>
+                    <Choice
+                      label="Billing unit"
+                      value={line.unit}
+                      choices={units}
+                      change={(unit) => edit({ unit })}
+                    />
+                    <Paise
+                      label="Unit price"
+                      value={line.unitPaise}
+                      change={(unitPaise) => edit({ unitPaise })}
+                    />
+                  </>
+                ) : (
+                  <p>
+                    {money(line.unitPaise / 100)} / {line.unit}
+                  </p>
+                )}
+                {!!line.master && owner && !line.onRequest && (
+                  <Text
+                    label="Override reason"
+                    value={line.overrideReason ?? ''}
+                    change={(overrideReason) =>
+                      edit({ overrideReason: overrideReason || undefined })
+                    }
+                  />
+                )}
+                <Text
+                  label="Client-facing service description"
+                  value={line.description ?? ''}
+                  change={(description) => edit({ description })}
+                />
+                <Text
+                  label="Specifications"
+                  value={line.details ?? ''}
+                  change={(details) => edit({ details })}
+                />
+                <Text
+                  label="Service duration"
+                  value={line.duration ?? ''}
+                  change={(duration) => edit({ duration })}
+                />
+                <EventChoice
+                  value={line.eventId}
+                  change={(eventId) => edit({ eventId })}
+                  events={scope.events}
+                />
+                {requirements.length > 0 && (
+                  <Choice
+                    label="Linked requirement"
+                    value={line.requirementId ?? ''}
+                    choices={[['', 'None'], ...requirements]}
+                    change={(id) => edit({ requirementId: id || undefined })}
+                  />
+                )}
+              </div>
+              <SmallButton
+                action={() => set({ lines: dropRow(scope.lines, line.id) })}
+              >
+                Remove price line
+              </SmallButton>
+            </details>
           </fieldset>
         );
       })}
@@ -1190,6 +1366,28 @@ export function ScopeFields({
       <EventsFields {...{ scope, set, catalog }} />
       <DeliverableFields {...{ scope, set, catalog }} />
       <PriceFields {...{ scope, set, catalog, owner }} />
+      <Section title="Proposal Content">
+        <CatalogPicker
+          label="Apply proposal preset"
+          kind="proposal"
+          catalog={catalog}
+          choose={({ value }) => {
+            if (
+              value.kind === 'proposal' &&
+              (!scope.proposal ||
+                window.confirm(
+                  'Replace the proposal text, links and portfolio selection?',
+                ))
+            )
+              set({ proposal: structuredClone(value.proposal) });
+          }}
+        />
+        <ProposalFields
+          value={scope.proposal ?? emptyProposal()}
+          owner={owner}
+          change={(proposal) => set({ proposal })}
+        />
+      </Section>
       <Section title="Payment schedule">
         <CatalogPicker
           label="Apply payment template"
@@ -1266,10 +1464,16 @@ export function CommercialSummary({
           {scope.lines.map((line) => (
             <li key={line.id}>
               {line.name || 'Unnamed price line'} · {line.quantity} ×{' '}
-              <MoneyText paise={line.unitPaise} /> per {line.unit}
+              {line.onRequest ? (
+                'Price on request'
+              ) : (
+                <>
+                  <MoneyText paise={line.unitPaise} /> per {line.unit}
+                </>
+              )}
               {' · '}
               {priceStates.find(([key]) => key === line.state)?.[1]}
-              {totals && (
+              {totals && !line.onRequest && (
                 <>
                   {' '}
                   ·{' '}

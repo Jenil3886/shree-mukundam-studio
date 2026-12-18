@@ -56,8 +56,10 @@ export function AccessPanel({
 export default function SignIn({
   onAccess,
   expired,
+  revoked = false,
 }: {
   expired: boolean;
+  revoked?: boolean;
   onAccess: (session: OwnerSession) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -106,10 +108,16 @@ export default function SignIn({
       title="Welcome back"
       description="Sign in to your studio workspace"
     >
-      {expired && (
-        <p role="status">
-          Your Studio session ended. Sign in again to continue.
+      {revoked ? (
+        <p role="status" className="studio-feedback studio-feedback-success">
+          Signed out of all devices.
         </p>
+      ) : (
+        expired && (
+          <p role="status">
+            Your Studio session ended. Sign in again to continue.
+          </p>
+        )
       )}
       <form className="stack" onSubmit={submit}>
         <AccessField

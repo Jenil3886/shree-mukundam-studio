@@ -583,6 +583,7 @@ export default function DocumentPreview() {
   const { id } = useParams();
   const { data } = useStudio();
   const d = data.documents.find((d) => d.id === id);
+  const savedPdf = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   if (!d) return <Missing label="Document not found" />;
@@ -681,6 +682,29 @@ export default function DocumentPreview() {
               Save the PDF, then attach it to the client conversation. No
               private Studio link is shared.
             </p>
+            {typeof navigator.share === 'function' &&
+              typeof navigator.canShare === 'function' && (
+                <div key={id} className="grid gap-2">
+                  <label className="grid gap-2">
+                    Choose a saved PDF to share
+                    <input ref={savedPdf} type="file" accept="application/pdf" className="min-w-0 max-w-full" />
+                  </label>
+                  <button type="button" className="btn" onClick={async () => {
+                    const file = savedPdf.current?.files?.[0];
+                    if (!file || file.type !== 'application/pdf' || !navigator.canShare({ files: [file] })) {
+                      setError('Choose a PDF supported by this device.');
+                      return;
+                    }
+                    setError('');
+                    try {
+                      await navigator.share({ files: [file] });
+                    } catch (cause) {
+                      if (!(cause instanceof DOMException && cause.name === 'AbortError'))
+                        setError('Could not open sharing. Attach the saved PDF manually.');
+                    }
+                  }}>Share selected PDF</button>
+                </div>
+              )}
             <a
               className="btn"
               target="_blank"

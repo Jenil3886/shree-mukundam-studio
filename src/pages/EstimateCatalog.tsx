@@ -1,14 +1,18 @@
 import './structured-estimate.css';
+import { PhotoPicker, ProposalFields } from '../components/ProposalFields';
+import { emptyProposal, presets } from '../data/structuredEstimate';
 import { useEffect, useState } from 'react';
 import { Button } from '../components/controls/Fields';
 import { Panel } from '../components/ui';
 import { Tabs } from '../components/controls/Fields';
 import {
   Choice,
+  StarterPicker,
   ClauseFields,
   DateField,
   MilestoneFields,
   OutputFieldsEditor,
+  Num,
   Paise,
   ScopeFields,
   Section,
@@ -22,6 +26,7 @@ import {
   emptyOutput,
   emptyScope,
   specKeys,
+  suggestedFields,
   structuredRequest,
   units,
   type Catalog,
@@ -32,6 +37,7 @@ import {
 import { useWriteKey } from './StructuredEstimates';
 
 const kinds: Record<Kind, string> = {
+  proposal: 'Proposal content',
   service: 'Services and add-ons',
   equipment: 'Equipment types',
   deliverable: 'Deliverable definitions',
@@ -42,6 +48,8 @@ const kinds: Record<Kind, string> = {
 function blank(kind: Kind): Catalog {
   const common = { name: '', category: '', description: '', archived: false };
   switch (kind) {
+    case 'proposal':
+      return { ...common, kind, proposal: emptyProposal(), preset: 'Custom' };
     case 'service':
       return { ...common, kind, unit: 'item', unitPaise: 0, variants: [] };
     case 'equipment':
@@ -150,11 +158,104 @@ function CatalogEditor({
           />
         </div>
         <Text
-          label="Description"
+          label="Catalogue description"
           value={item.description}
           change={(description) => setMeta({ description })}
           multiline
         />
+        {item.kind === 'proposal' && (
+          <>
+            <Choice
+              label="Preset"
+              choices={presets}
+              value={item.preset}
+              change={(preset) => setItem({ ...item, preset })}
+            />
+            <p className="text-muted">
+              Studio default loads in new proposals. Named presets are applied
+              on request. Existing revisions stay unchanged.
+            </p>
+            <ProposalFields
+              owner
+              initiallyPreview={!!entry}
+              value={item.proposal}
+              change={(proposal) => setItem({ ...item, proposal })}
+            />
+          </>
+        )}
+        {item.kind === 'service' && (
+          <>
+            <Text
+              label="Client-facing description"
+              multiline
+              value={item.clientDescription ?? ''}
+              change={(clientDescription) =>
+                setItem({ ...item, clientDescription })
+              }
+            />
+            <label>
+              <input
+                type="checkbox"
+                checked={!!item.includeByDefault}
+                onChange={(e) =>
+                  setItem({ ...item, includeByDefault: e.target.checked })
+                }
+              />{' '}
+              List as optional in new proposals (all variants if present)
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={!!item.onRequest}
+                onChange={(e) =>
+                  setItem({
+                    ...item,
+                    onRequest: e.target.checked,
+                    unitPaise: 0,
+                  })
+                }
+              />{' '}
+              Price on request · clears base price
+            </label>
+            <div className="structured-grid">
+              <Num
+                label="Display order"
+                value={item.displayOrder ?? 0}
+                max={9999}
+                change={(displayOrder) => setItem({ ...item, displayOrder })}
+              />
+              <Text
+                label="Duration"
+                value={item.duration ?? ''}
+                change={(duration) => setItem({ ...item, duration })}
+              />
+              <Text
+                label="Service specifications"
+                value={item.details ?? ''}
+                change={(details) => setItem({ ...item, details })}
+              />
+            </div>
+            {item.photo ? (
+              <div>
+                <img src={item.photo.jpeg} alt={item.name} className="h-24" />
+                <SmallButton
+                  action={() => setItem({ ...item, photo: undefined })}
+                >
+                  Remove photo
+                </SmallButton>
+              </div>
+            ) : (
+              <PhotoPicker
+                add={(photo) =>
+                  setItem({
+                    ...item,
+                    photo: { ...photo, alt: item.name || 'Service' },
+                  })
+                }
+              />
+            )}
+          </>
+        )}
         {item.kind === 'service' && (
           <div className="structured-grid">
             <Choice
@@ -163,11 +264,13 @@ function CatalogEditor({
               choices={units}
               change={(unit) => setItem({ ...item, unit })}
             />
-            <Paise
-              label="Default selling price"
-              value={item.unitPaise}
-              change={(unitPaise) => setItem({ ...item, unitPaise })}
-            />
+            {!item.onRequest && (
+              <Paise
+                label="Default selling price"
+                value={item.unitPaise}
+                change={(unitPaise) => setItem({ ...item, unitPaise })}
+              />
+            )}
             {cost !== undefined && (
               <Text
                 label="Internal cost reference · Owner only"
@@ -209,18 +312,48 @@ function CatalogEditor({
                       })
                     }
                   />
-                  <Paise
-                    label="Variant selling price"
-                    value={variant.unitPaise}
-                    change={(unitPaise) =>
+                  <Text
+                    label="Variant duration"
+                    value={variant.duration ?? ''}
+                    change={(duration) =>
                       setItem({
                         ...item,
                         variants: changeRow(item.variants, variant.id, {
-                          unitPaise,
+                          duration,
                         }),
                       })
                     }
                   />
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!!variant.onRequest}
+                      onChange={(e) =>
+                        setItem({
+                          ...item,
+                          variants: changeRow(item.variants, variant.id, {
+                            onRequest: e.target.checked,
+                            unitPaise: 0,
+                          }),
+                        })
+                      }
+                    />{' '}
+                    Price on request · clears variant price
+                  </label>
+                  {!variant.onRequest && (
+                    <Paise
+                      label="Variant selling price"
+                      value={variant.unitPaise}
+                      change={(unitPaise) =>
+                        setItem({
+                          ...item,
+                          variants: changeRow(item.variants, variant.id, {
+                            unitPaise,
+                          }),
+                        })
+                      }
+                    />
+                  )}
                   <Text
                     label="Variant specifications"
                     value={variant.specifications}
@@ -332,6 +465,23 @@ function CatalogEditor({
         )}
         {item.kind === 'deliverable' && (
           <Section title="Deliverable fields and defaults" expanded>
+            <datalist id="video-resolutions">
+              <option value="4K UHD" />
+              <option value="Full HD" />
+            </datalist>
+            {!entry && !item.name && (
+              <StarterPicker
+                choose={({ name, unit, category }) =>
+                  setItem({
+                    ...item,
+                    name,
+                    category,
+                    fields: suggestedFields(category),
+                    defaults: { ...item.defaults, unit, category },
+                  })
+                }
+              />
+            )}
             <div className="structured-actions">
               {specKeys.map((field) => (
                 <label key={field}>
@@ -359,7 +509,7 @@ function CatalogEditor({
             </div>
             <OutputFieldsEditor
               fields={item.fields}
-              item={item.defaults}
+              item={{ ...item.defaults, category: item.category }}
               edit={(patch) =>
                 setItem({ ...item, defaults: { ...item.defaults, ...patch } })
               }
@@ -407,15 +557,19 @@ function CatalogEditor({
           </p>
         )}
         <Button className="btn primary">
-          {entry ? 'Save catalogue revision' : 'Create catalogue record'}
+          {busy
+            ? 'Saving…'
+            : entry
+              ? 'Save catalogue revision'
+              : 'Create catalogue record'}
         </Button>
       </fieldset>
     </form>
   );
 }
 
-export function EstimateCatalog() {
-  const [kind, setKind] = useState<Kind>('service');
+export function EstimateCatalog({ initial = 'service' }: { initial?: Kind }) {
+  const [kind, setKind] = useState<Kind>(initial);
   const [selection, setSelection] = useState('');
   const [generation, reload] = useState(0);
   const [catalog, setCatalog] = useState<CatalogEntry[]>();

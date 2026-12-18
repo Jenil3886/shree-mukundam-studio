@@ -1,9 +1,10 @@
+import { FilterBar, range } from '../components/FilterBar';
 import { Link, useSearchParams } from 'react-router-dom';
 import { BusinessActivity } from './Operations';
 import { useState, useEffect } from 'react';
 import { Dialog } from '../components/ui';
-import { Button, Input } from '../components/controls/Fields';
-import { DatePicker, Option, Select } from '../components/controls';
+import { Button } from '../components/controls/Fields';
+import { Option, Select } from '../components/controls';
 import Icon from '../components/WorkspaceIcon';
 import { studioRequest } from '../data/api';
 import './activity.css';
@@ -200,7 +201,7 @@ export default function ActivityLog() {
 }
 function SecurityLog() {
   const [filters, setFilters] = useState(defaults);
-  const [search, setSearch] = useState('');
+
   const [selected, select] = useState<Activity>();
   const [revision, refresh] = useState(0);
   const [response, save] = useState<{
@@ -218,17 +219,8 @@ function SecurityLog() {
   const update = (patch: Partial<typeof defaults>) =>
     setFilters((prev) => ({ ...prev, page: 1, ...patch }));
   function clear() {
-    setSearch('');
     setFilters({ ...defaults, size });
   }
-  useEffect(() => {
-    if (search.trim() === q) return;
-    const timer = setTimeout(
-      () => setFilters((prev) => ({ ...prev, q: search.trim(), page: 1 })),
-      300,
-    );
-    return () => clearTimeout(timer);
-  }, [search, q]);
   useEffect(() => {
     const controller = new AbortController();
     studioRequest<Results>(url, undefined, controller.signal)
@@ -274,66 +266,36 @@ function SecurityLog() {
         aria-label="Activity records"
         className="min-w-0 rounded-lg border border-line bg-surface"
       >
-        <div className="activity-tools">
-          <div className="relative col-span-2">
-            <span className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted">
-              <Icon name="search" />
-            </span>
-            <Input
-              type="search"
-              aria-label="Search activities"
-              placeholder="Search name, email or activity"
-              className="pl-9"
-              maxLength={100}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-          <Select
-            aria-label="Activity type"
-            value={action}
-            onValueChange={(action) => update({ action })}
-          >
-            <Option value="">All activities</Option>
-            {data?.types.map((t) => (
-              <Option key={t.value} value={t.value}>
-                {t.title}
-              </Option>
-            ))}
-          </Select>
-          <Select
-            aria-label="Status"
-            value={status}
-            onValueChange={(status) => update({ status })}
-          >
-            <Option value="">All statuses</Option>
-            <Option value="success">Success</Option>
-            <Option value="failure">Failed</Option>
-          </Select>
-          <DatePicker
-            aria-label="From date"
-            placeholder="From date"
-            value={from}
-            max={to || undefined}
-            onValueChange={(from) => update({ from })}
+        <div className="p-3">
+          <FilterBar
+            label="Search activities"
+            placeholder="Search name, email or activity"
+            maxLength={100}
+            values={{ q, action, status, from, to }}
+            onChange={update}
+            fields={[
+              {
+                key: 'action',
+                label: 'Activity type',
+                options: data?.types.map((t) => ({
+                  value: t.value,
+                  label: t.title,
+                })),
+              },
+              {
+                key: 'status',
+                label: 'Status',
+                options: [
+                  { value: 'success', label: 'Success' },
+                  { value: 'failure', label: 'Failed' },
+                ],
+              },
+              ...range(),
+            ]}
           />
-          <DatePicker
-            aria-label="To date"
-            placeholder="To date"
-            value={to}
-            min={from || undefined}
-            onValueChange={(to) => update({ to })}
-          />
-          <Button
-            className="min-h-9 whitespace-nowrap px-1 text-sm font-medium text-accent hover:underline disabled:text-muted"
-            disabled={!filtered && !search}
-            onClick={clear}
-          >
-            Clear all
-          </Button>
         </div>
         <div aria-busy={loading} className="relative border-t border-line">
-          {loading && !data ? (
+          {loading ? (
             <div
               aria-label="Loading activities"
               className="grid gap-3 p-4 motion-safe:animate-pulse"
