@@ -60,6 +60,7 @@ export type Schedule = {
     name: string;
     active: boolean;
     roles: string[];
+    skills?: string[];
     unavailable: { from: string; to: string }[];
   }[];
 };

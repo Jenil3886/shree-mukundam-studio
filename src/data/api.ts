@@ -39,10 +39,19 @@ export function photoRequest<T>(path = '', options?: RequestInit): Promise<T> {
 }
 
 export interface OwnerSession {
+  memberId?: string;
+  profile?: {
+    firstName: string;
+    lastName?: string;
+    mobile?: string;
+    designation?: string;
+    about?: string;
+  };
   authenticated: true;
   email: string;
   draftOwner?: string;
   name?: string;
+  photo?: string;
   role: 'owner' | 'manager' | 'editor' | 'portfolio-editor';
   permissions?: string[];
   expiresAt: string;

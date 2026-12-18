@@ -1,6 +1,15 @@
+import {
+  FilterBar,
+  choice,
+  namedChoice,
+  range,
+  updateQuery,
+} from '../components/FilterBar';
+import { useAccount } from '../data/account';
+import { Avatar } from '../components/ProfileMenu';
 import TeamPayments from './TeamPayments';
 import { hasEventTimes, scheduleLabel } from '../data/model';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useRef, useState, type FormEvent } from 'react';
 import {
   Link,
@@ -32,7 +41,7 @@ import {
   Button,
   Textarea,
 } from '../components/controls/Fields';
-import { Option, Select, Combobox, DatePicker } from '../components/controls';
+import { Option, Select, Combobox } from '../components/controls';
 
 import './assignments.css';
 
@@ -55,6 +64,31 @@ const views = [
   'Completed',
   'Unassigned',
 ];
+function AssignmentMember({
+  item,
+}: {
+  item: { memberId?: string; memberName?: string };
+}) {
+  const { session } = useAccount();
+  if (!session.memberId || session.memberId !== item.memberId)
+    return <>{item.memberName || 'Unassigned'}</>;
+  return (
+    <span className="inline-flex max-w-full items-center gap-2 align-middle">
+      <Avatar small />
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {session.name || item.memberName}
+        {session.name &&
+          item.memberName &&
+          session.name !== item.memberName && (
+            <small className="block font-normal text-muted">
+              Roster · {item.memberName}
+            </small>
+          )}
+      </span>
+    </span>
+  );
+}
+
 function Badge({ value }: { value: string }) {
   const style =
     value === 'Vacant'
@@ -190,7 +224,8 @@ function Plan({
   const options = [
     ...new Set([
       ...professions,
-      ...(schedule?.members.flatMap((m) => m.roles) || []),
+      ...(schedule?.members.flatMap((m) => [...m.roles, ...(m.skills || [])]) ||
+        []),
       ...(item ? [item.role] : []),
     ]),
   ];
@@ -350,7 +385,11 @@ function Plan({
           </Field>
         )}
         {candidate && (
-          <p className="text-xs text-muted">{candidate.roles.join(' · ')}</p>
+          <p className="text-xs text-muted">
+            {[
+              ...new Set([...candidate.roles, ...(candidate.skills || [])]),
+            ].join(' · ')}
+          </p>
         )}
         {mode === 'replace' &&
           item?.status === 'Submitted' &&
@@ -533,7 +572,10 @@ export function Crew({
             to={'/assignments/' + a._id}
           >
             <div>
-              <strong>{a.memberName || 'Unassigned'}</strong> · {a.role}
+              <strong>
+                <AssignmentMember item={a} />
+              </strong>{' '}
+              · {a.role}
               <p className="text-xs text-muted">
                 {!scope.eventId &&
                   a.scope.kind === 'booking' &&
@@ -570,6 +612,7 @@ export function Crew({
 }
 
 export function AssignmentDetails() {
+  const { state } = useLocation();
   const { id } = useParams(),
     nav = useNavigate();
   const {
@@ -584,6 +627,7 @@ export function AssignmentDetails() {
     return (
       <Navigate
         replace
+        state={state}
         to={'/delivery/' + a.scope.projectId + '?tab=Assignments'}
       />
     );
@@ -618,7 +662,10 @@ export function AssignmentDetails() {
     .join('\n');
   return (
     <div className="stack min-w-0 [overflow-wrap:anywhere]">
-      <Link to="/assignments" className="text-accent">
+      <Link
+        to={{ pathname: '/assignments', search: state?.assignmentQuery || '' }}
+        className="text-accent"
+      >
         ← Work Assignments
       </Link>
       <header className="flex flex-wrap items-center justify-between gap-2">
@@ -652,7 +699,7 @@ export function AssignmentDetails() {
               className="font-semibold text-accent"
               to={'/team-members/' + a.memberId}
             >
-              {a.memberName} ↗
+              <AssignmentMember item={a} /> ↗
             </Link>
           ) : (
             <span>Unassigned</span>
@@ -791,7 +838,7 @@ export default function Assignments() {
     nav = useNavigate();
   const projects = useProjects(),
     { data } = useStudio();
-  const search = useRef<HTMLFormElement>(null);
+
   const [open, show] = useState(false);
   const get = (k: string) => params.get(k) || '';
   const page = Number(get('page') || 1),
@@ -807,33 +854,29 @@ export default function Assignments() {
     roles: string[];
     projects: { id: string; title: string }[];
   }>('assignments?' + params);
-  const change = (k: string, v: string) => {
-    const next = new URLSearchParams(params);
-    next.delete('page');
-    if (k === 'projectId') next.delete('eventId');
-    if (k === 'view') next.delete('status');
-    if (k === 'status') next.delete('view');
-    if (v) next.set(k, v);
-    else next.delete(k);
+  function apply(patch: Record<string, string>) {
+    const next = updateQuery(params, patch);
+    if ('projectId' in patch && patch.projectId !== get('projectId'))
+      next.delete('eventId');
+    if ('view' in patch) next.delete('status');
+    if (patch.status) next.delete('view');
     set(next, { replace: true });
-  };
-  const options = (
-    label: string,
-    k: string,
-    values: string[],
-    titles?: string[],
-  ) => (
-    <Field label={label}>
-      <Combobox value={get(k)} onValueChange={(v) => change(k, v)}>
-        <Option value="">All</Option>
-        {values.map((v, i) => (
-          <Option key={v} value={v}>
-            {titles?.[i] || v}
-          </Option>
-        ))}
-      </Combobox>
-    </Field>
+  }
+  const change = (key: string, value: string) => apply({ [key]: value });
+  const projectOptions = new Map(
+    [...projects, ...(list?.projects || [])].map((p) => [p.id, p.title]),
   );
+  const filtered = [
+    'q',
+    'memberId',
+    'projectId',
+    'role',
+    'status',
+    'from',
+    'to',
+    'kind',
+    'eventId',
+  ].some((k) => get(k));
   const team = data.settings.team;
   const booking = data.bookings.find(
     (b) => b.id === get('projectId') && crewTotal(b.events),
@@ -865,7 +908,11 @@ export default function Assignments() {
         <Plan
           mode="create"
           close={() => show(false)}
-          done={(id) => nav('/assignments/' + id)}
+          done={(id) =>
+            nav('/assignments/' + id, {
+              state: { assignmentQuery: params.toString() },
+            })
+          }
         />
       )}
       <div className="flex flex-wrap gap-1 border-b border-line pb-2">
@@ -881,89 +928,51 @@ export default function Assignments() {
           </button>
         ))}
       </div>
-      <section className="panel">
-        <div className="flex flex-wrap items-end gap-3">
-          <form
-            ref={search}
-            className="min-w-0 grow"
-            onSubmit={(e) => {
-              e.preventDefault();
-              change(
-                'q',
-                String(new FormData(e.currentTarget).get('q') || '').trim(),
-              );
-            }}
-          >
-            <Field label="Search assignments">
-              <Input
-                key={get('q')}
-                type="search"
-                name="q"
-                maxLength={100}
-                defaultValue={get('q')}
-                placeholder="Project, person, role or venue"
-                onChange={(e) => {
-                  if (!e.target.value && get('q')) change('q', '');
-                }}
-              />
-            </Field>
-          </form>
-          <Button onClick={() => search.current?.requestSubmit()}>
-            Search
-          </Button>
-          {params.size > 0 && (
-            <Button onClick={() => set({})}>Clear all</Button>
-          )}
-        </div>
-        <details
-          className="mt-3"
-          open={
-            [
-              'memberId',
-              'projectId',
-              'role',
-              'status',
-              'from',
-              'to',
-              'kind',
-            ].some((k) => get(k)) || undefined
-          }
-        >
-          <summary className="cursor-pointer font-medium text-accent">
-            Filters
-          </summary>
-          <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,175px),1fr))] gap-3">
-            {options(
-              'Member',
-              'memberId',
-              team.map((m) => m.id),
-              team.map((m) => m.name),
-            )}
-            {options(
-              'Project',
-              'projectId',
-              [...projects, ...(list?.projects || [])].map((p) => p.id),
-              [...projects, ...(list?.projects || [])].map((p) => p.title),
-            )}
-            {options('Role', 'role', list?.roles || [])}
-            {options('Status', 'status', states)}
-            {options(
-              'Work type',
-              'kind',
-              ['booking', 'shoot', 'editing'],
-              ['Booking', 'Standalone shoot', 'Editing'],
-            )}
-            {['from', 'to'].map((k) => (
-              <Field key={k} label={k === 'from' ? 'From' : 'To'}>
-                <DatePicker
-                  value={get(k)}
-                  onValueChange={(v) => change(k, v)}
-                />
-              </Field>
-            ))}
-          </div>
-        </details>
-      </section>
+      <FilterBar
+        label="Search assignments"
+        placeholder="Search assignments"
+        maxLength={100}
+        values={Object.fromEntries(params)}
+        onChange={apply}
+        fields={[
+          namedChoice('memberId', 'Member', team),
+          choice(
+            'projectId',
+            'Project',
+            [...projectOptions.keys()],
+            (id) => projectOptions.get(id)!,
+            true,
+          ),
+          choice(
+            'role',
+            'Role / Required Skill',
+            list?.roles || [],
+            undefined,
+            true,
+          ),
+          choice('status', 'Status', states),
+          choice('kind', 'Work type', ['booking', 'shoot', 'editing'], (k) =>
+            k === 'shoot'
+              ? 'Standalone shoot'
+              : k === 'editing'
+                ? 'Editing'
+                : 'Booking',
+          ),
+          ...range(),
+          ...(get('eventId')
+            ? [
+                {
+                  key: 'eventId',
+                  label: 'Event',
+                  hidden: true,
+                  options: projects.flatMap((p) =>
+                    p.events.map((e) => ({ value: e.id, label: e.name })),
+                  ),
+                },
+              ]
+            : []),
+        ]}
+      />
       <section className="overflow-hidden rounded-lg border border-line bg-surface">
         <div className="work-row work-labels">
           <span>Project / scope</span>
@@ -972,10 +981,14 @@ export default function Assignments() {
           <span>Status</span>
         </div>
         {loading || error || !list ? (
-          <Pending error={error} reload={reload} />
+          <Pending error={loading ? undefined : error} reload={reload} />
         ) : !list.total ? (
           <p className="p-6 text-center text-muted">
-            No assignments in this view.
+            {filtered
+              ? 'No assignments match your search or filters.'
+              : get('view')
+                ? 'No assignments in this view.'
+                : 'No assignments yet.'}
           </p>
         ) : (
           list.items.map((a) => {
@@ -984,6 +997,7 @@ export default function Assignments() {
                 <Link
                   className="work-row border-t border-line hover:bg-surface-muted"
                   key={a._id}
+                  state={{ assignmentQuery: params.toString() }}
                   to={'/delivery/' + a.scope.projectId + '?tab=Assignments'}
                 >
                   <div>
@@ -991,7 +1005,9 @@ export default function Assignments() {
                     <p>Editing · {a.editing.name}</p>
                   </div>
                   <div>
-                    <strong>{a.memberName}</strong>
+                    <strong>
+                      <AssignmentMember item={a} />
+                    </strong>
                     <p>{a.role}</p>
                   </div>
                   <div>
@@ -1018,6 +1034,7 @@ export default function Assignments() {
               <Link
                 key={a._id}
                 className="work-row border-t border-line hover:bg-surface-muted focus-visible:outline-offset-[-2px]"
+                state={{ assignmentQuery: params.toString() }}
                 to={'/assignments/' + a._id}
               >
                 <div>
@@ -1039,7 +1056,7 @@ export default function Assignments() {
                 </div>
                 <div>
                   <strong className={!a.memberId ? 'text-accent' : ''}>
-                    {a.memberName || 'Unassigned'}
+                    <AssignmentMember item={a} />
                   </strong>
                   <p>{a.role}</p>
                 </div>
@@ -1057,7 +1074,7 @@ export default function Assignments() {
         )}
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3 text-sm text-muted">
           <span>
-            {list?.total ?? '…'}{' '}
+            {loading ? '…' : (list?.total ?? '…')}{' '}
             {list?.total === 1 ? 'assignment' : 'assignments'}
           </span>
           <div className="flex items-center gap-2">
@@ -1073,14 +1090,14 @@ export default function Assignments() {
               ))}
             </Select>
             <Button
-              disabled={page <= 1}
+              disabled={loading || page <= 1}
               onClick={() => change('page', String(page - 1))}
             >
               Previous
             </Button>
             {page}
             <Button
-              disabled={page * size >= (list?.total || 0)}
+              disabled={loading || page * size >= (list?.total || 0)}
               onClick={() => change('page', String(page + 1))}
             >
               Next

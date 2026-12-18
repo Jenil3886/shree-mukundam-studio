@@ -39,6 +39,7 @@ import { crewTextRows, crewTotal } from '../data/crew';
 import { studioBrand, uid, type Client, type Quote } from '../data/model';
 import { useStudio } from '../data/store';
 import {
+  proposalDefaults,
   copyScope,
   costKinds,
   emptyEvent,
@@ -151,8 +152,21 @@ function DeliverableOutline({ scope }: { scope: Scope }) {
         <li key={item.id}>
           {item.quantity} {item.unit} · {item.name || 'Unnamed deliverable'}
           {' · '}
-          {scope.events.find((event) => event.id === item.eventId)?.name ||
-            'Complete booking'}
+          {item.coverageMode === 'selected'
+            ? scope.events
+                .filter((e) => item.eventIds?.includes(e.id))
+                .map((e) => e.name)
+                .join(', ')
+            : item.coverageMode === 'combined'
+              ? 'Combined coverage'
+              : item.coverageMode === 'all'
+                ? 'All booked functions'
+                : scope.events.find((e) => e.id === item.eventId)?.name}
+          <div>
+            {[item.description, item.editingStyle, item.aspectRatio]
+              .filter(Boolean)
+              .join(' · ')}
+          </div>
           {Object.entries(item.specifications).map(
             ([key, value]) => ' · ' + key + ' ' + value,
           )}
@@ -287,6 +301,7 @@ function EstimateForm({
         ? { ...saved.estimate, change: '' }
         : {
             ...emptyScope(),
+            ...proposalDefaults(catalog),
             title: lead?.shoot?.category ?? '',
             change: '',
             events: [
@@ -726,8 +741,23 @@ function EstimateForm({
                 <div className="structured-actions">
                   <SmallButton
                     action={() => {
+                      const next = copyScope(template.scope);
                       patch({
-                        ...copyScope(template.scope),
+                        ...next,
+                        lines: [
+                          ...next.lines,
+                          ...estimate.lines.filter(
+                            (l) =>
+                              l.state === 'optional' &&
+                              !l.eventId &&
+                              !l.requirementId &&
+                              !template.scope.lines.some(
+                                (t) =>
+                                  t.master?.id === l.master?.id &&
+                                  t.variantId === l.variantId,
+                              ),
+                          ),
+                        ],
                         package: reference(selectedPackage),
                       });
                       setSelectedPackage(undefined);

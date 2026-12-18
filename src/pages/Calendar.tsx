@@ -2,11 +2,11 @@ import { onMilestone } from '../data/model';
 import { BookingOperations } from './BookingOperations';
 import { Crew } from './Assignments';
 import { useQuery, businessDay } from '../data/directory';
-import { crewText, covers, type Schedule } from '../data/work';
-import { monthDays, weekdays } from '../data/calendar';
+import { crewText, covers, current, type Schedule } from '../data/work';
+import { FilterBar, namedChoice } from '../components/FilterBar';
+import { MonthNavigation, ShootMonth, type CalendarEntry } from './ShootMonth';
 import { Checkbox, Button, Input } from '../components/controls/Fields';
 import {
-  MonthPicker,
   Combobox,
   Option,
   DatePicker,
@@ -146,9 +146,10 @@ export function Calendar() {
   const { data, run } = useStudio();
   const nav = useNavigate();
   const [add, setAdd] = useState(false);
-  const [month, setMonth] = useState(businessDay().slice(0, 7));
-  const [member, setMember] = useState(''),
-    [kind, setKind] = useState('');
+  const [date, selectDate] = useState(businessDay);
+  const month = date.slice(0, 7);
+  const [filters, setFilters] = useState({ member: '', kind: '' });
+  const { member, kind } = filters;
   const schedule = useQuery<Schedule>('assignments/schedule?month=' + month);
   const items = schedule.data?.items || [];
   const selected = data.settings.team.find((m) => m.id === member);
@@ -250,55 +251,70 @@ export function Calendar() {
       .filter((b) => (inMonth(a) || inMonth(b)) && overlap(a, b))
       .map((b) => [a, b] as const),
   );
+  function entriesFor(day: string): CalendarEntry[] {
+    return [
+      ...payments
+        .filter((m) => m.due === day)
+        .map((m) => ({
+          url: '/bookings/' + m.booking + '?tab=payments',
+          title: m.label + ' due',
+        })),
+      ...early.filter((e) => e.day === day),
+      ...away
+        .filter((t) => t.from <= day && t.to >= day)
+        .map((t) => ({
+          url: '/team-members/' + t.id,
+          title: t.name + ' · Off',
+          schedule: dateLabel(t.from) + ' – ' + dateLabel(t.to),
+        })),
+      ...due
+        .filter((d) => d.due === day)
+        .map((d) => ({
+          url: '/delivery/' + d.job,
+          title: d.name + ' due · ' + d.owner,
+        })),
+      ...shoots
+        .filter(
+          (e) =>
+            day >= e.date &&
+            day <= (e.endDate || e.date) &&
+            !(hasEventTimes(e) && e.endDate === day && e.end === '00:00'),
+        )
+        .map((e) => {
+          const detail = description(e);
+          const assignments = items.filter(
+            (a) => current(a) && covers(a, e.id),
+          );
+          return {
+            url: '/calendar/' + e.id,
+            title: e.name,
+            time: e.date === day ? e.start : 'Continues',
+            detail,
+            schedule: [scheduleLabel(e), e.venue].filter(Boolean).join(' · '),
+            warning:
+              !!schedule.error ||
+              (!schedule.loading &&
+                ((!e.crew.length && !assignments.length) ||
+                  assignments.some((a) => !a.memberName))),
+          };
+        }),
+    ];
+  }
   return (
     <>
-      <Heading
-        title="Shoot Calendar"
-        eyebrow="Schedule & Crew"
-        actions={
-          <>
-            <Button
-              type="button"
-              className="btn primary"
-              onClick={() => setAdd(true)}
-            >
-              Add Shoot
-            </Button>{' '}
-            <Field label="Month">
-              <MonthPicker
-                required
-
-                value={month}
-                onValueChange={(selectedValue) => {
-                  if (selectedValue) setMonth(selectedValue);
-                }}
-              />
-            </Field>
-          </>
-        }
-      />
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
-        <Field label="Member">
-          <Combobox value={member} onValueChange={setMember}>
-            <Option value="">All members</Option>
-            {data.settings.team.map((m) => (
-              <Option key={m.id} value={m.id}>
-                {m.name}
-              </Option>
-            ))}
-          </Combobox>
-        </Field>
-        <Field label="Work type">
-          <Combobox value={kind} onValueChange={setKind}>
-            <Option value="">All work</Option>
-            <Option value="booking">Booking</Option>
-            <Option value="shoot">Standalone shoot</Option>
-            <Option value="delivery">Editing deadlines</Option>
-            <Option value="away">Time off</Option>
-          </Combobox>
-        </Field>
-      </div>
+      <header className="page-heading shoot-heading">
+        <div>
+          <h1>Shoot Calendar</h1>
+          <p className="text-sm text-muted">Shoots, crew and deadlines · IST</p>
+        </div>
+        <Button
+          type="button"
+          className="btn primary"
+          onClick={() => setAdd(true)}
+        >
+          Add Shoot
+        </Button>
+      </header>
       {schedule.error && (
         <p role="alert">
           {schedule.error} <Button onClick={schedule.reload}>Retry</Button>
@@ -315,146 +331,38 @@ export function Calendar() {
           </div>
         </Panel>
       ))}
-      <section className="panel hidden md:block">
-        <h2 className="mb-3">Month View</h2>
-        <div className="grid grid-cols-7 border-l border-t border-line">
-          {weekdays.map((day) => (
-            <div
-              className="border-b border-r border-line bg-surface-muted p-2"
-              key={day}
-            >
-              {day}
-            </div>
-          ))}
-          {monthDays(month).map((day, i) => (
-            <div
-              className="calendar-day min-h-16 min-w-0 border-b border-r border-line [overflow-wrap:anywhere]"
-              aria-current={day === businessDay() ? 'date' : undefined}
-              key={i}
-            >
-              {day && (
-                <>
-                  <span className="text-sm font-medium">
-                    {Number(day.slice(-2))}
-                  </span>
-                  {payments
-                    .filter((m) => m.due === day)
-                    .map((m) => (
-                      <Link
-                        className="block text-xs text-accent"
-                        key={m.booking + m.id}
-                        to={'/bookings/' + m.booking + '?tab=payments'}
-                      >
-                        {m.label} due
-                      </Link>
-                    ))}
-                  {early
-                    .filter((e) => e.day === day)
-                    .map((e) => (
-                      <Link
-                        key={e.key}
-                        to={e.url}
-                        className="block text-xs text-accent"
-                      >
-                        {e.title}
-                      </Link>
-                    ))}
-                  {away
-                    .filter((t) => t.from <= day && t.to >= day)
-                    .map((t) => (
-                      <Link
-                        className="block text-xs text-accent"
-                        key={t.id + t.from}
-                        to={'/team-members/' + t.id}
-                      >
-                        {t.name} · Off
-                      </Link>
-                    ))}
-                  {due
-                    .filter((d) => d.due === day)
-                    .map((d) => (
-                      <Link
-                        className="block text-xs text-muted"
-                        key={d.id}
-                        to={'/delivery/' + d.job}
-                      >
-                        {d.name} due · {d.owner}
-                      </Link>
-                    ))}
-                  {shoots
-                    .filter((e) => {
-                      return (
-                        day >= e.date &&
-                        day <= (e.endDate || e.date) &&
-                        !(
-                          hasEventTimes(e) &&
-                          e.endDate === day &&
-                          e.end === '00:00'
-                        )
-                      );
-                    })
-                    .map((e) => (
-                      <Link
-                        className="mt-1 block rounded-sm bg-surface-muted p-1 text-xs text-accent hover:underline"
-                        key={e.id}
-                        to={'/calendar/' + e.id}
-                      >
-                        {hasEventTimes(e)
-                          ? e.date === day
-                            ? e.start
-                            : 'Continues'
-                          : 'All day'}{' '}
-                        {e.name}
-                        <span className="block text-muted [overflow-wrap:anywhere]">
-                          {description(e)}
-                        </span>
-                      </Link>
-                    ))}
-                </>
-              )}
-            </div>
-          ))}
+      <section className="shoot-calendar" aria-label="Monthly schedule">
+        <div className="shoot-toolbar">
+          <MonthNavigation date={date} select={selectDate} />
+          <FilterBar
+            values={filters}
+            onChange={({ member, kind }) =>
+              setFilters((prev) => ({
+                member: member ?? prev.member,
+                kind: kind ?? prev.kind,
+              }))
+            }
+            fields={[
+              {
+                ...namedChoice('member', 'Member', data.settings.team),
+                empty: 'All members',
+              },
+              {
+                key: 'kind',
+                label: 'Work type',
+                empty: 'All work',
+                options: [
+                  { value: 'booking', label: 'Booking' },
+                  { value: 'shoot', label: 'Standalone shoot' },
+                  { value: 'delivery', label: 'Editing deadlines' },
+                  { value: 'away', label: 'Time off' },
+                ],
+              },
+            ]}
+          />
         </div>
+        <ShootMonth date={date} select={selectDate} entriesFor={entriesFor} />
       </section>
-      <div className="stack md:hidden">
-        {payments.map((m) => (
-          <Link
-            key={m.booking + m.id}
-            to={'/bookings/' + m.booking + '?tab=payments'}
-          >
-            {m.label} due · {m.due}
-          </Link>
-        ))}
-        {early.map((e) => (
-          <Link key={e.key} to={e.url}>
-            {dateLabel(e.day)} · {e.title}
-          </Link>
-        ))}
-        {away.map((t) => (
-          <Link key={t.id + t.from} to={'/team-members/' + t.id}>
-            {t.name} · Off {dateLabel(t.from)} – {dateLabel(t.to)}
-          </Link>
-        ))}
-        {due.map((d) => (
-          <Link key={d.id} to={'/delivery/' + d.job}>
-            {d.name} due {dateLabel(d.due)} · {d.owner}
-          </Link>
-        ))}
-        {shoots.map((e) => (
-          <Panel key={e.id} title={e.name}>
-            <p>
-              {scheduleLabel(e)} · {e.venue}
-              <span className="block text-muted">{description(e)}</span>
-            </p>
-            <Action to={'/calendar/' + e.id}>Shoot Details &amp; Crew</Action>
-          </Panel>
-        ))}
-        {!shoots.length && !early.length && !away.length && !due.length && (
-          <Panel title="No shoots this month">
-            <p className="quiet">Choose another month to see its schedule.</p>
-          </Panel>
-        )}
-      </div>
       {add && (
         <Dialog size="default" title="Add Shoot" onClose={() => setAdd(false)}>
           {data.clients.length === 0 ? (

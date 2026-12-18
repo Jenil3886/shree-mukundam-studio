@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import WorkspaceIcon from '../components/WorkspaceIcon';
+import { FilterBar, choice } from '../components/FilterBar';
+import { FinancialChart, expenses } from './FinancialChart';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '../data/directory';
 import { type Report, type Project, summarize, sum } from '../data/reporting';
 import { money } from '../data/model';
-import { Panel, Rows, csv, Heading } from '../components/ui';
+import { Panel, Rows, csv } from '../components/ui';
 import {
   DateRangePicker,
   allDates,
@@ -212,6 +215,8 @@ const columns = [
 ];
 export function Reports({ legacy }: { legacy: () => void }) {
   const { data, error, reload } = useQuery<Report>('reports');
+  const detail = useRef<HTMLDivElement>(null);
+  const [filters, setFilters] = useState<Record<string, string>>({});
   const [kind, setKind] = useState('Combined'),
     [range, setRange] = useState(allDates),
     [yearly, setYearly] = useState(false),
@@ -317,190 +322,141 @@ export function Reports({ legacy }: { legacy: () => void }) {
         e.total / 100,
       ]),
     ]);
+  const t = s.totals;
+  const kpis = [
+    [
+      'Total Revenue',
+      t.revenue,
+      'wallet',
+      'Recognized in this period',
+      'text-accent',
+    ],
+    [
+      'Total Expenses',
+      expenses(t),
+      'receipt',
+      kind === 'Combined'
+        ? 'Matched costs and overhead'
+        : 'Matched project costs',
+      'text-danger',
+    ],
+    [
+      'Provisional Profit',
+      t.profit,
+      'chart',
+      'Revenue less expenses',
+      t.profit < 0 ? 'text-danger' : 'text-success',
+    ],
+    ['Net Cash Flow', t.cash, 'payment', 'Receipts less payments', ''],
+  ] as const;
+  const status = (p: Project) =>
+    p.cancelled
+      ? 'Cancelled'
+      : p.date
+        ? 'Closed'
+        : p.reasons.includes('Missing close date')
+          ? 'Date missing'
+          : 'In progress';
+  const visible = cohort.filter(
+    (p) =>
+      (!filters.status || status(p) === filters.status) &&
+      (!filters.review || p.reasons.length),
+  );
   return (
     <div className="stack report-view min-w-0">
-      <Heading
-        title="Profit & Loss"
-        eyebrow="Owner · Project economics"
-        actions={
-          <>
-            <button className="btn" onClick={legacy}>
-              Legacy photography
+      <header className="page-heading flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1>Profit &amp; Loss</h1>
+          <p className="mt-1 text-sm text-muted">
+            Track studio earnings, expenses and cash flow.
+          </p>
+        </div>
+        <div className="actions">
+          <button
+            className="btn border-transparent text-muted"
+            onClick={legacy}
+          >
+            Legacy Photography
+          </button>
+          <button className="btn primary" onClick={download}>
+            <WorkspaceIcon name="download" className="size-4" />
+            Export CSV
+          </button>
+        </div>
+      </header>
+      <div className="pl-toolbar">
+        <div className="pl-tabs" role="group" aria-label="Report scope">
+          {['Combined', 'Photography', 'Editing'].map((k) => (
+            <button
+              key={k}
+              aria-pressed={kind === k}
+              onClick={() => {
+                setKind(k);
+                select('');
+                setFilters({});
+              }}
+            >
+              {k === 'Combined' ? 'Overview' : k}
             </button>
-            <button className="btn primary" onClick={download}>
-              Export CSV
-            </button>
-          </>
-        }
-      />
-      <div className="flex flex-wrap items-end gap-2">
-        {['Combined', 'Photography', 'Editing'].map((k) => (
+          ))}
+        </div>
+        <div className="flex flex-wrap items-end gap-2">
+          <DateRangePicker
+            value={range}
+            onValueChange={(r) => {
+              setRange(r);
+              select('');
+              setFilters({});
+            }}
+            presets={[['All dates', '', '']]}
+          />
           <button
             className="btn"
-            aria-pressed={kind === k}
-            key={k}
-            onClick={() => {
-              setKind(k);
-              select('');
-            }}
+            title="Refresh report"
+            aria-label="Refresh report"
+            onClick={reload}
           >
-            {k}
+            <WorkspaceIcon name="refresh" className="size-4" />
           </button>
+        </div>
+      </div>
+      <div className="pl-kpis">
+        {kpis.map(([title, value, icon, caption, color]) => (
+          <section key={title} className="panel">
+            <h2>
+              {title}
+              <WorkspaceIcon
+                name={icon}
+                className={'size-5 ' + (value ? color : '')}
+              />
+            </h2>
+            <strong className={value ? color : ''}>{inr(value)}</strong>
+            <span>{caption}</span>
+          </section>
         ))}
-        <DateRangePicker
-          value={range}
-          onValueChange={(r) => {
-            setRange(r);
-            select('');
-          }}
-          presets={[['All dates', '', '']]}
-        />
-        <button className="btn" onClick={() => setYearly(!yearly)}>
-          {yearly ? 'Yearly' : 'Monthly'} ⇄
-        </button>
-        <button className="btn" onClick={reload}>
-          Refresh
-        </button>
       </div>
-      <Overview s={s} />
-      <p className="text-sm text-muted">
-        Revenue and matched costs follow completion, final delivery or settled
-        cancellation. Cash follows payment dates with current allocations.{' '}
-        {kind === 'Combined'
-          ? 'Includes overhead by expense date and unallocated cash.'
-          : 'Project contribution excludes overhead and unapplied cash.'}{' '}
-        Late costs update the project’s closing period.
-      </p>
-      <Panel title={yearly ? 'Annual results' : 'Monthly results'}>
-        <Trend series={s.series} />
-        <Rows
-          head={columns}
-          rows={series.map((row) =>
-            row.map((v) => (typeof v === 'number' ? inr(v) : v)),
-          )}
-        />
-      </Panel>
-      <div className="report-pair">
-        <Panel title="Revenue and matched costs">
-          <Rows
-            head={['Source', 'Revenue', 'Current invoices']}
-            rows={(kind === 'Combined'
-              ? ['Photography', 'Editing']
-              : [kind]
-            ).map((k) => {
-              const projects = s.closed.filter((p) => p.kind === k);
-              return [
-                k,
-                inr(sum(projects, (p) => p.value ?? 0)),
-                inr(sum(projects, (p) => p.billed)),
-              ];
-            })}
-          />
-          <Rows
-            head={['Source', 'Cost']}
-            rows={[
-              ...groups.map((g) => [
-                g + ' · team',
-                inr(
-                  sum(
-                    s.earned.filter((c) => c.group === g),
-                    (c) => c.earned,
-                  ),
-                ),
-              ]),
-              ...categories.map((g) => [
-                g,
-                inr(
-                  sum(
-                    s.direct.filter((e) => e.category === g),
-                    (e) => e.total,
-                  ),
-                ),
-              ]),
-              ['Studio overhead', inr(s.totals.overhead)],
-            ]}
-          />
-        </Panel>
-        <Panel title="Current balances · all dates">
-          <Figures
-            items={[
-              ['Client due', b.due],
-              ['Of which invoiced', b.receivable],
-              ['Credit / held', b.credit],
-              ['Team payable', b.team],
-              ['Awaiting approval', b.pending],
-              ['Vendor payable', b.vendor],
-              ...(kind === 'Combined'
-                ? ([
-                    ['Client advances', b.clientAdvance],
-                    ['Team advances', b.teamAdvance],
-                  ] as [string, number][])
-                : []),
-            ]}
-          />
-        </Panel>
-      </div>
-      <Panel title={'Projects · ' + cohort.length}>
-        <p className="text-sm text-muted">
-          Select a project for source lines. Date filters select closed
-          projects. All dates includes ongoing work. Projection uses full
-          commitments and recorded expenses.
-        </p>
-        <Rows
-          head={[
-            'Project',
-            'Agreed',
-            'Invoiced',
-            'Received',
-            'Incurred',
-            'Projected',
-            'Profit',
-            'Margin',
-          ]}
-          rows={cohort.map((p) => [
-            <button
-              className="text-left text-accent"
-              onClick={() => select(p.id)}
-            >
-              {p.name} · {p.client}
-              <small className="block text-muted">
-                {p.date} {details(p)}
-              </small>
-            </button>,
-            ...[
-              p.value,
-              p.billed,
-              p.paid,
-              p.incurred,
-              p.projected,
-              p.profit,
-            ].map(inr),
-            margin(p),
-          ])}
-        />
-      </Panel>
-      {project && <ProjectDetail p={project} data={data} />}
-      <details className="panel">
-        <summary>Cash movements · {s.cash.length}</summary>
-        <Rows
-          head={['Date', 'Project', 'Source', 'Amount']}
-          rows={s.cash.map((c) => [
-            c.date,
-            name(c.project),
-            c.label,
-            inr(c.amount),
-          ])}
-        />
-      </details>
       {s.review > 0 && (
-        <details className="panel">
-          <summary>Owner review · all dates</summary>
+        <details className="pl-review">
+          <summary>
+            {s.review} {s.review === 1 ? 'record needs' : 'records need'} review
+            · All dates <span>Review sources</span>
+          </summary>
+          <p>
+            Missing prices can understate revenue. Projects without a closing
+            date and unmatched costs cannot be assigned to a reporting period.
+          </p>
           {s.portfolio
             .filter((p) => p.reasons.length)
             .map((p) => (
-              <p key={p.id}>
-                {p.name} · {details(p)}
-              </p>
+              <Link
+                key={p.id}
+                to={
+                  (p.kind === 'Photography' ? '/bookings/' : '/delivery/') +
+                  p.id
+                }
+              >
+                {p.name} · {details(p)} ↗
+              </Link>
             ))}
           {s.unmatched.map((c) => (
             <p key={c.id}>
@@ -516,6 +472,245 @@ export function Reports({ legacy }: { legacy: () => void }) {
             ))}
         </details>
       )}
+      <Panel
+        title="Financial Performance"
+        action={
+          <div
+            className="pl-switch"
+            role="group"
+            aria-label="Reporting interval"
+          >
+            {['Monthly', 'Yearly'].map((v, i) => (
+              <button
+                key={v}
+                aria-pressed={yearly === !!i}
+                onClick={() => setYearly(!!i)}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+        }
+      >
+        <FinancialChart
+          key={[kind, yearly, range.start, range.end].join('/')}
+          series={s.series}
+        />
+        <div className="pl-cash">
+          <span>
+            Net collections <b>{inr(t.collections)}</b>
+          </span>
+          <span>
+            Net cash flow <b>{inr(t.cash)}</b>
+          </span>
+        </div>
+        <details>
+          <summary>Period figures and accounting notes</summary>
+          <p className="my-3 text-sm text-muted">
+            Revenue and matched costs follow completion, final delivery or
+            settled cancellation. Late costs update the project’s closing
+            period. Net collections reflect client payments. Cash follows
+            payment dates with current allocations.{' '}
+            {kind === 'Combined'
+              ? 'Overview includes overhead by expense date and unallocated cash.'
+              : 'Project contribution excludes overhead and unapplied cash.'}
+          </p>
+          <Rows
+            head={columns}
+            rows={series.map((row) =>
+              row.map((v) => (typeof v === 'number' ? inr(v) : v)),
+            )}
+          />
+        </details>
+      </Panel>
+      <div className="pl-pair">
+        <Panel title="Revenue Breakdown">
+          <dl>
+            {(kind === 'Combined' ? ['Photography', 'Editing'] : [kind]).map(
+              (k) => {
+                const projects = s.closed.filter((p) => p.kind === k);
+                return (
+                  <div key={k}>
+                    <dt>
+                      {k}
+                      <small>
+                        Current invoices · {inr(sum(projects, (p) => p.billed))}
+                      </small>
+                    </dt>
+                    <dd>{inr(sum(projects, (p) => p.value ?? 0))}</dd>
+                  </div>
+                );
+              },
+            )}
+          </dl>
+          <div className="pl-total">
+            Total recognized revenue <strong>{inr(t.revenue)}</strong>
+          </div>
+        </Panel>
+        <Panel title="Expense Breakdown">
+          <dl>
+            <div>
+              <dt>Team costs</dt>
+              <dd>{inr(t.team)}</dd>
+            </div>
+            <div>
+              <dt>Vendor costs</dt>
+              <dd>{inr(t.vendor)}</dd>
+            </div>
+            <div>
+              <dt>Studio overhead</dt>
+              <dd>{kind === 'Combined' ? inr(t.overhead) : 'Excluded'}</dd>
+            </div>
+          </dl>
+          {(groups.length > 0 || categories.length > 0) && (
+            <details>
+              <summary>Cost categories</summary>
+              <dl>
+                {groups.map((g) => (
+                  <div key={'team' + g}>
+                    <dt>{g} · team</dt>
+                    <dd>
+                      {inr(
+                        sum(
+                          s.earned.filter((c) => c.group === g),
+                          (c) => c.earned,
+                        ),
+                      )}
+                    </dd>
+                  </div>
+                ))}
+                {categories.map((g) => (
+                  <div key={'vendor' + g}>
+                    <dt>{g} · vendor</dt>
+                    <dd>
+                      {inr(
+                        sum(
+                          s.direct.filter((e) => e.category === g),
+                          (e) => e.total,
+                        ),
+                      )}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+          )}
+          <div className="pl-total">
+            Total matched expenses <strong>{inr(expenses(t))}</strong>
+          </div>
+        </Panel>
+      </div>
+      <Panel
+        title="Outstanding Balances"
+        action={<span className="text-sm text-muted">All dates</span>}
+      >
+        <dl className="pl-balances">
+          {Object.entries({
+            'Client due': b.due,
+            'Of which invoiced': b.receivable,
+            'Credit / held': b.credit,
+            'Vendor payable': b.vendor,
+            'Team payable': b.team,
+            'Awaiting approval': b.pending,
+            ...(kind === 'Combined'
+              ? {
+                  'Client advances': b.clientAdvance,
+                  'Team advances': b.teamAdvance,
+                }
+              : {}),
+          }).map(([key, v]) => (
+            <div key={key}>
+              <dt>{key}</dt>
+              <dd>{inr(v)}</dd>
+            </div>
+          ))}
+        </dl>
+      </Panel>
+      <Panel
+        title={'Project Profitability · ' + visible.length}
+        action={
+          <FilterBar
+            fields={[
+              choice('status', 'Project status', [
+                ...new Set(cohort.map(status)),
+              ]),
+              choice('review', 'Financial review', ['Needs review']),
+            ]}
+            values={filters}
+            onChange={(patch) => {
+              setFilters({ ...filters, ...patch });
+              select('');
+            }}
+          />
+        }
+      >
+        <p className="text-sm text-muted">
+          Project figures exclude studio overhead.{' '}
+          {range.start || range.end
+            ? 'Only projects closed in this period are shown.'
+            : 'All dates includes ongoing work.'}{' '}
+          Filters affect this table only.
+        </p>
+        <Rows
+          head={[
+            'Project',
+            'Status',
+            'Recognized revenue',
+            'Matched costs',
+            'Provisional profit',
+            'Margin',
+            'Details',
+          ]}
+          filtered={!!(filters.status || filters.review)}
+          emptyLabel="No projects for this period."
+          rows={visible.map((p) => [
+            <div>
+              <strong>{p.name}</strong>
+              <small className="block text-muted">
+                {p.client} {p.date}
+              </small>
+            </div>,
+            status(p),
+            p.date ? inr(p.value) : '—',
+            p.date ? inr(p.incurred) : '—',
+            <b
+              className={
+                !p.profit ? '' : p.profit > 0 ? 'text-success' : 'text-danger'
+              }
+            >
+              {inr(p.profit)}
+            </b>,
+            margin(p),
+            <button
+              className="min-h-10 whitespace-nowrap text-accent"
+              aria-label={'View details for ' + p.name}
+              onClick={() => {
+                select(p.id);
+                requestAnimationFrame(() => detail.current?.focus());
+              }}
+            >
+              View details →
+            </button>,
+          ])}
+        />
+      </Panel>
+      {project && (
+        <div ref={detail} tabIndex={-1} className="scroll-mt-24">
+          <ProjectDetail p={project} data={data} />
+        </div>
+      )}
+      <details className="panel">
+        <summary>Cash movements · {s.cash.length}</summary>
+        <Rows
+          head={['Date', 'Project', 'Source', 'Amount']}
+          rows={s.cash.map((c) => [
+            c.date,
+            name(c.project),
+            c.label,
+            inr(c.amount),
+          ])}
+        />
+      </details>
     </div>
   );
 }

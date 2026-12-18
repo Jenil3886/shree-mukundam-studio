@@ -2,15 +2,6 @@
   container-type: inline-size;
   grid-template-columns: minmax(0, 1fr);
 }
-.activity-tools {
-  @apply grid grid-cols-2 items-center gap-2 p-3;
-}
-.activity-tools > * {
-  min-width: 0;
-}
-.activity-tools .control-trigger span:first-child {
-  @apply truncate;
-}
 .activity-table {
   @apply w-full table-fixed text-left text-sm;
 }
@@ -26,21 +17,6 @@
 .activity-table td:nth-child(2) > span:first-child,
 .activity-table td:nth-child(3) > span:first-child {
   display: none;
-}
-@container (min-width:650px) {
-  .activity-tools {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-@container (min-width:980px) {
-  .activity-tools {
-    grid-template-columns:
-      minmax(225px, 1fr) minmax(165px, 0.65fr)
-      135px 145px 145px auto;
-  }
-  .activity-tools > div:first-child {
-    grid-column: span 1;
-  }
 }
 @container (min-width:900px) {
   .activity-table th:nth-child(1) {
@@ -105,10 +81,6 @@
   }
 }
 @container (max-width:580px) {
-  .activity-tools {
-    padding: 10px;
-  }
-
   .activity footer {
     justify-content: center;
   }
@@ -142,13 +114,5 @@
   }
   .activity-table td:nth-child(3) {
     align-self: start;
-  }
-}
-@container (max-width:649px) {
-  .activity-tools > button:last-child {
-    grid-column: span 2;
-  }
-  .activity-tools > button:last-child:disabled {
-    display: none;
   }
 }

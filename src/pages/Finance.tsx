@@ -1,3 +1,4 @@
+import { FilterBar, range } from '../components/FilterBar';
 import { Reports } from './Reports';
 import { useQuery } from '../data/directory';
 import { NumberInput } from '../components/controls/NumberInput';
@@ -86,10 +87,43 @@ export function Expenses() {
         eyebrow="Vendor costs only · Do not enter team reimbursements twice"
         actions={
           <>
-            <DateRangePicker
-              value={period}
-              onValueChange={setPeriod}
-              presets={periods}
+            <FilterBar
+              values={{
+                period:
+                  period.preset === 'custom' || !period.preset
+                    ? ''
+                    : String(period.preset),
+                from: period.preset === 'custom' ? period.start : '',
+                to: period.preset === 'custom' ? period.end : '',
+              }}
+              fields={[
+                {
+                  key: 'period',
+                  clears: ['from', 'to'],
+                  label: 'Reporting period',
+                  empty: 'All dates',
+                  options: periods
+                    .slice(1)
+                    .map(([label], i) => ({ value: String(i + 1), label })),
+                },
+                ...range().map((f) => ({ ...f, clears: ['period'] })),
+              ]}
+              onChange={(patch) => {
+                if (patch.period) {
+                  const preset = Number(patch.period);
+                  const [, start, end] = periods[preset];
+                  setPeriod({ preset, start, end });
+                  return;
+                }
+                const start =
+                  patch.from ??
+                  (period.preset === 'custom' ? period.start : '');
+                const end =
+                  patch.to ?? (period.preset === 'custom' ? period.end : '');
+                setPeriod(
+                  start || end ? { preset: 'custom', start, end } : allDates,
+                );
+              }}
             />
             <Button
               className="btn"

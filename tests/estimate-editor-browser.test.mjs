@@ -1,3 +1,4 @@
+import { setTimeout } from 'node:timers';
 /* global window, document, getComputedStyle */
 import { env } from 'node:process';
 import { URL } from 'node:url';
@@ -322,7 +323,12 @@ test(
         ],
         'assignments/schedule': { items: [assignment], members: [] },
         'assignments/project/booking': { items: [assignment] },
-        assignments: { items: [assignment] },
+        assignments: {
+          items: [assignment],
+          total: 26,
+          roles: [assignment.role],
+          projects: [],
+        },
         'assignments/assignment': assignment,
         editing: { total: 1, counts: {}, items: [editingJob], services: [] },
         'editing/job': editingJob,
@@ -334,6 +340,15 @@ test(
           date: version.date,
         },
         'members/member': member,
+        'members/catalogue': [
+          { kind: 'role', label: 'Manager' },
+          {
+            kind: 'skill',
+            label: 'Candid Photography',
+            profession: 'Candid Photographer',
+          },
+          { kind: 'skill', label: 'Lighting' },
+        ],
         reports: { projects: [], cash: [], expenses: [], costs: [] },
         billing: {
           projects: [],
@@ -435,6 +450,15 @@ test(
       await page.evaluate((value) => {
         document.documentElement.dataset.appearance = value;
       }, theme);
+      // Let container queries settle after resizing before measuring the crew grid.
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            window.requestAnimationFrame(() =>
+              window.requestAnimationFrame(() => resolve()),
+            ),
+          ),
+      );
       await scroll('#estimate-events');
       if (width === 1480 || width === 1366 || width === 390)
         await capture('editor-' + theme + '-' + width);
@@ -659,6 +683,422 @@ test(
     assert.equal(await button('Confirm Booking').isVisible(), true);
     await button('Confirm Booking').click();
     assert.equal(command.type, 'quote.accept');
+    await t.test(
+      'member profile opens read-only and the skill picker protects keyboard edits',
+      async () => {
+        await page.goto(origin + '/team-members/member');
+        await page.getByRole('button', { name: 'Edit Profile' }).waitFor();
+        assert.equal(
+          await page.getByLabel('Full name', { exact: true }).count(),
+          0,
+        );
+        await page.getByRole('button', { name: 'Edit Profile' }).click();
+        await page
+          .getByRole('button', { name: 'Remove Candid Photography' })
+          .waitFor();
+        await page
+          .getByRole('button', { name: 'Skills & Specializations' })
+          .press('ArrowDown');
+        const field = page.getByRole('combobox', { name: 'Search skills' });
+        await field.fill('lighting');
+        await field.press('Enter');
+        await field.press('Escape');
+        await page.getByRole('button', { name: 'Remove Lighting' }).waitFor();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+        await page
+          .getByRole('button', { name: 'Discard', exact: true })
+          .click();
+        await page.getByRole('button', { name: 'Edit Profile' }).waitFor();
+      },
+    );
+    await t.test(
+      'shoot calendar keeps complete weeks, IST navigation, staged filters and date-only events',
+      async () => {
+        const pattern = '**/records';
+        const date = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Asia/Kolkata',
+        }).format(new Date());
+        const sample = {
+          ...records,
+          data: {
+            ...records.data,
+            settings: { ...records.data.settings, team: [member] },
+            bookings: [],
+            shoots: [
+              { ...shoot, date },
+              {
+                ...shoot,
+                date,
+                id: 'second',
+                name: 'Portraits',
+                start: '09:00',
+                end: '10:30',
+                crew: [member.name],
+              },
+              { ...shoot, date, id: 'third', name: 'Ceremony' },
+            ],
+          },
+        };
+        const button = (name) =>
+          page.getByRole('button', { name, exact: true });
+        const grid = page.locator('.shoot-grid');
+        await page.route(pattern, (r) => r.fulfill({ json: sample }));
+        try {
+          await page.setViewportSize({ width: 1440, height: 960 });
+          await page.goto(origin + '/calendar');
+          const today = grid.locator('[aria-current=date]');
+          await today.waitFor();
+          assert.equal(await today.getAttribute('aria-pressed'), 'true');
+          assert.equal((await grid.locator('.shoot-cell').count()) % 7, 0);
+          assert.equal(
+            await grid.locator('.shoot-cell[data-outside=false]').count(),
+            new Date(
+              Date.UTC(+date.slice(0, 4), +date.slice(5, 7), 0),
+            ).getUTCDate(),
+          );
+          await page.locator('.shoot-more').click();
+          const dialog = page.getByRole('dialog');
+          assert.equal(await dialog.locator('.shoot-item').count(), 3);
+          assert.doesNotMatch(
+            await dialog.locator('a[href$="/date-only"]').innerText(),
+            /\d\d:\d\d|All day/,
+          );
+          assert.match(
+            await dialog.locator('a[href$="/second"]').innerText(),
+            /09:00/,
+          );
+          await page.keyboard.press('Escape');
+          await button('Next month').click();
+          await button('Previous month').click();
+          await page.locator('.shoot-month .control-trigger').click();
+          await button('Next year').click();
+          await button('Feb').click();
+          assert.match(
+            await page.locator('.shoot-month').innerText(),
+            new RegExp('February ' + (+date.slice(0, 4) + 1)),
+          );
+          await button('Today').click();
+          await today.waitFor();
+          await page.setViewportSize({ width: 390, height: 844 });
+          const agenda = page.locator('.shoot-selected .shoot-item');
+          await agenda.first().waitFor();
+          await button('Filters').click();
+          await button('Member').click();
+          await page.getByRole('option', { name: member.name }).click();
+          await button('Work type').click();
+          await page.getByRole('option', { name: 'Standalone shoot' }).click();
+          assert.equal(await agenda.count(), 3);
+          await button('Apply Filters').click();
+          await button('Filters 2').waitFor();
+          assert.equal(await agenda.count(), 1);
+          await button('Filters 2').click();
+          await dialog.getByRole('button', { name: 'Clear All' }).click();
+          await button('Apply Filters').click();
+          assert.equal(await agenda.count(), 3);
+          await button('Add Shoot').click();
+          await dialog.getByText('Start time (optional)').waitFor();
+          await page.keyboard.press('Escape');
+          await agenda.first().click();
+          await page.waitForURL(origin + '/calendar/date-only');
+        } finally {
+          await page.unroute(pattern);
+        }
+      },
+    );
+    await t.test(
+      'owner financial dashboard separates cash, closing periods and balances',
+      async () => {
+        const pattern = '**/workspace/reports';
+        const project = {
+          id: 'sample',
+          kind: 'Photography',
+          name: 'Sample project',
+          client: 'Sample client',
+          date: '2001-01-01',
+          value: 0,
+          billed: 0,
+          paid: 0,
+          due: 10000,
+          receivable: 0,
+          credit: 0,
+          extra: 0,
+          discount: 0,
+          vendor: 5000,
+          incurred: 5000,
+          committed: 5000,
+          teamDue: 0,
+          cash: 0,
+          projected: -5000,
+          profit: -5000,
+          reasons: ['Verify staffing'],
+        };
+        const fixture = {
+          projects: [project],
+          costs: [],
+          expenses: [
+            {
+              project: 'sample',
+              total: 5000,
+              due: 5000,
+              category: 'Rent',
+              date: '2001-02-01',
+              vendor: 'Test',
+            },
+          ],
+          cash: [
+            {
+              project: 'advance',
+              date: '2001-02-02',
+              type: 'Client',
+              amount: 2000,
+              label: 'Advance',
+            },
+          ],
+        };
+        const button = (name) =>
+          page.getByRole('button', { name, exact: true });
+        const amounts = () => page.locator('.pl-kpis strong').allTextContents();
+        await page.route(pattern, (r) => r.fulfill({ json: fixture }));
+        try {
+          await page.goto(origin + '/profit-loss');
+          await page.locator('.pl-review').waitFor();
+          assert.deepEqual(await amounts(), ['₹0', '₹50', '-₹50', '₹20']);
+          const balances = await page.locator('.pl-balances').innerText();
+          assert.match(balances, /₹100/);
+          const projectRow = page
+            .locator('tr')
+            .filter({ has: button('View details for Sample project') });
+          assert.match(
+            await projectRow.locator('td').nth(5).textContent(),
+            /—$/,
+          );
+          await page.locator('.pl-review summary').click();
+          await page.getByText(/Sample project · Verify staffing/).waitFor();
+          await button('Yearly').click();
+          assert.equal(await page.locator('.pl-plot button').count(), 1);
+          await page.locator('.pl-plot button').first().focus();
+          await page.locator('.pl-tooltip').waitFor();
+          await page.keyboard.press('Escape');
+          await button('Filters').click();
+          await button('Financial review').click();
+          await page.getByRole('option', { name: 'Needs review' }).click();
+          await button('Apply Filters').click();
+          await button('View details for Sample project').click();
+          await page.getByText('Projected profit', { exact: true }).waitFor();
+          await button('Editing').click();
+          await page
+            .getByText('No financial activity for this period.')
+            .waitFor();
+          assert.equal(await page.locator('.pl-review').count(), 0);
+          await button('Photography').click();
+          assert.deepEqual(await amounts(), ['₹0', '₹50', '-₹50', '₹0']);
+          await button('Overview').click();
+          await button('Reporting period').click();
+          await page.getByRole('option', { name: 'Custom range' }).click();
+          await button('From date').click();
+          await button('Today').click();
+          assert.deepEqual(await amounts(), ['₹0', '₹0', '₹0', '₹0']);
+          assert.equal(
+            await page.locator('.pl-balances').innerText(),
+            balances,
+          );
+          await button('Legacy Photography').click();
+          await page.getByText('← Integrated report').click();
+          await button('Refresh report').click();
+          await page.locator('.pl-review').waitFor();
+        } finally {
+          await page.unroute(pattern);
+        }
+      },
+    );
+    await t.test(
+      'assignment toolbar debounces, stages, validates, and restores filters',
+      async () => {
+        const requests = [];
+        const observe = (req) => {
+          const url = new URL(req.url());
+          if (url.pathname.endsWith('/workspace/assignments'))
+            requests.push(url);
+        };
+        page.on('request', observe);
+        try {
+          await page.goto(origin + '/assignments?page=2&size=10&view=Upcoming');
+          const row = page.locator('a.work-row').first();
+          await row.waitFor();
+          const click = (name) =>
+            page.getByRole('button', { name, exact: true }).click();
+          const params = () => new URL(page.url()).searchParams;
+          const search = page.getByRole('searchbox', {
+            name: 'Search assignments',
+          });
+          const count = requests.length;
+          const waitForList = () =>
+            page.waitForResponse((r) =>
+              new URL(r.url()).pathname.endsWith('/workspace/assignments'),
+            );
+          const searched = waitForList();
+          await search.pressSequentially('ring', { delay: 20 });
+          await searched;
+          await page.waitForURL((url) => url.searchParams.get('q') === 'ring');
+          await row.waitFor();
+          assert.equal(requests.length, count + 1);
+          assert.equal(params().has('page'), false);
+          const drawer = page.getByRole('dialog', { name: 'Filters' });
+          await click('Filters');
+          await drawer.waitFor();
+          await page.keyboard.press('Shift+Tab');
+          assert.equal(
+            await page.evaluate(() => document.activeElement.textContent),
+            'Apply Filters',
+          );
+          await page.keyboard.press('Tab');
+          assert.equal(
+            await page.evaluate(() =>
+              document.activeElement.getAttribute('aria-label'),
+            ),
+            'Close filters',
+          );
+          await page.keyboard.press('Escape');
+          await drawer.waitFor({ state: 'hidden' });
+          assert.equal(
+            await page.evaluate(() =>
+              document.activeElement.getAttribute('aria-expanded'),
+            ),
+            'false',
+          );
+          await click('Filters');
+          await click('Status');
+          await page.getByRole('option', { name: 'Confirmed' }).click();
+          await page.setViewportSize({ width: 320, height: 568 });
+          await click('From');
+          assert.ok(
+            await page
+              .locator(':popover-open .picker-footer')
+              .evaluate((footer) => {
+                const frame = footer
+                  .closest('[popover]')
+                  .getBoundingClientRect();
+                return (
+                  footer.getBoundingClientRect().bottom <= frame.bottom &&
+                  frame.bottom <= window.innerHeight
+                );
+              }),
+          );
+          await page
+            .locator(':popover-open .picker-cell')
+            .filter({ hasText: /^20$/ })
+            .click();
+          await click('To');
+          await page
+            .locator(':popover-open .picker-cell')
+            .filter({ hasText: /^10$/ })
+            .click();
+          assert.equal(
+            await page
+              .getByRole('button', { name: 'Apply Filters' })
+              .isDisabled(),
+            true,
+          );
+          await page.setViewportSize({ width: 390, height: 844 });
+          await click('Clear All');
+          assert.equal(await page.getByRole('alert').count(), 0);
+          await click('Work type');
+          await page
+            .getByRole('option', { name: 'Booking', exact: true })
+            .click();
+          await click('Status');
+          await page.getByRole('option', { name: 'Confirmed' }).click();
+          assert.equal(requests.length, count + 1);
+          await Promise.all([waitForList(), click('Apply Filters')]);
+          await row.waitFor();
+          assert.equal(params().get('kind'), 'booking');
+          assert.equal(params().get('status'), 'Confirmed');
+          assert.equal(params().has('view'), false);
+          assert.equal(requests.length, count + 2);
+          await drawer.waitFor({ state: 'hidden' });
+          const trigger = page.locator('.list-tools [aria-haspopup="dialog"]');
+          assert.match(await trigger.innerText(), /2/);
+          await trigger.click();
+          assert.match(
+            await drawer.getByRole('button', { name: 'Status' }).innerText(),
+            /Confirmed/,
+          );
+          await drawer.getByRole('button', { name: 'Clear All' }).click();
+          await click('Close filters');
+          await drawer.waitFor({ state: 'hidden' });
+          assert.equal(params().get('status'), 'Confirmed');
+          assert.equal(requests.length, count + 2);
+          await Promise.all([waitForList(), click('Next')]);
+          await row.waitFor();
+          assert.equal(params().get('page'), '2');
+          await row.click();
+          await page
+            .getByRole('link', { name: /Work Assignments/ })
+            .filter({ hasText: '←' })
+            .click();
+          await row.waitFor();
+          assert.equal(params().get('page'), '2');
+          assert.equal(params().get('status'), 'Confirmed');
+          await Promise.all([waitForList(), click('Completed')]);
+          assert.equal(params().has('status'), false);
+          assert.equal(params().has('page'), false);
+          await page.getByRole('button', { name: /Remove Work type/ }).click();
+          assert.equal(params().has('kind'), false);
+          await click('Clear search');
+          assert.equal(params().has('q'), false);
+        } finally {
+          page.off('request', observe);
+        }
+      },
+    );
+    await t.test(
+      'assignment search ignores late responses and recovers after errors',
+      async () => {
+        const pattern = '**/workspace/assignments?*';
+        let fail = true;
+        await page.route(pattern, async (route) => {
+          const q = new URL(route.request().url()).searchParams.get('q');
+          if (q === 'slow')
+            await new Promise((resolve) => setTimeout(resolve, 1100));
+          if (q === 'failure' && fail) {
+            fail = false;
+            return route.fulfill({
+              status: 422,
+              json: { message: 'Could not load' },
+            });
+          }
+          await route.fulfill({
+            json: {
+              items: [{ ...assignment, project: q || 'Initial project' }],
+              total: 1,
+              roles: [],
+              projects: [],
+            },
+          });
+        });
+        try {
+          await page.goto(origin + '/assignments?q=initial');
+          const search = page.getByRole('searchbox', {
+            name: 'Search assignments',
+          });
+          const row = page.locator('a.work-row').first();
+          await row.waitFor();
+          await Promise.all([
+            page.waitForRequest('**/workspace/assignments?q=slow'),
+            search.fill('slow'),
+          ]);
+          await search.fill('fast');
+          await row.filter({ hasText: 'fast' }).waitFor();
+          await page.waitForTimeout(1150);
+          assert.match(await row.innerText(), /fast/);
+          await search.fill('failure');
+          await page.getByRole('button', { name: 'Retry' }).click();
+          await row.filter({ hasText: 'failure' }).waitFor();
+        } finally {
+          await page.unroute(pattern);
+        }
+      },
+    );
     await t.test('workspace routes fit supported viewports', async () => {
       const widths = [320, 360, 375, 390, 393, 414, 430, 480, 768, 820, 1024];
       await page.evaluate(() =>
@@ -819,8 +1259,10 @@ test(
             ['portfolio-editor', '/media', 'Website photos'],
           ]) {
             role = nextRole;
-            await page.goto(origin + '/settings');
+            await page.goto(origin + '/team');
             await page.waitForURL(origin + destination);
+            // The redirect commits before the lazy destination mounts and closes the old drawer.
+            await page.locator('#studio-main h1').first().waitFor();
             await button('Menu').click();
             const drawer = page.getByRole('dialog', { name: 'Studio menu' });
             const navigation = drawer.getByRole('navigation');
@@ -829,10 +1271,19 @@ test(
               .waitFor();
             assert.deepEqual(
               await navigation.getByRole('link').allTextContents(),
-              [label],
+              [label, 'Settings'],
             );
-            await page.keyboard.press('Escape');
+            await navigation.getByRole('link', { name: 'Settings' }).click();
             await drawer.waitFor({ state: 'hidden' });
+            await page.getByRole('link', { name: 'Application' }).waitFor();
+            assert.equal(await page.locator('#settings').count(), 0);
+            assert.equal(
+              await page.getByRole('link', { name: 'Studio Details' }).count(),
+              0,
+            );
+            await page.goto(origin + '/settings/details');
+            await page.waitForURL('**/settings');
+            assert.equal(await page.locator('#settings').count(), 0);
           }
         } finally {
           role = 'owner';
@@ -917,6 +1368,7 @@ test(
             await watermark.evaluate((img) => getComputedStyle(img).opacity),
             '0.06',
           );
+          await page.evaluate(() => document.fonts.ready);
           const pdf = await page.pdf({
             preferCSSPageSize: true,
             printBackground: false,

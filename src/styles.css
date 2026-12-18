@@ -487,11 +487,23 @@
 }
 
 @layer components {
-  .profile-menu summary::-webkit-details-marker {
-    display: none;
+  .control-trigger.account-trigger {
+    @apply gap-2 border-transparent bg-transparent px-1.5 py-1 hover:bg-surface-muted;
+  }
+  .control-trigger.account-trigger[aria-expanded="true"] {
+    @apply border-transparent bg-surface-muted;
+  }
+  .account-trigger + .control-popup {
+    @apply border-line shadow-lg;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .account-popup { animation: account-open 130ms ease-out; }
+    @keyframes account-open {
+      from { opacity: 0; transform: translateY(-3px); }
+    }
   }
   .profile-action {
-    @apply min-h-[var(--control-height)] rounded-md px-3 py-1.5 text-left hover:bg-surface-muted;
+    @apply flex w-full items-center gap-3 min-h-11 rounded-md px-3 py-1.5 text-left hover:bg-surface-muted;
   }
   .appearance-option input:checked + span {
     @apply border-focus bg-selected font-semibold text-selected-ink;
@@ -620,7 +632,19 @@
     @apply flex min-h-[60px] items-center justify-between gap-2 border-b border-line px-3 sm:px-5 lg:px-7;
   }
   .studio-mobile-brand {
-    @apply min-w-0 lg:hidden;
+    @apply shrink-0 lg:hidden;
+  }
+  .studio-header-actions > button {
+    flex-shrink: 0;
+  }
+  @media (max-width: 480px) {
+    .studio-mobile-brand .studio-wordmark {
+      width: clamp(82px, 25vw, 108px);
+    }
+    .control-trigger.account-trigger {
+      gap: 4px;
+      padding-inline: 3px;
+    }
   }
   .studio-breadcrumb {
     @apply hidden items-center gap-3 text-sm text-muted lg:flex;
@@ -714,7 +738,8 @@
   @media (min-width: 1024px) {
     .access-photography {
       /* Portfolio source: /images/cover-wedding.jpg (Evening Pheras in Udaipur). */
-      background: linear-gradient(180deg, rgb(0 0 0 / 12%) 45%, rgb(0 0 0 / 78%)),
+      background:
+        linear-gradient(180deg, rgb(0 0 0 / 12%) 45%, rgb(0 0 0 / 78%)),
         url('/auth/evening-pheras.webp') 52% center / cover no-repeat;
     }
   }
@@ -952,15 +977,6 @@
   .crm-operation .crm-empty {
     @apply pb-0 pl-6 pt-0.5;
   }
-  .calendar-day {
-    @apply min-w-0 bg-surface px-2 py-1.5;
-  }
-  .calendar-day[aria-current='date'] {
-    @apply bg-selected;
-  }
-  .calendar-day a {
-    @apply break-words;
-  }
   .enquiry-tools {
     @apply grid gap-3 xl:grid-cols-[minmax(0,290px)_minmax(0,1fr)] xl:items-end;
   }
@@ -970,7 +986,6 @@
     color: rgb(var(--warning));
   }
 }
-
 
 @media screen {
   html:has(dialog:modal),
@@ -982,7 +997,8 @@
   .studio-drawer {
     @apply fixed inset-y-0 left-0 right-auto m-0 h-dvh max-h-none w-72 max-w-[90vw] overflow-y-auto border-r border-line bg-surface text-ink backdrop:bg-overlay/55;
     overscroll-behavior: contain;
-    padding: 0 max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-bottom));
+    padding: 0 max(16px, env(safe-area-inset-left))
+      max(16px, env(safe-area-inset-bottom));
   }
   .studio-drawer-heading {
     @apply sticky top-0 z-10 mb-3 flex items-center justify-between gap-2 border-b border-line bg-surface pb-2;
@@ -1013,6 +1029,66 @@
     overscroll-behavior-x: contain;
   }
   .studio-dialog {
-    max-height: calc(100dvh - max(16px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom)));
+    max-height: calc(
+      100dvh - max(16px, env(safe-area-inset-top)) -
+        max(16px, env(safe-area-inset-bottom))
+    );
+  }
+}
+
+.studio-tabs {
+  display: none;
+}
+@media screen and (max-width: 1023px) {
+  .studio-shell {
+    --tabs-height: calc(62px + env(safe-area-inset-bottom));
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+      var(--tabs-height) env(safe-area-inset-left);
+  }
+  .studio-tabs {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 19;
+    display: flex;
+    height: var(--tabs-height);
+    padding: 4px env(safe-area-inset-right)
+      calc(4px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+    border-top: 1px solid rgb(var(--line));
+    background: rgb(var(--surface));
+    color: rgb(var(--muted));
+  }
+  .studio-tabs > * {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .studio-tabs [aria-current] {
+    color: rgb(var(--selected-ink));
+    background: rgb(var(--selected));
+    border-radius: 8px;
+  }
+  .studio-shell:has(
+      .estimate-save-bar,
+      input:focus,
+      textarea:focus,
+      [contenteditable]:focus
+    )
+    .studio-tabs {
+    display: none;
+  }
+  .studio-shell :is(input, textarea, select, button, a) {
+    scroll-margin-block: 84px;
+  }
+  .studio-shell :is(input, textarea, select) {
+    font-size: 16px;
+  }
+  .studio-drawer {
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
   }
 }

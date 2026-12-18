@@ -1,6 +1,10 @@
+import { FilterBar, choice, updateQuery } from '../components/FilterBar';
+import MemberProfessional from './MemberProfessional';
+import { useAccount } from '../data/account';
+import { resize } from '../data/profilePhoto';
 import TeamPayments from './TeamPayments';
 import { useQuery, professions, businessDay } from '../data/directory';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
   Link,
   useLocation,
@@ -33,10 +37,15 @@ type Person = {
   phone: string;
   email: string;
   type: string;
+  studioRole?: string;
+  skillLabels?: string[];
   roles: string[];
   skills: string[];
   active: boolean;
 };
+function memberSkills(m: Person) {
+  return m.skillLabels ?? [...new Set([...m.roles, ...m.skills])];
+}
 type Account = { email: string; role: string; memberId?: string };
 type Profile = Person & {
   unavailable: Period[];
@@ -160,14 +169,24 @@ function Choices({
     </Select>
   );
 }
+// Overlay only the signed-in member's verified identity. Roster edits still use the member record.
+function useCurrentMember() {
+  const { session } = useAccount();
+  return (m: { id: string; name: string; photo?: string }) =>
+    session.memberId === m.id
+      ? { name: session.name || m.name, photo: session.photo ?? m.photo }
+      : m;
+}
+
 export default function TeamMembers() {
+  const current = useCurrentMember();
   const { role } = useStudio();
   const [adding, add] = useState(false);
   const [params, setParams] = useSearchParams();
   const get = (name: string) => params.get(name) || '';
   const page = Math.max(1, Number(get('page')) || 1),
     size = get('size') || '25';
-  const [search, setSearch] = useState(get('q'));
+
   const query = new URLSearchParams(params);
   if (!get('date')) query.set('date', businessDay());
   const { data, error, loading, reload } = useQuery<Directory>(
@@ -181,33 +200,21 @@ export default function TeamMembers() {
     else next.delete(name);
     setParams(next, { replace: true });
   }
-  useEffect(() => {
-    if (search.trim() === (params.get('q') || '')) return;
-    const timer = setTimeout(() => {
-      const next = new URLSearchParams(params);
-      next.delete('page');
-      if (search.trim()) next.set('q', search.trim());
-      else next.delete('q');
-      setParams(next, { replace: true });
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [params, search, setParams]);
   function clear() {
-    setParams({}, { replace: true });
-    setSearch('');
+    setParams({ size }, { replace: true });
   }
   const filters = ['q', 'role', 'type', 'status', 'availability', 'date'].some(
     (k) => get(k),
   );
   const start = (page - 1) * Number(size);
-  const [expanded, expand] = useState(false);
+
   return (
     <div className="members grid min-w-0 gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1>Team Members</h1>
           <p className="mt-1 text-sm text-muted">
-            People, professional roles and availability
+            People, skills and availability
           </p>
         </div>
         {role === 'owner' && (
@@ -226,66 +233,35 @@ export default function TeamMembers() {
         aria-label="Team directory"
         className="min-w-0 rounded-lg border border-line bg-surface"
       >
-        <div className="member-tools">
-          <div className="relative min-w-0">
-            <span className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted">
-              <WorkspaceIcon name="search" />
-            </span>
-            <Input
-              className="pl-9"
-              aria-label="Search members"
-              type="search"
-              maxLength={100}
-              placeholder="Search members or skills"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-          <Button
-            aria-label="Filters"
-            aria-expanded={expanded}
-            className="btn member-toggle"
-            onClick={() => expand(!expanded)}
-          >
-            Filters{filters ? ' •' : ''}
-          </Button>
-          <div className={expanded ? 'member-filters open' : 'member-filters'}>
-            <Choices
-              label="Professional role"
-              all="All roles"
-              options={[...new Set([...professions, ...(data?.roles || [])])]}
-              value={get('role')}
-              change={(v) => change('role', v)}
-            />
-            <Choices
-              label="Member type"
-              all="All types"
-              options={types}
-              value={get('type')}
-              change={(v) => change('type', v)}
-            />
-            <Select
-              aria-label="Member status"
-              value={get('status')}
-              onValueChange={(v) => change('status', v)}
-            >
-              <Option value="">All statuses</Option>
-              <Option value="active">Active</Option>
-              <Option value="inactive">Inactive</Option>
-            </Select>
-            <Choices
-              label="Availability"
-              all="Availability"
-              options={['Available', 'Booked', 'Unavailable']}
-              value={get('availability')}
-              change={(v) => change('availability', v)}
-            />
-            <DatePicker
-              aria-label="Check availability on"
-              value={query.get('date') || businessDay()}
-              onValueChange={(v) => change('date', v)}
-            />
-          </div>
+        <div className="p-3">
+          <FilterBar
+            label="Search members"
+            placeholder="Search members or skills"
+            maxLength={100}
+            values={Object.fromEntries(params)}
+            onChange={(patch) =>
+              setParams(updateQuery(params, patch), { replace: true })
+            }
+            fields={[
+              choice(
+                'role',
+                'Skill or professional role',
+                [...professions, ...(data?.roles || [])],
+                undefined,
+                true,
+              ),
+              choice('type', 'Member type', types),
+              choice('status', 'Member status', ['active', 'inactive'], (v) =>
+                v === 'active' ? 'Active' : 'Inactive',
+              ),
+              choice('availability', 'Availability', [
+                'Available',
+                'Booked',
+                'Unavailable',
+              ]),
+              { key: 'date', label: 'Check availability on', date: true },
+            ]}
+          />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 pb-3 text-xs text-muted">
           <span role="status">
@@ -295,20 +271,12 @@ export default function TeamMembers() {
                 ? data.total + ' ' + (data.total === 1 ? 'member' : 'members')
                 : ''}
           </span>
-          {filters && (
-            <Button
-              className="font-medium text-accent hover:underline"
-              onClick={clear}
-            >
-              Clear filters
-            </Button>
-          )}
           <span>
             Availability · {dateLabel(data?.date || businessDay())} IST
           </span>
         </div>
-        {!data ? (
-          <State error={error} reload={reload} />
+        {loading || !data ? (
+          <State error={loading ? undefined : error} reload={reload} />
         ) : !data.items.length ? (
           <div className="space-y-2 p-8 text-center">
             <h2>{filters ? 'No matching members' : 'No team members yet'}</h2>
@@ -326,7 +294,7 @@ export default function TeamMembers() {
               <tr>
                 {[
                   'Member',
-                  'Professional roles',
+                  'Skills',
                   'Member type',
                   'Status',
                   'Availability',
@@ -345,14 +313,14 @@ export default function TeamMembers() {
                       to={'/team-members/' + m.id}
                       className="flex items-center gap-3 hover:text-accent"
                     >
-                      <Avatar {...m} />
+                      <Avatar {...current(m)} />
                       <span className="min-w-0">
                         <strong className="block font-semibold">
-                          {m.name}
+                          {current(m).name}
                         </strong>
                         <span className="block text-xs text-muted">
                           {m.phone || m.email}
-                          {m.name !== m.rosterName && (
+                          {current(m).name !== m.rosterName && (
                             <span className="block">
                               Roster · {m.rosterName}
                             </span>
@@ -363,25 +331,32 @@ export default function TeamMembers() {
                   </td>
                   <td>
                     <div className="flex flex-wrap gap-1">
-                      {m.roles.slice(0, 2).map((r) => (
-                        <span
-                          className="rounded border border-line px-1.5 py-0.5 text-xs"
-                          key={r}
-                        >
-                          {r}
-                        </span>
-                      ))}
-                      {m.roles.length > 2 && (
+                      {memberSkills(m)
+                        .slice(0, 2)
+                        .map((r) => (
+                          <span
+                            className="rounded border border-line px-1.5 py-0.5 text-xs"
+                            key={r}
+                          >
+                            {r}
+                          </span>
+                        ))}
+                      {memberSkills(m).length > 2 && (
                         <span className="text-xs text-muted">
-                          +{m.roles.length - 2}
+                          +{memberSkills(m).length - 2}
                         </span>
                       )}
-                      {!m.roles.length && (
-                        <span className="text-muted">No roles set</span>
+                      {!memberSkills(m).length && (
+                        <span className="text-muted">No skills set</span>
                       )}
                     </div>
                   </td>
-                  <td>{m.type}</td>
+                  <td>
+                    {m.type}
+                    <span className="block text-xs text-muted">
+                      {m.studioRole}
+                    </span>
+                  </td>
                   <td className="text-muted">
                     {m.active ? 'Active' : 'Inactive'}
                   </td>
@@ -516,6 +491,7 @@ function AccountLink({ member, done }: { member: Profile; done: () => void }) {
 }
 
 export function MemberProfile() {
+  const current = useCurrentMember();
   const { id } = useParams();
   const location = useLocation();
   const [checkDay, check] = useState(businessDay);
@@ -551,16 +527,16 @@ export function MemberProfile() {
         ← Team Members
       </Link>
       <header className="flex flex-wrap items-center gap-4">
-        <Avatar {...m} large />
+        <Avatar {...current(m)} large />
         <div className="min-w-0 flex-1">
-          <h1>{m.name}</h1>
+          <h1>{current(m).name}</h1>
           <p className="text-muted">
             {m.type} · {m.active ? 'Active' : 'Inactive'}
           </p>
         </div>
         {role === 'owner' && (
           <Button className="btn primary" onClick={() => edit(true)}>
-            Edit member
+            Edit Profile
           </Button>
         )}
       </header>
@@ -606,14 +582,37 @@ export function MemberProfile() {
               ))}
             </dl>
           </Panel>
-          <Panel title="Professional roles and skills">
-            <p>{m.roles.join(' · ') || 'No roles set'}</p>
-            <p className="mt-3 text-sm text-muted">Skills</p>
-            <p>{m.skills.join(' · ') || '—'}</p>
+          <Panel title="Professional information">
+            <dl className="grid gap-2">
+              <dt className="text-muted">Studio Role</dt>
+              <dd>{m.studioRole || 'Not provided'}</dd>
+              <dt className="text-muted">Skills &amp; Specializations</dt>
+              <dd className="flex flex-wrap gap-1.5">
+                {memberSkills(m).length
+                  ? memberSkills(m).map((label) => (
+                      <span
+                        key={label}
+                        className="rounded-md bg-selected px-2 py-1 text-xs text-selected-ink"
+                      >
+                        {label}
+                      </span>
+                    ))
+                  : 'Not provided'}
+              </dd>
+            </dl>
           </Panel>
           {role === 'owner' && (
             <Panel title="Studio account">
-              <AccountLink member={m} done={reload} />
+              {m.account ? (
+                <AccountLink member={m} done={reload} />
+              ) : (
+                <details>
+                  <summary className="cursor-pointer">
+                    No linked account · Manage access
+                  </summary>
+                  <AccountLink member={m} done={reload} />
+                </details>
+              )}
             </Panel>
           )}
           {m.notes && (
@@ -718,32 +717,6 @@ export function MemberProfile() {
   );
 }
 
-async function resize(file: File) {
-  if (
-    !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
-    file.size > 8 * 1024 * 1024
-  )
-    throw Error('Choose a JPEG, PNG or WebP image under 8 MB.');
-  const bitmap = await createImageBitmap(file);
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 240;
-  const side = Math.min(bitmap.width, bitmap.height);
-  canvas
-    .getContext('2d')!
-    .drawImage(
-      bitmap,
-      (bitmap.width - side) / 2,
-      (bitmap.height - side) / 2,
-      side,
-      side,
-      0,
-      0,
-      240,
-      240,
-    );
-  bitmap.close();
-  return canvas.toDataURL('image/webp', 0.88);
-}
 function MemberForm({
   member: m,
   close,
@@ -756,20 +729,20 @@ function MemberForm({
   const { refresh } = useStudio();
   const [name, setName] = useState(m?.name || '');
   const [photo, setPhoto] = useState<string>();
-  const [roles, setRoles] = useState(m?.roles || []);
-  const [custom, customize] = useState('');
+  const { notify } = useAccount();
+  const [professional, setProfessional] = useState({
+    studioRole: m?.studioRole || '',
+    roles: m?.roles || [],
+    skills: m?.skills || [],
+  });
+  const [updating, setUpdating] = useState(false);
   const [periods, period] = useState(m?.unavailable || []);
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState('');
   const [processing, processPhoto] = useState(false);
-  const split = (s: string) =>
-    s
-      .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean);
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (processing || busy) return;
+    if (processing || busy || updating) return;
     const f = new FormData(e.currentTarget);
     const value = (key: string) => String(f.get(key) || '').trim();
     if (periods.some((r) => !r.from || (r.to && r.to < r.from))) {
@@ -787,8 +760,7 @@ function MemberForm({
           email: value('email'),
           type: value('type'),
           active: value('active') === 'active',
-          roles: [...new Set([...roles, ...split(custom)])],
-          skills: split(value('skills')),
+          ...professional,
           joined: value('joined'),
           notes: value('notes'),
           photo,
@@ -800,6 +772,10 @@ function MemberForm({
         m ? 'PUT' : 'POST',
       );
       refresh();
+      notify({
+        kind: 'success',
+        text: m ? 'Member updated.' : 'Team member added.',
+      });
       saved(result.id);
     } catch (cause) {
       fail(
@@ -813,11 +789,12 @@ function MemberForm({
     <Dialog
       title={m ? 'Edit team member' : 'Add Team Member'}
       size="default"
-      busy={busy}
+      busy={busy || updating}
       onClose={close}
     >
       <form className="grid min-w-0 gap-4" onSubmit={save}>
         <div className="flex flex-wrap items-center gap-3">
+          <input type="hidden" value={photo === '' ? 'removed' : ''} readOnly />
           <Avatar large name={name} photo={currentPhoto} />
           <label className="btn relative cursor-pointer focus-within:ring-2 focus-within:ring-focus">
             {currentPhoto ? 'Change photo' : 'Add photo'}
@@ -853,6 +830,12 @@ function MemberForm({
           )}
         </div>
         <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+          <h3 className="flex items-center gap-2 text-sm font-semibold sm:col-span-2">
+            <span className="size-4 text-accent">
+              <WorkspaceIcon name="member" />
+            </span>
+            Basic information
+          </h3>
           <Field label="Full name">
             <Input
               name="name"
@@ -904,58 +887,21 @@ function MemberForm({
             members keep their history and account access.
           </p>
         )}
-        <fieldset className="min-w-0">
-          <legend className="mb-2 text-sm font-medium">
-            Professional roles
-          </legend>
-          <div className="flex flex-wrap gap-1.5">
-            {[...new Set([...professions, ...roles])].map((r) => (
-              <label
-                key={r}
-                className={
-                  'flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-2 py-1.5 text-xs [overflow-wrap:anywhere] ' +
-                  (roles.includes(r)
-                    ? 'border-focus bg-selected text-selected-ink'
-                    : 'border-line')
-                }
-              >
-                <Checkbox
-                  name="role"
-                  value={r}
-                  checked={roles.includes(r)}
-                  onChange={(e) =>
-                    setRoles(
-                      e.target.checked
-                        ? [...roles, r]
-                        : roles.filter((x) => x !== r),
-                    )
-                  }
-                />
-                {r}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Custom roles">
-            <Input
-              value={custom}
-              onChange={(e) => customize(e.target.value)}
-              placeholder="Separate with commas"
-            />
-          </Field>
-          <Field label="Skills">
-            <Input
-              name="skills"
-              defaultValue={m?.skills.join(', ')}
-              placeholder="Separate with commas"
-            />
-          </Field>
+        <div className="grid min-w-0 gap-2 border-t border-line pt-3">
+          <h3 className="flex items-center gap-2 text-sm font-semibold">
+            <span className="size-4 text-accent">
+              <WorkspaceIcon name="studio" />
+            </span>
+            Professional information
+          </h3>
+          <MemberProfessional
+            value={professional}
+            change={setProfessional}
+            busy={updating || busy}
+            setBusy={setUpdating}
+          />
         </div>
-        <details
-          className="min-w-0 border-t border-line pt-3"
-          open={!!m?.unavailable.length}
-        >
+        <details className="min-w-0 border-t border-line pt-3">
           <summary className="cursor-pointer text-sm font-medium">
             Availability &amp; unavailable dates
           </summary>
@@ -1021,7 +967,7 @@ function MemberForm({
             </label>
           )}
           <p className="mt-1 text-xs text-muted">
-            Professional roles do not create a login or grant permissions.
+            Eligibility does not create a login or grant permissions.
           </p>
         </details>
         {error && (
@@ -1030,7 +976,10 @@ function MemberForm({
           </p>
         )}
         <DialogActions>
-          <Button disabled={busy || processing} className="btn primary">
+          <Button
+            disabled={busy || processing || updating}
+            className="btn primary"
+          >
             {busy ? 'Saving…' : m ? 'Save changes' : 'Save member'}
           </Button>
         </DialogActions>

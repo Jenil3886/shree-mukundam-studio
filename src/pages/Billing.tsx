@@ -1,3 +1,4 @@
+import { FilterBar, choice, namedChoice, range } from '../components/FilterBar';
 import { useState, useRef, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { studioRequest } from '../data/api';
@@ -23,10 +24,7 @@ import {
 } from '../components/ui';
 import { NumberInput } from '../components/controls/NumberInput';
 import { Combobox, Select, Option, DatePicker } from '../components/controls';
-import {
-  DateRangePicker,
-  allDates,
-} from '../components/controls/DateRangePicker';
+import { allDates } from '../components/controls/DateRangePicker';
 type Project = {
   structured?: boolean;
   id: string;
@@ -1074,99 +1072,48 @@ export function Billing({
           }}
         />
       )}
-      <details
-        className="panel"
-        open={
-          !!q ||
-          (!!key && !job) ||
-          (!!who && !clientId) ||
-          !!mode ||
-          !!period.preset ||
-          undefined
-        }
-      >
-        <summary className="cursor-pointer text-sm font-medium text-accent">
-          Search &amp; filters
-        </summary>
-        <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,170px),1fr))] items-end gap-2">
-          <Field label="Search">
-            <Input
-              type="search"
-              value={q}
-              placeholder="Client, project, reference"
-              onChange={(e) => {
-                search(e.target.value);
-                turn(1);
-              }}
-            />
-          </Field>
-          {main && (
-            <Field label="Client">
-              <Combobox
-                value={who}
-                onValueChange={(s) => {
-                  client(s);
-                  project('');
-                  turn(1);
-                }}
-              >
-                <Option value="">All clients</Option>
-                {data.clients.map((c) => (
-                  <Option key={c.id} value={c.id}>
-                    {c.name}
-                  </Option>
-                ))}
-              </Combobox>
-            </Field>
-          )}
-          {!job && (
-            <Field label="Project">
-              <Combobox
-                value={key}
-                onValueChange={(s) => {
-                  project(s);
-                  turn(1);
-                }}
-              >
-                <Option value="">All projects</Option>
-                {l.projects
-                  .filter((x) => !who || x.client === who)
-                  .map((x) => (
-                    <Option key={x.id} value={x.id}>
-                      {x.name}
-                    </Option>
-                  ))}
-              </Combobox>
-            </Field>
-          )}
-          {!listInvoices && !balances && (
-            <Field label="Method">
-              <Select
-                value={mode}
-                onValueChange={(s) => {
-                  method(s);
-                  turn(1);
-                }}
-              >
-                <Option value="">All methods</Option>
-                {['Cash', 'UPI', 'Bank Transfer'].map((m) => (
-                  <Option key={m}>{m}</Option>
-                ))}
-              </Select>
-            </Field>
-          )}
-          {!balances && (
-            <DateRangePicker
-              value={period}
-              onValueChange={(s) => {
-                setPeriod(s);
-                turn(1);
-              }}
-              presets={[['All dates', '', '']]}
-            />
-          )}
-        </div>
-      </details>
+      <FilterBar
+        label="Search payments"
+        placeholder="Client, project, reference"
+        values={{ q, who, key, mode, from: period.start, to: period.end }}
+        onChange={(patch) => {
+          if ('q' in patch) search(patch.q);
+          if ('who' in patch) client(patch.who);
+          if ('key' in patch) project(patch.key);
+          if ('mode' in patch) method(patch.mode);
+          if ('from' in patch || 'to' in patch)
+            setPeriod({
+              preset: 'custom',
+              start: patch.from ?? period.start,
+              end: patch.to ?? period.end,
+            });
+          turn(1);
+        }}
+        fields={[
+          ...(main ? [namedChoice('who', 'Client', data.clients)] : []),
+          ...(!job
+            ? [
+                {
+                  key: 'key',
+                  label: 'Project',
+                  searchable: true,
+                  parent: 'who',
+                  options: l.projects
+                    .filter((x) => !clientId || x.client === clientId)
+                    .map((x) => ({
+                      value: x.id,
+                      label: x.name,
+                      parent: x.client,
+                    })),
+                },
+              ]
+            : []),
+          ...(!listInvoices && !balances
+            ? [choice('mode', 'Method', ['Cash', 'UPI', 'Bank Transfer'])]
+            : []),
+          ...(!balances ? range() : []),
+        ]}
+      />
       {(clientId || balances) && (
         <Panel title="Project balances">{projectRows}</Panel>
       )}

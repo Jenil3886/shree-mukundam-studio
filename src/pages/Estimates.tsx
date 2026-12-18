@@ -1,3 +1,5 @@
+import { SearchBox } from '../components/FilterBar';
+import { useAccountGuard } from '../data/account';
 import {
   quotationStateLabels,
   useQuotationStates,
@@ -90,13 +92,12 @@ export function Bookings() {
         }
       />
       <Panel>
-        <Field label="Search records">
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Client, event or document number"
-          />
-        </Field>
+        <SearchBox
+          label="Search records"
+          placeholder="Client, event or document number"
+          value={query}
+          onChange={setQuery}
+        />
         {data.bookings.length > 0 && (
           <Rows
             head={[
@@ -238,20 +239,19 @@ export function Estimates() {
             </Action>
             {structured && (
               <Action to="/estimates/structured/new">
-                New Structured Estimate
+                New Client Proposal
               </Action>
             )}
           </div>
         }
       />
       <Panel>
-        <Field label="Search estimates">
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Client or estimate number"
-          />
-        </Field>
+        <SearchBox
+          label="Search estimates"
+          placeholder="Client or estimate number"
+          value={query}
+          onChange={setQuery}
+        />
         <Tabs
           values={['All Estimates', 'Drafts', 'Accepted']}
           value={filter}
@@ -326,7 +326,7 @@ export function EstimateEditor() {
             (params.size ? '?' + params.toString() : '')
           }
         >
-          Use structured authoring
+          Create a detailed client proposal
         </Action>
       </div>
       {editor}
@@ -385,6 +385,10 @@ function EstimateForm({
     extras: String(v.extras),
     discount: String(v.discount),
   }));
+  const [original] = useState(() => ({ c, v, pricing }));
+  useAccountGuard(
+    () => original.c !== c || original.v !== v || original.pricing !== pricing,
+  );
   const pricedVersion = {
     ...v,
     price: draftAmount(pricing.price),

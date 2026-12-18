@@ -353,6 +353,7 @@ export function QuotationManagement({
   const [busy, setBusy] = useState(false);
   const [reload, refresh] = useState(0);
   const [link, setLink] = useState('');
+  const [preview, setPreview] = useState<{ key: string; html: string }>();
   const [validated, setValidated] = useState<{
     key: string;
     requestId: string;
@@ -512,12 +513,14 @@ export function QuotationManagement({
                         ? validated.requestId
                         : uid();
                     const result = await api<{
+                      previewHtml: string;
                       checks: {
                         field: string;
                         severity: string;
                         message: string;
                       }[];
                     }>('preview', { ...input, requestId });
+                    setPreview({ key: fingerprint, html: result.previewHtml });
                     if (result.checks.length) {
                       setNote(
                         result.checks
@@ -605,6 +608,14 @@ export function QuotationManagement({
                     <Button className="btn" disabled={!policiesReviewed}>
                       Validate quotation
                     </Button>
+                    {preview?.key === fingerprint && (
+                      <iframe
+                        sandbox=""
+                        title="Client proposal preview"
+                        className="h-[65vh] w-full rounded-lg bg-white"
+                        srcDoc={preview.html}
+                      />
+                    )}
                     {validated?.key === fingerprint && (
                       <Button
                         className="btn primary"

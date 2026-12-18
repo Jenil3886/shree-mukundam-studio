@@ -4,10 +4,12 @@ import { Button, Input } from './controls/Fields';
 
 export default function PasswordConfirmation({
   title,
+  revokeSessions = false,
   onClose,
   onConfirm,
 }: {
   title: string;
+  revokeSessions?: boolean;
   onClose: () => void;
   onConfirm: (password: string) => Promise<unknown>;
 }) {
@@ -37,11 +39,25 @@ export default function PasswordConfirmation({
   }
 
   return (
-    <Dialog title={title} onClose={onClose} busy={busy}>
+    <Dialog
+      title={title}
+      onClose={onClose}
+      busy={busy}
+      busyLabel={revokeSessions ? 'Signing out…' : undefined}
+      subtitle={
+        revokeSessions
+          ? 'This ends every Studio session for your account, including this one.'
+          : undefined
+      }
+    >
       <form className="stack" onSubmit={submit}>
         <Field
           label="Current password"
-          description="Confirm this change with your Studio password."
+          description={
+            revokeSessions
+              ? undefined
+              : 'Confirm this change with your Studio password.'
+          }
           error={error || undefined}
         >
           <Input
@@ -54,8 +70,15 @@ export default function PasswordConfirmation({
           />
         </Field>
         <DialogActions>
-          <Button className="btn primary" disabled={busy}>
-            {busy ? 'Confirming…' : 'Confirm'}
+          <Button
+            className={revokeSessions ? 'btn security-danger' : 'btn primary'}
+            disabled={busy}
+          >
+            {revokeSessions
+              ? 'Sign out all devices'
+              : busy
+                ? 'Confirming…'
+                : 'Confirm'}
           </Button>
         </DialogActions>
       </form>

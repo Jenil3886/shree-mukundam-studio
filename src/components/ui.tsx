@@ -348,6 +348,7 @@ export function Dialog({
   children,
   size = 'short',
   busy = false,
+  busyLabel = 'Saving…',
 }: {
   title: string;
   subtitle?: string;
@@ -355,6 +356,7 @@ export function Dialog({
   children: ReactNode;
   size?: 'short' | 'default' | 'wide';
   busy?: boolean;
+  busyLabel?: string;
 }) {
   const studio = useStudioFeedback();
   const saving = busy || Boolean(studio?.saving);
@@ -460,7 +462,7 @@ export function Dialog({
         )}
         {saving && (
           <p className="mb-2 text-muted" role="status">
-            Saving…
+            {busyLabel}
           </p>
         )}
         <DismissDialog.Provider value={requestDismiss}>

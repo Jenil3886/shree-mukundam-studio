@@ -39,6 +39,9 @@ export function Popup({
     const control = anchor.current;
     if (!open || !element || !control) return;
     element.showPopover();
+    const drawerCalendar = element.closest('.filter-drawer')
+      ? element.querySelector('.calendar-picker')
+      : null;
     function position() {
       if (!control || !element) return;
       const rect = control.getBoundingClientRect();
@@ -54,7 +57,13 @@ export function Popup({
       const below = bottom - rect.bottom - 12;
       const above = rect.top - top - 12;
       const showAbove = element.scrollHeight > below && above > below;
-      const room = showAbove ? above : below;
+      // A short drawer may need the calendar to overlap its trigger so the
+      // date grid and its actions fit together inside the visual viewport.
+      const room = drawerCalendar
+        ? bottom - top - 16
+        : showAbove
+          ? above
+          : below;
       element.style.maxHeight =
         Math.max(0, Math.min(Math.max(80, room), bottom - top - 16)) + 'px';
       const width = element.getBoundingClientRect().width;
@@ -73,6 +82,7 @@ export function Popup({
     position();
     const size = new ResizeObserver(position);
     size.observe(element);
+    if (drawerCalendar) size.observe(drawerCalendar);
     (
       element.querySelector<HTMLElement>('[data-initial-focus]') ?? element
     ).focus({ preventScroll: true });

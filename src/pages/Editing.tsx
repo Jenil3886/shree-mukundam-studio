@@ -1,3 +1,10 @@
+import {
+  FilterBar,
+  choice,
+  namedChoice,
+  range,
+  updateQuery,
+} from '../components/FilterBar';
 import { BookingOperations } from './BookingOperations';
 import { ProjectProfit } from './Reports';
 import TeamPayments from './TeamPayments';
@@ -5,6 +12,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import {
   Link,
   useNavigate,
+  useLocation,
   useSearchParams,
   useParams,
 } from 'react-router-dom';
@@ -279,23 +287,6 @@ export default function Editing() {
     else q.delete(key);
     set(q, { replace: true });
   };
-  const filter = (
-    key: string,
-    label: string,
-    options: string[],
-    names?: string[],
-  ) => (
-    <Field label={label}>
-      <Combobox value={get(key)} onValueChange={(v) => change(key, v)}>
-        <Option value="">All</Option>
-        {options.map((v, i) => (
-          <Option value={v} key={v}>
-            {names?.[i] || v}
-          </Option>
-        ))}
-      </Combobox>
-    </Field>
-  );
   return (
     <div className="ed stack">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -365,83 +356,42 @@ export default function Editing() {
             </button>
           ))}
       </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <FilterBar
+          label="Search editing jobs"
+          placeholder="Search jobs, clients, services…"
+          values={Object.fromEntries(p)}
+          onChange={(patch) => set(updateQuery(p, patch), { replace: true })}
+          fields={[
+            ...(get('bookingId')
+              ? [
+                  {
+                    key: 'bookingId',
+                    label: 'Booking',
+                    hidden: true,
+                    options: data.bookings.map((b) => ({
+                      value: b.id,
+                      label: b.events[0]?.name || 'Selected booking',
+                    })),
+                  },
+                ]
+              : []),
+            ...(!editor
+              ? [
+                  namedChoice('clientId', 'Client', data.clients),
+                  namedChoice('member', 'Editor', data.settings.team),
+                ]
+              : []),
+            choice('service', 'Service', list?.services || []),
+            {
+              ...choice('sort', 'Sort jobs', ['Newest', 'Name']),
+              empty: 'Deadline',
+            },
+            ...range('Due from', 'Due through'),
+          ]}
+        />
+      </div>
       <section className="overflow-hidden rounded-lg border border-line bg-surface">
-        <div className="flex flex-wrap items-center gap-2 p-3">
-          <form
-            className="flex min-w-0 grow gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              change(
-                'q',
-                String(new FormData(e.currentTarget).get('q') || '').trim(),
-              );
-            }}
-          >
-            <Input
-              type="search"
-              aria-label="Search editing jobs"
-              name="q"
-              key={get('q')}
-              defaultValue={get('q')}
-              placeholder="Search jobs, clients, services…"
-              onChange={(e) => {
-                if (!e.target.value && get('q')) change('q', '');
-              }}
-            />
-            <Button>Search</Button>
-          </form>
-          <div className="w-36">
-            <Select
-              aria-label="Sort jobs"
-              value={get('sort') || 'Deadline'}
-              onValueChange={(v) => change('sort', v)}
-            >
-              {['Deadline', 'Newest', 'Name'].map((v) => (
-                <Option key={v}>{v}</Option>
-              ))}
-            </Select>
-          </div>
-          {!!p.size && <Button onClick={() => set({})}>Clear</Button>}
-        </div>
-        <details
-          className="px-4 pb-3"
-          open={
-            !!get('clientId') ||
-            !!get('member') ||
-            !!get('service') ||
-            !!get('from') ||
-            !!get('to')
-          }
-        >
-          <summary className="cursor-pointer text-sm font-medium text-accent">
-            Filters
-          </summary>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
-            {!editor &&
-              filter(
-                'clientId',
-                'Client',
-                data.clients.map((c) => c.id),
-                data.clients.map((c) => c.name),
-              )}
-            {!editor &&
-              filter(
-                'member',
-                'Editor',
-                data.settings.team.map((m) => m.id),
-                data.settings.team.map((m) => m.name),
-              )}
-            {filter('service', 'Service', list?.services || [])}
-            {['from', 'to'].map((k) => (
-              <Field key={k} label={k === 'from' ? 'Due from' : 'Due through'}>
-                <DatePicker
-                  value={get(k)}
-                  onValueChange={(v) => change(k, v)}
-                />
-              </Field>
-            ))}
-          </div>
-        </details>
         <table className="ed-table" aria-busy={loading}>
           <thead>
             <tr>
@@ -465,6 +415,7 @@ export default function Editing() {
                   <td>
                     <Link
                       className="font-semibold hover:text-accent"
+                      state={{ editingQuery: p.toString() }}
                       to={'/delivery/' + j.id}
                     >
                       {j.name}
@@ -514,11 +465,15 @@ export default function Editing() {
           </tbody>
         </table>
         {loading || error ? (
-          <Loading error={error} reload={reload} />
+          <Loading error={loading ? undefined : error} reload={reload} />
         ) : (
           !list?.total && (
             <div className="p-7 text-center text-muted">
-              No editing jobs in this view.
+              {['q', 'member', 'clientId', 'service', 'from', 'to'].some((k) =>
+                get(k),
+              )
+                ? 'No jobs match your search or filters.'
+                : 'No editing jobs in this view.'}
             </div>
           )
         )}
@@ -537,14 +492,14 @@ export default function Editing() {
               ))}
             </Select>
             <Button
-              disabled={page <= 1}
+              disabled={loading || page <= 1}
               onClick={() => change('page', String(page - 1))}
             >
               Previous
             </Button>
             {page}
             <Button
-              disabled={page * size >= (list?.total || 0)}
+              disabled={loading || page * size >= (list?.total || 0)}
               onClick={() => change('page', String(page + 1))}
             >
               Next
@@ -1354,6 +1309,7 @@ function FileLink({
   );
 }
 export function EditingDetail() {
+  const { state } = useLocation();
   const { id } = useParams(),
     nav = useNavigate(),
     { role, data } = useStudio();
@@ -1426,9 +1382,21 @@ export function EditingDetail() {
           }}
         />
       )}
-      <Link className="text-accent" to="/delivery">
-        ← Editing &amp; Delivery
-      </Link>
+      {state?.assignmentQuery !== undefined ? (
+        <Link
+          className="text-accent"
+          to={{ pathname: '/assignments', search: state.assignmentQuery }}
+        >
+          ← Work Assignments
+        </Link>
+      ) : (
+        <Link
+          className="text-accent"
+          to={{ pathname: '/delivery', search: state?.editingQuery || '' }}
+        >
+          ← Editing &amp; Delivery
+        </Link>
+      )}
       {agreement && (
         <BookingOperations
           quoteId={agreement.estimateId}

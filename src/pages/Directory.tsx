@@ -1,3 +1,4 @@
+import { SearchBox } from '../components/FilterBar';
 import { Billing } from './Billing';
 import { JobLinks } from './Editing';
 import { Tabs } from '../components/controls/Fields';
@@ -54,13 +55,12 @@ export function Clients() {
         }
       />
       <Panel>
-        <Field label="Search clients">
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Name, mobile or city"
-          />
-        </Field>
+        <SearchBox
+          label="Search clients"
+          placeholder="Name, mobile or city"
+          value={query}
+          onChange={setQuery}
+        />
         <Rows
           head={[
             'Client & Contact',
@@ -232,17 +232,15 @@ export function Enquiries() {
       />
       <Panel>
         <div className="enquiry-tools">
-          <Field label="Search enquiries">
-            <Input
-              type="search"
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                if (target) setParams({});
-              }}
-              placeholder="Client, phone, or shoot"
-            />
-          </Field>
+          <SearchBox
+            label="Search enquiries"
+            placeholder="Client, phone, or shoot"
+            value={query}
+            onChange={(q) => {
+              setQuery(q);
+              if (target) setParams({});
+            }}
+          />
           <Tabs
             values={[
               'All Enquiries',

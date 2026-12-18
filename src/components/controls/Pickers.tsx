@@ -249,7 +249,7 @@ function DateGrid({
   );
 }
 
-function Months({
+export function Months({
   selected,
   min,
   max,
