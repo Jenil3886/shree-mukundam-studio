@@ -55,7 +55,17 @@ export function postJson(body: object, method = 'POST'): RequestInit {
 export async function requestJson<T>(
   path: string,
   options?: RequestInit,
-  { checkSession = false, timeout = 8_000, anonymous = false } = {},
+  {
+    checkSession = false,
+    recheckOnFailure = checkSession,
+    timeout = 8_000,
+    anonymous = false,
+  }: {
+    checkSession?: boolean;
+    recheckOnFailure?: boolean;
+    timeout?: number;
+    anonymous?: boolean;
+  } = {},
 ): Promise<T> {
   const deadline = AbortSignal.timeout(timeout);
   const signal = options?.signal
@@ -67,7 +77,10 @@ export async function requestJson<T>(
       credentials: anonymous ? 'omit' : 'include',
       signal,
     });
-    if (checkSession && [401, 502, 503, 504].includes(response.status))
+    if (
+      (checkSession && response.status === 401) ||
+      (recheckOnFailure && [502, 503, 504].includes(response.status))
+    )
       window.dispatchEvent(new Event(sessionCheckEvent));
     if (response.status === 204) return undefined as T;
     const isJson = /^application\/(?:json|[\w.+-]+\+json)(?:\s*;|$)/i.test(
@@ -106,7 +119,7 @@ export async function requestJson<T>(
   } catch (error) {
     if (options?.signal?.aborted) throw options.signal.reason;
     if (deadline.aborted || error instanceof TypeError) {
-      if (checkSession) window.dispatchEvent(new Event(sessionCheckEvent));
+      if (recheckOnFailure) window.dispatchEvent(new Event(sessionCheckEvent));
       if (deadline.aborted) throw new ApiConnectionError('timeout');
     }
     if (error instanceof TypeError && !(error instanceof ApiConnectionError))

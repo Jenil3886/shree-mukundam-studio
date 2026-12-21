@@ -227,6 +227,7 @@ function Workspace({
       : pathname.startsWith('/estimates/')
         ? '/estimates'
         : pathname;
+  const pollEnquiries = recordRoute === '/enquiries';
   const [records, setRecords] = useState<WorkspaceRecords>();
   const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -254,11 +255,21 @@ function Workspace({
     let timer: number | undefined;
     const refresh = () => {
       window.clearTimeout(timer);
-      if (pending || active.current || document.hidden) return;
+      if (
+        controller.signal.aborted ||
+        pending ||
+        active.current ||
+        document.hidden
+      )
+        return;
       pending = true;
-      void studioRequest<WorkspaceRecords>(
-        'records',
-        undefined,
+      void readWithRetry(
+        () =>
+          studioRequest<WorkspaceRecords>(
+            'records',
+            undefined,
+            controller.signal,
+          ),
         controller.signal,
       )
         .then((result) => {
@@ -269,7 +280,7 @@ function Workspace({
                 : previous,
             );
             setLoadError('');
-            if (recordRoute === '/enquiries' && !document.hidden)
+            if (pollEnquiries && !document.hidden)
               timer = window.setTimeout(refresh, 30_000);
           }
         })
@@ -286,14 +297,14 @@ function Workspace({
           pending = false;
         });
     };
-    refresh();
+    queueMicrotask(refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
       controller.abort();
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [attempt, recordRoute, verified]);
+  }, [attempt, recordRoute, pollEnquiries, verified]);
 
   async function run(command: Command) {
     if (!verified || active.current || !records) return;
@@ -406,6 +417,20 @@ function Workspace({
         refresh: () => setAttempt((n) => n + 1),
       }}
     >
+      {loadError && (
+        <Panel title="Workspace connection interrupted">
+          <p role="status">{loadError}</p>
+          <Button
+            className="btn"
+            onClick={() => {
+              setLoadError('');
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Retry
+          </Button>
+        </Panel>
+      )}
       {saving && (
         <p role="status" className="sr-only">
           Saving changes…
