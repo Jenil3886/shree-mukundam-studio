@@ -23,6 +23,7 @@ import { Staffing } from '../components/Staffing';
 import { crewTotal } from '../data/crew';
 import { businessDay, professions, useQuery } from '../data/directory';
 import {
+  assignmentSlotLabel,
   reportTime,
   slotLabel,
   useProjects,
@@ -520,6 +521,7 @@ export function Crew({
   changed?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const { data: studio } = useStudio();
   const path = new URLSearchParams();
   if (scope.projectId) path.set('projectId', scope.projectId);
   if (scope.eventId) path.set('eventId', scope.eventId);
@@ -587,7 +589,8 @@ export function Crew({
                     (i) =>
                       i.name +
                       ' · ' +
-                      (i.allDay ? slotLabel(i) : 'Report ' + reportTime(i)),
+                      assignmentSlotLabel(studio, a, i) +
+                      (i.allDay ? '' : ' · Report ' + reportTime(i)),
                   )
                   .join(' / ')}
               </p>
@@ -612,6 +615,7 @@ export function Crew({
 }
 
 export function AssignmentDetails() {
+  const { data: studio } = useStudio();
   const { state } = useLocation();
   const { id } = useParams(),
     nav = useNavigate();
@@ -649,7 +653,7 @@ export function AssignmentDetails() {
     ...a.intervals.map((i) =>
       [
         i.name,
-        slotLabel(i) + (i.allDay ? '' : ' IST'),
+        assignmentSlotLabel(studio, a, i),
         !i.allDay && 'Report ' + reportTime(i),
         i.venue,
       ]
@@ -711,8 +715,7 @@ export function AssignmentDetails() {
                 {a.accepted?.includes(i.eventId) && ' · Accepted'}
               </strong>
               <p>
-                {slotLabel(i)}
-                {!i.allDay && ' IST'}
+                {assignmentSlotLabel(studio, a, i)}
               </p>
               <p className="text-sm text-muted">
                 {!i.allDay && 'Report ' + reportTime(i) + ' · '}
@@ -1061,7 +1064,7 @@ export default function Assignments() {
                   <p>{a.role}</p>
                 </div>
                 <div>
-                  {slotLabel(s)}
+                  {assignmentSlotLabel(data, a, s)}
                   <p>
                     {!s.allDay && 'Report ' + reportTime(s) + ' · '}
                     {s.venue || 'Venue TBC'}

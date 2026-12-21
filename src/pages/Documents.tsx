@@ -1,3 +1,6 @@
+import { printNamedDocument } from '../data/documentPrint';
+import { PolicyText } from '../components/PolicyText';
+import { EstimateStandard } from '../components/EstimateStandard';
 import DocumentViewport from '../components/DocumentViewport';
 import { DocumentPaper } from '../components/DocumentPaper';
 import { DocumentHeader } from '../components/DocumentHeader';
@@ -14,6 +17,13 @@ import { studioRequest } from '../data/api';
 import { useStudio } from '../data/store';
 import { dateLabel, money, type DocumentRecord } from '../data/model';
 
+function documentTitle(doc: DocumentRecord) {
+  if (doc.receiptType === 'AdvanceReceipt') return 'Advance Payment Receipt';
+  if (doc.receiptType === 'PartialReceipt') return 'Partial Payment Receipt';
+  if (doc.receiptType === 'FinalReceipt') return 'Final Payment Receipt';
+  return doc.kind === 'Final Bill' && doc.jobId ? 'Editing Invoice' : doc.kind;
+}
+
 function FinancialPaper({ d }: { d: DocumentRecord }) {
   const receipt = d.kind === 'Payment Receipt',
     statement = d.kind === 'Client Statement';
@@ -23,10 +33,11 @@ function FinancialPaper({ d }: { d: DocumentRecord }) {
     <DocumentPaper className="document-a4-paper mx-auto min-h-[1123px] w-[794px] bg-surface px-12 py-10 text-[13px] leading-relaxed text-ink shadow-md [overflow-wrap:anywhere]">
       <DocumentHeader
         studioName={d.studio.name}
-        title={`${voided ? 'VOID · ' : ''}${d.jobId ? 'Editing invoice' : d.kind}`}
+        title={`${voided ? 'VOID · ' : ''}${documentTitle(d)}`}
         number={d.number}
-        date={d.date}
+        date={d.issuedOn ?? d.date}
       />
+      {d.projectReference && <p className="mt-3 text-sm">Reference · {d.projectReference}</p>}
       <div className="my-6 grid grid-cols-2 gap-6">
         <div>
           <p className="eyebrow">Client</p>
@@ -158,14 +169,16 @@ const deliverableIcons: Record<
   'Highlight Film': 'video',
   'Full Video': 'video',
   'Short Video': 'video',
+  'Wedding Cinematic Film': 'video',
+  'Raw Data': 'delivery',
   Reels: 'phone',
   'Edited Photos': 'photos',
   'Photo Album': 'photos',
 };
 
-function QuotationDeliverables({ items }: { items: string[] }) {
+function QuotationDeliverables({ items, clientLabels }: { items: string[]; clientLabels?: boolean }) {
   return (
-    <ul className="mt-2 grid grid-cols-2 gap-x-7 gap-y-2">
+    <ul className="quotation-deliverables mt-2 grid grid-cols-2 gap-x-7 gap-y-2">
       {items.map((item, index) => {
         const prefix = /^(\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+)?)\s+(.+)$/u.exec(
           item,
@@ -177,6 +190,10 @@ function QuotationDeliverables({ items }: { items: string[] }) {
         );
         // Keep historical details and custom wording from the issued snapshot.
         const quantity = kind ? prefix?.[1] : undefined;
+        const labels = { 'Full Video': 'Full Function Videos', Reels: 'Instagram Reels', 'Edited Photos': 'Edited Photographs', 'Photo Album': 'Wedding Album' };
+        const label = kind && clientLabels && kind in labels
+          ? labels[kind as keyof typeof labels] + candidate.slice(kind.length)
+          : quantity ? candidate : item;
         return (
           <li
             key={index}
@@ -187,7 +204,7 @@ function QuotationDeliverables({ items }: { items: string[] }) {
               className="relative top-0.5 h-3.5 w-3.5 shrink-0 text-accent"
             />
             <span className="min-w-0 [overflow-wrap:anywhere]">
-              {quantity ? candidate : item}
+              {label}
               {quantity && (
                 <>
                   {' '}
@@ -204,7 +221,7 @@ function QuotationDeliverables({ items }: { items: string[] }) {
   );
 }
 
-function A4Document({ document: d }: { document: DocumentRecord }) {
+export function A4Document({ document: d }: { document: DocumentRecord }) {
   const { data } = useStudio();
   const voided = data.finance?.some((e) => e.type === 'void' && e.doc === d.id);
   const paperRef = useRef<HTMLElement>(null);
@@ -220,8 +237,26 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
     return () => observer.disconnect();
   }, [d.financial, d.id]);
   if (d.financial) return <FinancialPaper d={d} />;
+  if (d.kind === 'Expense Voucher') return (
+    <DocumentPaper className="document-a4-paper mx-auto min-h-[1123px] w-[794px] bg-surface px-12 py-10 text-ink shadow-md">
+      <DocumentHeader studioName={d.studio.name} title={d.kind} number={d.number} date={d.issuedOn ?? d.date} />
+      <section className="my-5 grid gap-2 [overflow-wrap:anywhere]">
+        <p className="eyebrow">Paid to</p>
+        <h2>{d.client.name}</h2>
+        {d.projectReference && <p>Reference · {d.projectReference}</p>}
+        {d.note && <p>Vendor reference · {d.note}</p>}
+      </section>
+      <dl className="grid gap-3 border-t border-line pt-4">
+        <div><dt>Payment date</dt><dd>{dateLabel(d.date)}</dd></div>
+        <div><dt>{d.rows[0]?.label || 'Expense payment'}</dt><dd>{money(d.rows[0]?.value ?? 0)}</dd></div>
+        <div><dt>Total payable</dt><dd>{money(d.total)}</dd></div>
+        <div><dt>Remaining vendor balance</dt><dd>{money(d.total - d.received)}</dd></div>
+      </dl>
+    </DocumentPaper>
+  );
   const modern = d.templateVersion === 2;
   const estimate = d.kind === 'Estimate / Quotation';
+  const newQuotation = estimate && d.standard?.quotationLayout === 1;
   const contactText = estimate ? 'text-[13px] leading-[18px]' : 'text-xs';
   const orderForm = d.kind === 'Booking Order Form';
   const finalBill = d.kind === 'Final Bill';
@@ -236,21 +271,46 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
   const displayTerms = /^Version\s+\d+\s*$/i.test(terms.trim())
     ? ''
     : terms.trim();
+  const contacts = (
+      <footer className="quotation-footer mt-auto border-t border-focus pt-5">
+        <p className="mb-4 font-medium">
+          Authorized Signatory · {d.studio.name}
+        </p>
+        {studioContacts(d.studio.contacts).length > 0 && (
+          <div
+            className={`grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-4 ${contactText}`}
+          >
+            {studioContacts(d.studio.contacts).map((contact) => (
+              <p className="break-words" key={contact}>
+                {contact}
+              </p>
+            ))}
+          </div>
+        )}
+        {d.studio.email && (
+          <p className={`mt-3 ${contactText}`}>{d.studio.email}</p>
+        )}
+        {d.studio.address && (
+          <p className={`mt-1 ${contactText}`}>{d.studio.address}</p>
+        )}
+      </footer>
+  );
   return (
     <DocumentPaper
       paperRef={paperRef}
-      className={`document-a4-paper document-a4-flex mx-auto flex min-h-[1123px] w-[794px] flex-col bg-surface px-[52px] pb-12 pt-8 text-[13px] text-ink shadow-md${longDocument ? 'document-a4-multipage' : ''}`}
+      className={`document-a4-paper document-a4-flex mx-auto flex min-h-[1123px] w-[794px] flex-col bg-surface px-[52px] pb-12 pt-8 text-[13px] text-ink shadow-md${longDocument ? ' document-a4-multipage' : ''}${newQuotation ? ' quotation-client-layout' : ''}${orderForm && d.issuedOn ? ' numbered-booking-order' : ''}`}
     >
       <DocumentHeader
         studioName={d.studio.name}
-        title={`${voided ? 'VOID · ' : ''}${d.kind}`}
+        title={`${voided ? 'VOID · ' : ''}${documentTitle(d)}`}
         number={d.number}
-        date={d.date}
+        date={d.issuedOn ?? d.date}
         revision={
           modern && estimate ? /Version (\d+)/.exec(d.note)?.[1] : undefined
         }
         validUntil={estimate ? d.validUntil : undefined}
       />
+      {d.projectReference && <p className="mt-3 text-xs text-muted">Reference · {d.projectReference}</p>}
       <div className="mt-4 grid grid-cols-[1fr_180px] gap-5">
         <div>
           <p className="eyebrow">{estimate ? 'Prepared for' : 'Client'}</p>
@@ -365,7 +425,7 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
                     <section
                       className={
                         estimate
-                          ? 'mt-2 border-t border-line pt-2'
+                          ? 'document-coverage-team mt-2 border-t border-line pt-2'
                           : 'mt-1 border-t border-line pt-1'
                       }
                     >
@@ -376,12 +436,12 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
                             className="h-3.5 w-3.5 text-accent"
                           />
                           {estimate
-                            ? 'Crew Requirements'
+                            ? (newQuotation ? 'Coverage team' : 'Crew Requirements')
                             : `Crew required · ${totalCrew}`}
                         </h4>
-                        {estimate && (
+                        {estimate && !newQuotation && (
                           <span className="text-xs tabular-nums text-muted">
-                            {totalCrew} {totalCrew === 1 ? 'member' : 'members'}
+                            {totalCrew} {d.standard?.formattedTerms ? (totalCrew === 1 ? 'slot' : 'slots') : (totalCrew === 1 ? 'member' : 'members')}
                           </span>
                         )}
                       </div>
@@ -420,7 +480,7 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
         <section className="mt-5">
           <h2 className="text-xl">Included Deliverables</h2>
           {estimate ? (
-            <QuotationDeliverables items={d.deliverables} />
+            <QuotationDeliverables items={d.deliverables} clientLabels={newQuotation} />
           ) : (
             <ul className="list-inside list-disc">
               {d.deliverables.map((item, i) => (
@@ -433,7 +493,7 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
       <section
         className={
           estimate
-            ? 'mt-5 print:break-inside-avoid print:break-after-avoid'
+            ? 'quotation-pricing mt-5 print:break-inside-avoid print:break-after-avoid'
             : 'mt-5'
         }
       >
@@ -532,7 +592,11 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
           <h2 className="mb-2 text-xl">
             {orderForm ? 'Accepted Terms' : 'Terms'}
           </h2>
-          <p className="whitespace-pre-wrap">{displayTerms}</p>
+          {d.standard?.formattedTerms ? (
+            <PolicyText text={displayTerms} />
+          ) : (
+            <p className="whitespace-pre-wrap">{displayTerms}</p>
+          )}
         </section>
       )}
       {((!modern && d.note) ||
@@ -540,7 +604,7 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
         <p className="my-6 whitespace-pre-wrap">{d.note}</p>
       )}
       {modern && orderForm && (
-        <section className="mt-8 grid break-inside-avoid grid-cols-2 gap-10">
+        <section className="booking-order-signatures mt-8 grid break-inside-avoid grid-cols-2 gap-10">
           <div className="border-t border-ink pt-2">
             <p className="font-medium">Client Signature</p>
             <p className="mt-4 text-xs">Name: {d.client.name}</p>
@@ -553,28 +617,8 @@ function A4Document({ document: d }: { document: DocumentRecord }) {
           </div>
         </section>
       )}
-      <footer className="quotation-footer mt-auto border-t border-focus pt-5">
-        <p className="mb-4 font-medium">
-          Authorized Signatory · {d.studio.name}
-        </p>
-        {studioContacts(d.studio.contacts).length > 0 && (
-          <div
-            className={`grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-4 ${contactText}`}
-          >
-            {studioContacts(d.studio.contacts).map((contact) => (
-              <p className="break-words" key={contact}>
-                {contact}
-              </p>
-            ))}
-          </div>
-        )}
-        {d.studio.email && (
-          <p className={`mt-3 ${contactText}`}>{d.studio.email}</p>
-        )}
-        {d.studio.address && (
-          <p className={`mt-1 ${contactText}`}>{d.studio.address}</p>
-        )}
-      </footer>
+      {estimate && d.standard && <EstimateStandard value={d.standard} paymentSchedule={d.paymentSchedule} closing={newQuotation ? contacts : undefined} />}
+      {!newQuotation && contacts}
     </DocumentPaper>
   );
 }
@@ -588,7 +632,7 @@ export default function DocumentPreview() {
   const [error, setError] = useState('');
   if (!d) return <Missing label="Document not found" />;
   const snapshot = d;
-  const back = d.jobId
+  const back = d.kind === 'Expense Voucher' ? '/expenses' : d.jobId
     ? '/delivery/' + d.jobId + '?tab=Billing'
     : d.financial
       ? '/clients/' + d.client.id
@@ -606,25 +650,8 @@ export default function DocumentPreview() {
   async function printDocument() {
     setError('');
     try {
-      await studioRequest<DocumentRecord>('documents/' + snapshot.id);
-      await document.fonts.ready;
-      await Promise.all(
-        Array.from(
-          document.querySelectorAll<HTMLImageElement>('.document-paper img'),
-        ).map((im) => im.decode()),
-      );
-      const previousTitle = document.title;
-      // Avoid repeating the reference in the print title; the document
-      // already prints it in the page content.
-      document.title = ' ';
-      window.addEventListener(
-        'afterprint',
-        () => {
-          document.title = previousTitle;
-        },
-        { once: true },
-      );
-      window.print();
+      const current = await studioRequest<DocumentRecord & { pdfFilename: string }>('documents/' + snapshot.id);
+      await printNamedDocument(current.pdfFilename);
     } catch {
       setError(
         'Could not verify access to this document. Sign in again or retry.',
@@ -646,11 +673,12 @@ export default function DocumentPreview() {
   return (
     <>
       <div className="print-hidden stack">
-        <Link className="text-accent" to={back}>
-          ← Back to Record
-        </Link>
+        <div className="actions">
+          <Link className="text-accent" to={back}>← Back to Record</Link>
+          <Link className="text-accent" to="/documents">Document register</Link>
+        </div>
         <Heading
-          title={d.kind}
+          title={documentTitle(d)}
           eyebrow={d.number + ' · Document Preview'}
           actions={
             <>
@@ -687,22 +715,42 @@ export default function DocumentPreview() {
                 <div key={id} className="grid gap-2">
                   <label className="grid gap-2">
                     Choose a saved PDF to share
-                    <input ref={savedPdf} type="file" accept="application/pdf" className="min-w-0 max-w-full" />
+                    <input
+                      ref={savedPdf}
+                      type="file"
+                      accept="application/pdf"
+                      className="min-w-0 max-w-full"
+                    />
                   </label>
-                  <button type="button" className="btn" onClick={async () => {
-                    const file = savedPdf.current?.files?.[0];
-                    if (!file || file.type !== 'application/pdf' || !navigator.canShare({ files: [file] })) {
-                      setError('Choose a PDF supported by this device.');
-                      return;
-                    }
-                    setError('');
-                    try {
-                      await navigator.share({ files: [file] });
-                    } catch (cause) {
-                      if (!(cause instanceof DOMException && cause.name === 'AbortError'))
-                        setError('Could not open sharing. Attach the saved PDF manually.');
-                    }
-                  }}>Share selected PDF</button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={async () => {
+                      const file = savedPdf.current?.files?.[0];
+                      if (
+                        !file ||
+                        file.type !== 'application/pdf' ||
+                        !navigator.canShare({ files: [file] })
+                      ) {
+                        setError('Choose a PDF supported by this device.');
+                        return;
+                      }
+                      setError('');
+                      try {
+                        await navigator.share({ files: [file] });
+                      } catch (cause) {
+                        if (!(
+                          cause instanceof DOMException &&
+                          cause.name === 'AbortError'
+                        ))
+                          setError(
+                            'Could not open sharing. Attach the saved PDF manually.',
+                          );
+                      }
+                    }}
+                  >
+                    Share selected PDF
+                  </button>
                 </div>
               )}
             <a

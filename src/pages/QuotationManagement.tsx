@@ -1,3 +1,8 @@
+import { useStudio } from '../data/store';
+import {
+  DefaultsWarning,
+  useEstimateDefaults,
+} from '../components/EstimateStandard';
 import { BookingOperations } from './BookingOperations';
 import { useEffect, useState } from 'react';
 import { studioRequest } from '../data/api';
@@ -26,6 +31,7 @@ type Configuration = {
 };
 type Issue = {
   version: number;
+  number?: string;
   state: string;
   artifact?: string;
   expiry: string;
@@ -347,6 +353,8 @@ export function QuotationManagement({
   currentVersion?: number;
 }) {
   const enabled = useQuotationsEnabled();
+  const { refresh: refreshWorkspace } = useStudio();
+  const defaults = useEstimateDefaults(undefined, enabled === true);
   const [detail, setDetail] = useState<Detail>();
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
@@ -423,6 +431,7 @@ export function QuotationManagement({
   const canIssue =
     detail?.authorized &&
     detail.approved &&
+    defaults.data?.missing.length === 0 &&
     !detail.accepted &&
     !selected &&
     saved.version === currentVersion;
@@ -442,7 +451,7 @@ export function QuotationManagement({
   }
   const text =
     'Shree Capture quotation ' +
-    (saved.number ?? '') +
+    (selected?.number || saved.number || '') +
     ' · Revision ' +
     saved.version +
     '\n' +
@@ -464,6 +473,14 @@ export function QuotationManagement({
               amendment.
             </p>
           )}
+          {detail &&
+            !selected &&
+            !detail.accepted &&
+            (defaults.data?.missing.length ? (
+              <DefaultsWarning />
+            ) : defaults.error ? (
+              <p role="status">{defaults.error}</p>
+            ) : null)}
           {detail && !detail.approved && (
             <p>Approve the quotation settings before issuing.</p>
           )}
@@ -472,7 +489,7 @@ export function QuotationManagement({
               {detail.issues.map((item) => (
                 <li key={item.version}>
                   <strong>
-                    V{item.version} ·{' '}
+                    {item.number && item.number + ' · '}V{item.version} ·{' '}
                     {quotationStateLabels[item.state] ?? item.state}
                   </strong>{' '}
                   · PDF {item.artifact}
@@ -626,6 +643,7 @@ export function QuotationManagement({
                               ...input,
                               requestId: validated.requestId,
                             });
+                            refreshWorkspace();
                             setNote(
                               'Quotation issued for rendering. Sharing is available after the PDF is verified.',
                             );

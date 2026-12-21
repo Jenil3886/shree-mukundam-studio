@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Combobox, Option } from './controls';
 import { Button, Input } from './controls/Fields';
 import { NumberInput } from './controls/NumberInput';
 import { numericDraftError } from '../data/numericInput';
@@ -79,11 +80,13 @@ export function EventCrew({
   index,
   onChange,
   submitted,
+  compact = false,
 }: {
   event: Shoot;
   index: number;
   onChange: (rows: CrewRequirement[]) => void;
   submitted: boolean;
+  compact?: boolean;
 }) {
   const rows = event.crewRequirements ?? [];
   const customs = rows.filter((r) => r.code === 'custom');
@@ -106,6 +109,10 @@ export function EventCrew({
     setKeys([...keys, crypto.randomUUID()]);
     onChange([...rows, { code: 'custom', label: '', quantity: 1 }]);
   }
+  const codes = Object.keys(crewRoles) as (keyof typeof crewRoles)[];
+  const available = codes.filter(
+    (code) => !rows.some((row) => row.code === code),
+  );
   const prefix = 'Event ' + (index + 1) + ' ';
   return (
     <section className="event-crew" aria-label={prefix + 'Crew Requirements'}>
@@ -115,8 +122,32 @@ export function EventCrew({
           {total} required
         </span>
       </div>
+      {compact && !!available.length && (
+        <Combobox
+          aria-label="Add crew role"
+          value=""
+          onValueChange={(value) => {
+            const code = available.find((role) => role === value);
+            if (code)
+              onChange([
+                ...rows,
+                { code, label: crewRoles[code], quantity: 1 },
+              ]);
+          }}
+        >
+          <Option value="">Add crew role</Option>
+          {available.map((code) => (
+            <Option key={code} value={code}>
+              {crewRoles[code]}
+            </Option>
+          ))}
+        </Combobox>
+      )}
       <div className="crew-options">
-        {(Object.keys(crewRoles) as (keyof typeof crewRoles)[]).map((code) => {
+        {(compact
+          ? codes.filter((code) => !available.includes(code))
+          : codes
+        ).map((code) => {
           const label = crewRoles[code];
           const row = rows.find((r) => r.code === code);
           return (
@@ -194,7 +225,10 @@ export function CrewSummary({ events }: { events: Shoot[] }) {
   if (!total) return null;
   return (
     <section className="space-y-2 border-t border-line pt-3 text-sm [overflow-wrap:anywhere]">
-      <h3>Crew required · {total}</h3>
+      <h3>{total} crew slots across events</h3>
+      <p className="text-muted">
+        The same person can cover multiple events when schedules allow.
+      </p>
       {events.map((event, index) =>
         event.crewRequirements?.length ? (
           <div key={event.id}>

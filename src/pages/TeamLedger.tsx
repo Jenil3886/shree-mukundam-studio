@@ -1,3 +1,5 @@
+import { printNamedDocument } from '../data/documentPrint';
+import { MonthPicker } from '../components/controls';
 import { FilterBar, choice, namedChoice, range } from '../components/FilterBar';
 import DocumentViewport from '../components/DocumentViewport';
 import { DocumentPaper } from '../components/DocumentPaper';
@@ -149,6 +151,7 @@ const actions = {
   pay: 'Record payment',
   apply: 'Apply advance',
   reverse: 'Correct payment',
+  salary: 'Salary slip',
   statement: 'Member statement',
   summary: 'Settlement summary',
   ack: 'Payment acknowledgement',
@@ -343,6 +346,9 @@ function Modal({
           reason,
         };
         break;
+      case 'salary':
+        operation = { type: 'issue', kind: 'Salary slip', month: read('month') };
+        break;
       default:
         operation = { type: 'issue', source, kind: actions[type] };
     }
@@ -401,6 +407,11 @@ function Modal({
               </p>
             )}
           </div>
+        )}
+        {type === 'salary' && (
+          <Field label="Salary period">
+            <MonthPicker name="month" required defaultValue={day().slice(0, 7)} max={day().slice(0, 7)} />
+          </Field>
         )}
         {type === 'basis' && (
           <>
@@ -1128,6 +1139,8 @@ export default function LedgerView({
         <div className="actions">
           {who && (
             <>
+              {l.members.find((member) => member.id === who)?.basis === 'Fixed salary' &&
+                button({ type: 'salary', member: who })}
               {button({ type: 'statement', member: who })}
               {button({ type: 'summary', member: who })}
             </>
@@ -1410,6 +1423,10 @@ export default function LedgerView({
 
 type Paper = {
   title: string;
+  pdfFilename: string;
+  issuedOn?: string;
+  period?: string;
+  references?: string[];
   number: string;
   studio: { name: string; email: string; contacts: string; address: string };
   member: string;
@@ -1432,6 +1449,7 @@ type Paper = {
 export function TeamDocument() {
   const { id } = useParams();
   const { data: d, error, loading } = useQuery<Paper>('team-payments/' + id);
+  const [printError, setPrintError] = useState('');
   if (error || !d || loading)
     return <p role="status">{error || 'Loading document…'}</p>;
   return (
@@ -1442,16 +1460,19 @@ export function TeamDocument() {
           <Button
             className="btn primary"
             onClick={async () => {
-              await document.fonts.ready;
-              await Promise.all(
-                [...document.images].map((i) => i.decode().catch(() => {})),
-              );
-              window.print();
+              setPrintError('');
+              try {
+                const paper = await studioRequest<Paper>('team-payments/' + id);
+                await printNamedDocument(paper.pdfFilename);
+              } catch {
+                setPrintError('Could not prepare the document. Sign in again or retry.');
+              }
             }}
           >
             Print / Save PDF
           </Button>
         </div>
+        {printError && <p role="alert">{printError}</p>}
         <p className="text-sm text-muted">
           Private member document. Save the PDF and attach it manually to the
           intended recipient’s conversation.
@@ -1463,8 +1484,9 @@ export function TeamDocument() {
             studioName={d.studio.name}
             title={d.title}
             number={d.number}
-            date={d.date}
+            date={d.issuedOn ?? d.date}
           />
+          {!!d.references?.length && <p className="mt-3 text-sm">References · {d.references.join(' · ')}</p>}
           <div className="my-6 grid grid-cols-2 gap-6">
             <div>
               <p className="eyebrow">Team member</p>
@@ -1478,7 +1500,7 @@ export function TeamDocument() {
             </div>
           </div>
           <p className="mb-3">
-            {d.method || 'Member account · All amounts in INR'}
+            {d.period ? 'Salary period · ' + d.period : d.method || 'Member account · All amounts in INR'}
           </p>
           <table className="w-full table-fixed text-left">
             <thead className="bg-surface-muted">
@@ -1510,7 +1532,7 @@ export function TeamDocument() {
           </table>
           <div className="break-inside-avoid">
             {d.amount && (
-              <h2 className="mt-4 text-right">Transfer · {price(d.amount)}</h2>
+              <h2 className="mt-4 text-right">{d.period ? 'Net paid for period' : 'Transfer'} · {price(d.amount)}</h2>
             )}
             <p className="mt-6 font-semibold">Member balances at issue</p>
             <div className="my-2 grid grid-cols-5 gap-3 bg-surface-muted p-3">

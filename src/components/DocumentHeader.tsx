@@ -32,7 +32,7 @@ export function DocumentHeader({
           {title}
         </h1>
         <p className="mt-1 text-xs leading-snug">
-          {number}
+          <strong className="font-semibold tabular-nums">{number}</strong>
           {revision && ` · Revision ${revision}`}
         </p>
         <p className="mt-0.5 text-xs leading-snug">Issued {dateLabel(date)}</p>

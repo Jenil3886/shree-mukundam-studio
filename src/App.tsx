@@ -37,6 +37,7 @@ import { useOwnerSession } from './data/useOwnerSession';
 import type { SessionStatus } from './data/useSession';
 import SignIn, { AccessPanel } from './pages/SignIn';
 import { RequestAccessLink, SetAccessPassword } from './pages/PasswordAccess';
+import type { LegacyEstimateDraft } from './data/store';
 import type { EstimateDraft } from './data/estimateDraft';
 
 const directory = () => import('./pages/Directory');
@@ -56,6 +57,7 @@ const ClientProfile = lazy(() =>
 const Enquiries = lazy(() =>
   directory().then((m) => ({ default: m.Enquiries })),
 );
+const DocumentRegister = lazy(() => import('./pages/DocumentRegister'));
 const Bookings = lazy(() => estimates().then((m) => ({ default: m.Bookings })));
 const Estimates = lazy(() =>
   estimates().then((m) => ({ default: m.Estimates })),
@@ -185,6 +187,7 @@ const screens = [
   { path: '/team-members/:id', title: 'Team Member', Page: MemberProfile },
   { path: '/activity-log', title: 'Activity Log', Page: ActivityLog },
   { path: '/team', title: 'Team & Access', Page: TeamAccess },
+  { path: '/documents', title: 'Document register', Page: DocumentRegister },
   { path: '/documents/:id', title: 'Document Preview', Page: Documents },
 ];
 
@@ -224,6 +227,7 @@ function Workspace({
       : pathname.startsWith('/estimates/')
         ? '/estimates'
         : pathname;
+  const pollEnquiries = recordRoute === '/enquiries';
   const [records, setRecords] = useState<WorkspaceRecords>();
   const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -231,10 +235,14 @@ function Workspace({
   const [confirmation, setConfirmation] = useState('');
   const [saving, setSaving] = useState(false);
   const active = useRef(false);
+  const [legacyEstimateDrafts] = useState(
+    () => new Map<string, LegacyEstimateDraft>(),
+  );
   const [estimateDrafts] = useState(() => new Map<string, EstimateDraft>());
   useAccountGuard(
     () =>
       saving ||
+      legacyEstimateDrafts.size > 0 ||
       Array.from(estimateDrafts.values()).some((draft) => draft.unsent),
   );
   const retry = useRef<{ fingerprint: string; id: string } | undefined>(
@@ -247,11 +255,21 @@ function Workspace({
     let timer: number | undefined;
     const refresh = () => {
       window.clearTimeout(timer);
-      if (pending || active.current || document.hidden) return;
+      if (
+        controller.signal.aborted ||
+        pending ||
+        active.current ||
+        document.hidden
+      )
+        return;
       pending = true;
-      void studioRequest<WorkspaceRecords>(
-        'records',
-        undefined,
+      void readWithRetry(
+        () =>
+          studioRequest<WorkspaceRecords>(
+            'records',
+            undefined,
+            controller.signal,
+          ),
         controller.signal,
       )
         .then((result) => {
@@ -262,7 +280,7 @@ function Workspace({
                 : previous,
             );
             setLoadError('');
-            if (recordRoute === '/enquiries' && !document.hidden)
+            if (pollEnquiries && !document.hidden)
               timer = window.setTimeout(refresh, 30_000);
           }
         })
@@ -279,14 +297,14 @@ function Workspace({
           pending = false;
         });
     };
-    refresh();
+    queueMicrotask(refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
       controller.abort();
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [attempt, recordRoute, verified]);
+  }, [attempt, recordRoute, pollEnquiries, verified]);
 
   async function run(command: Command) {
     if (!verified || active.current || !records) return;
@@ -389,6 +407,7 @@ function Workspace({
         data: records.data,
         role,
         estimateDrafts,
+        legacyEstimateDrafts,
         draftOwner,
         verified,
         run,
@@ -398,6 +417,20 @@ function Workspace({
         refresh: () => setAttempt((n) => n + 1),
       }}
     >
+      {loadError && (
+        <Panel title="Workspace connection interrupted">
+          <p role="status">{loadError}</p>
+          <Button
+            className="btn"
+            onClick={() => {
+              setLoadError('');
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Retry
+          </Button>
+        </Panel>
+      )}
       {saving && (
         <p role="status" className="sr-only">
           Saving changes…

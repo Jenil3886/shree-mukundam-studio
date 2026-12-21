@@ -27,15 +27,30 @@ export function DeliverablesGrid({
     <div className="estimate-outputs">
       <ul className="output-grid" aria-label="Deliverables">
         {deliverableOptions.map((kind) => {
+          const label =
+            (
+              {
+                'Full Video': 'Full Function Videos',
+                Reels: 'Instagram Reels',
+                'Edited Photos': 'Edited Photographs',
+                'Photo Album': 'Wedding Album',
+              } as Partial<Record<Kind, string>>
+            )[kind] ?? kind;
           const item = value.find((entry) => entry.kind === kind);
+          if (kind === 'Short Video' && !item) return null;
           return (
             <li className="output-item" key={kind}>
               <div className="output-row">
                 <label>
                   <Checkbox checked={!!item} onChange={() => toggle(kind)} />
-                  {kind}
+                  {label}
                 </label>
                 {item &&
+                  ![
+                    'Raw Data',
+                    'Wedding Cinematic Film',
+                    'Full Video',
+                  ].includes(kind) &&
                   (kind === 'Edited Photos' ? (
                     <Input
                       aria-label="Photo count"
@@ -59,6 +74,61 @@ export function DeliverablesGrid({
                     />
                   ))}
               </div>
+              {item &&
+                [
+                  'Highlight Film',
+                  'Short Video',
+                  'Wedding Cinematic Film',
+                  'Full Video',
+                ].includes(kind) && (
+                  <div className="grid min-w-0 gap-2 p-2 sm:grid-cols-2">
+                    {kind !== 'Full Video' && (
+                      <label className="text-sm">
+                        Duration
+                        <Input
+                          aria-label={kind + ' duration'}
+                          placeholder="e.g. 60 seconds"
+                          maxLength={160}
+                          value={item.duration ?? ''}
+                          onChange={(e) =>
+                            update(item, 'duration', e.target.value)
+                          }
+                        />
+                      </label>
+                    )}
+                    {kind === 'Full Video' && (
+                      <label className="text-sm">
+                        Function coverage
+                        <Input
+                          aria-label="Full Video function coverage"
+                          placeholder="e.g. Reception"
+                          maxLength={160}
+                          value={item.functionCoverage ?? ''}
+                          onChange={(e) =>
+                            update(item, 'functionCoverage', e.target.value)
+                          }
+                        />
+                      </label>
+                    )}
+                    {(kind !== 'Highlight Film' || item.resolution) && (
+                      <label className="text-sm">
+                        Resolution
+                        <select
+                          aria-label={kind + ' resolution'}
+                          className="input w-full"
+                          value={item.resolution ?? ''}
+                          onChange={(e) =>
+                            update(item, 'resolution', e.target.value)
+                          }
+                        >
+                          <option value="">Not specified</option>
+                          <option>Full HD</option>
+                          <option>4K</option>
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                )}
             </li>
           );
         })}

@@ -65,28 +65,35 @@ function blank(kind: Kind): Catalog {
   }
 }
 
-function CatalogEditor({
+export function CatalogEditor({
   entry,
   kind,
   catalog,
   onSaved,
+  rateCard = false,
 }: {
+  rateCard?: boolean;
   entry?: CatalogEntry;
   kind: Kind;
   catalog: CatalogEntry[];
   onSaved: () => void;
 }) {
   const [item, setItem] = useState<Catalog>(() =>
-    structuredClone(entry?.value ?? blank(kind)),
+    structuredClone(
+      entry?.value ??
+        (rateCard
+          ? { ...blank('service'), includeByDefault: true, onRequest: true }
+          : blank(kind)),
+    ),
   );
   const [cost, setCost] = useState<string | undefined>(
-    entry && kind === 'service' ? undefined : '',
+    rateCard || (entry && kind === 'service') ? undefined : '',
   );
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const withKey = useWriteKey();
   useEffect(() => {
-    if (!entry || kind !== 'service') return;
+    if (rateCard || !entry || kind !== 'service') return;
     const abort = new AbortController();
     void structuredRequest<{ reference: string }>(
       'catalog/' + entry.id + '/cost-reference',
@@ -100,18 +107,31 @@ function CatalogEditor({
         if (!abort.signal.aborted) setError(error.message);
       });
     return () => abort.abort();
-  }, [entry, kind]);
+  }, [entry, kind, rateCard]);
   const setMeta = (
     patch: Partial<
       Pick<Catalog, 'name' | 'category' | 'description' | 'archived'>
     >,
   ) => setItem({ ...item, ...patch });
   async function save() {
+    if (
+      item.kind === 'service' &&
+      item.includeByDefault &&
+      !item.archived &&
+      (item.variants.length ? item.variants : [item]).some(
+        (v) => !v.onRequest && !v.unitPaise,
+      )
+    ) {
+      setError(
+        'Enter a positive rate or choose Price on request for every published option.',
+      );
+      return;
+    }
     setBusy(true);
     setError('');
     try {
       await structuredRequest<Result>(
-        'catalog',
+        rateCard ? 'defaults' : 'catalog',
         withKey({
           id: entry?.id,
           revision: entry?.revision ?? 0,
@@ -137,7 +157,7 @@ function CatalogEditor({
       <fieldset disabled={busy} className="stack min-w-0">
         <div className="structured-grid">
           <Text
-            label="Catalogue name"
+            label={rateCard ? 'Service name' : 'Catalogue name'}
             value={item.name}
             required
             change={(name) => setMeta({ name })}
@@ -147,33 +167,37 @@ function CatalogEditor({
             value={item.category}
             change={(category) => setMeta({ category })}
           />
-          <Choice
-            label="Catalogue status"
-            value={item.archived ? 'archive' : 'active'}
-            choices={[
-              ['active', 'Active'],
-              ['archive', 'Archived'],
-            ]}
-            change={(status) => setMeta({ archived: status === 'archive' })}
-          />
+          {!rateCard && (
+            <Choice
+              label="Catalogue status"
+              value={item.archived ? 'archive' : 'active'}
+              choices={[
+                ['active', 'Active'],
+                ['archive', 'Archived'],
+              ]}
+              change={(status) => setMeta({ archived: status === 'archive' })}
+            />
+          )}
         </div>
-        <Text
-          label="Catalogue description"
-          value={item.description}
-          change={(description) => setMeta({ description })}
-          multiline
-        />
+        {!rateCard && (
+          <Text
+            label="Catalogue description"
+            value={item.description}
+            change={(description) => setMeta({ description })}
+            multiline
+          />
+        )}
         {item.kind === 'proposal' && (
           <>
             <Choice
               label="Preset"
-              choices={presets}
+              choices={presets.filter((v) => v !== 'Studio default')}
               value={item.preset}
               change={(preset) => setItem({ ...item, preset })}
             />
             <p className="text-muted">
-              Studio default loads in new proposals. Named presets are applied
-              on request. Existing revisions stay unchanged.
+              Standard pages are in Documents. Additional presets are applied on
+              request. Existing revisions stay unchanged.
             </p>
             <ProposalFields
               owner
@@ -183,16 +207,8 @@ function CatalogEditor({
             />
           </>
         )}
-        {item.kind === 'service' && (
-          <>
-            <Text
-              label="Client-facing description"
-              multiline
-              value={item.clientDescription ?? ''}
-              change={(clientDescription) =>
-                setItem({ ...item, clientDescription })
-              }
-            />
+        {rateCard && item.kind === 'service' && (
+          <div className="structured-grid">
             <label>
               <input
                 type="checkbox"
@@ -201,7 +217,7 @@ function CatalogEditor({
                   setItem({ ...item, includeByDefault: e.target.checked })
                 }
               />{' '}
-              List as optional in new proposals (all variants if present)
+              Include in standard quotation
             </label>
             <label>
               <input
@@ -217,56 +233,28 @@ function CatalogEditor({
               />{' '}
               Price on request · clears base price
             </label>
-            <div className="structured-grid">
-              <Num
-                label="Display order"
-                value={item.displayOrder ?? 0}
-                max={9999}
-                change={(displayOrder) => setItem({ ...item, displayOrder })}
-              />
-              <Text
-                label="Duration"
-                value={item.duration ?? ''}
-                change={(duration) => setItem({ ...item, duration })}
-              />
-              <Text
-                label="Service specifications"
-                value={item.details ?? ''}
-                change={(details) => setItem({ ...item, details })}
-              />
-            </div>
-            {item.photo ? (
-              <div>
-                <img src={item.photo.jpeg} alt={item.name} className="h-24" />
-                <SmallButton
-                  action={() => setItem({ ...item, photo: undefined })}
-                >
-                  Remove photo
-                </SmallButton>
-              </div>
-            ) : (
-              <PhotoPicker
-                add={(photo) =>
-                  setItem({
-                    ...item,
-                    photo: { ...photo, alt: item.name || 'Service' },
-                  })
-                }
-              />
-            )}
-          </>
-        )}
-        {item.kind === 'service' && (
-          <div className="structured-grid">
-            <Choice
+
+            <Text
               label="Billing unit"
               value={item.unit}
-              choices={units}
-              change={(unit) => setItem({ ...item, unit })}
+              required
+              change={(unit) => setItem({ ...item, unit, hideRateUnit: false })}
             />
+            {rateCard && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!item.hideRateUnit}
+                  onChange={(e) =>
+                    setItem({ ...item, hideRateUnit: e.target.checked })
+                  }
+                />{' '}
+                Show a flat price without a unit
+              </label>
+            )}
             {!item.onRequest && (
               <Paise
-                label="Default selling price"
+                label={rateCard ? 'Rate' : 'Default selling price'}
                 value={item.unitPaise}
                 change={(unitPaise) => setItem({ ...item, unitPaise })}
               />
@@ -280,255 +268,426 @@ function CatalogEditor({
             )}
           </div>
         )}
-        {item.kind === 'service' && (
-          <Section title="Service variants">
-            {item.variants.map((variant, index) => (
-              <fieldset className="structured-row" key={variant.id}>
-                <legend>Variant {index + 1}</legend>
+        {(() => {
+          const advanced = (
+            <>
+              {rateCard && (
                 <div className="structured-grid">
-                  <Text
-                    label="Variant name"
-                    value={variant.name}
-                    required
-                    change={(name) =>
-                      setItem({
-                        ...item,
-                        variants: changeRow(item.variants, variant.id, {
-                          name,
-                        }),
-                      })
-                    }
-                  />
                   <Choice
-                    label="Variant billing unit"
-                    value={variant.unit}
-                    choices={units}
-                    change={(unit) =>
-                      setItem({
-                        ...item,
-                        variants: changeRow(item.variants, variant.id, {
-                          unit,
-                        }),
-                      })
+                    label="Catalogue status"
+                    value={item.archived ? 'archive' : 'active'}
+                    choices={[
+                      ['active', 'Active'],
+                      ['archive', 'Archived'],
+                    ]}
+                    change={(status) =>
+                      setMeta({ archived: status === 'archive' })
                     }
                   />
                   <Text
-                    label="Variant duration"
-                    value={variant.duration ?? ''}
-                    change={(duration) =>
-                      setItem({
-                        ...item,
-                        variants: changeRow(item.variants, variant.id, {
-                          duration,
-                        }),
-                      })
+                    label="Catalogue description"
+                    value={item.description}
+                    change={(description) => setMeta({ description })}
+                    multiline
+                  />
+                </div>
+              )}
+              {item.kind === 'service' && (
+                <>
+                  <Text
+                    label="Client-facing description"
+                    multiline
+                    value={item.clientDescription ?? ''}
+                    change={(clientDescription) =>
+                      setItem({ ...item, clientDescription })
                     }
                   />
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={!!variant.onRequest}
-                      onChange={(e) =>
-                        setItem({
-                          ...item,
-                          variants: changeRow(item.variants, variant.id, {
-                            onRequest: e.target.checked,
-                            unitPaise: 0,
-                          }),
-                        })
+                  {!rateCard && (
+                    <>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={!!item.includeByDefault}
+                          onChange={(e) =>
+                            setItem({
+                              ...item,
+                              includeByDefault: e.target.checked,
+                            })
+                          }
+                        />{' '}
+                        Publish on the standard rate card (all variants if
+                        present)
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={!!item.onRequest}
+                          onChange={(e) =>
+                            setItem({
+                              ...item,
+                              onRequest: e.target.checked,
+                              unitPaise: 0,
+                            })
+                          }
+                        />{' '}
+                        Price on request · clears base price
+                      </label>
+                    </>
+                  )}
+                  <div className="structured-grid">
+                    <Num
+                      label="Display order"
+                      value={item.displayOrder ?? 0}
+                      max={9999}
+                      change={(displayOrder) =>
+                        setItem({ ...item, displayOrder })
                       }
-                    />{' '}
-                    Price on request · clears variant price
-                  </label>
-                  {!variant.onRequest && (
-                    <Paise
-                      label="Variant selling price"
-                      value={variant.unitPaise}
-                      change={(unitPaise) =>
+                    />
+                    <Text
+                      label="Duration"
+                      value={item.duration ?? ''}
+                      change={(duration) => setItem({ ...item, duration })}
+                    />
+                    <Text
+                      label="Service specifications"
+                      value={item.details ?? ''}
+                      change={(details) => setItem({ ...item, details })}
+                    />
+                  </div>
+                  {item.photo ? (
+                    <div>
+                      <img
+                        src={item.photo.jpeg}
+                        alt={item.name}
+                        className="h-24"
+                      />
+                      <SmallButton
+                        action={() => setItem({ ...item, photo: undefined })}
+                      >
+                        Remove photo
+                      </SmallButton>
+                    </div>
+                  ) : (
+                    <PhotoPicker
+                      add={(photo) =>
                         setItem({
                           ...item,
-                          variants: changeRow(item.variants, variant.id, {
-                            unitPaise,
-                          }),
+                          photo: { ...photo, alt: item.name || 'Service' },
                         })
                       }
                     />
                   )}
-                  <Text
-                    label="Variant specifications"
-                    value={variant.specifications}
-                    change={(specifications) =>
-                      setItem({
-                        ...item,
-                        variants: changeRow(item.variants, variant.id, {
-                          specifications,
-                        }),
-                      })
-                    }
-                  />
-                </div>
-                <SmallButton
-                  action={() =>
-                    setItem({
-                      ...item,
-                      variants: dropRow(item.variants, variant.id),
-                    })
-                  }
-                >
-                  Remove variant
-                </SmallButton>
-              </fieldset>
-            ))}
-            <SmallButton
-              action={() =>
-                setItem({
-                  ...item,
-                  variants: [
-                    ...item.variants,
-                    {
-                      id: uid(),
-                      name: '',
-                      unit: item.unit,
-                      unitPaise: item.unitPaise,
-                      specifications: '',
-                    },
-                  ],
-                })
-              }
-            >
-              Add service variant
-            </SmallButton>
-          </Section>
-        )}
-        {item.kind === 'equipment' && (
-          <Section title="Equipment variants">
-            {item.variants.map((variant, index) => (
-              <fieldset className="structured-row" key={variant.id}>
-                <legend>Variant {index + 1}</legend>
+                </>
+              )}
+              {!rateCard && item.kind === 'service' && (
                 <div className="structured-grid">
-                  <Text
-                    label="Variant name"
-                    value={variant.name}
-                    required
-                    change={(name) =>
-                      setItem({
-                        ...item,
-                        variants: changeRow(item.variants, variant.id, {
-                          name,
-                        }),
-                      })
+                  <Choice
+                    label="Billing unit"
+                    value={item.unit}
+                    choices={[...new Set([...units, item.unit])]}
+                    change={(unit) =>
+                      setItem({ ...item, unit, hideRateUnit: false })
                     }
                   />
-                  <Text
-                    label="Variant specifications"
-                    value={variant.specifications}
-                    change={(specifications) =>
-                      setItem({
-                        ...item,
-                        variants: changeRow(item.variants, variant.id, {
-                          specifications,
-                        }),
-                      })
-                    }
-                  />
+                  {!item.onRequest && (
+                    <Paise
+                      label="Default selling price"
+                      value={item.unitPaise}
+                      change={(unitPaise) => setItem({ ...item, unitPaise })}
+                    />
+                  )}
+                  {cost !== undefined && (
+                    <Text
+                      label="Internal cost reference · Owner only"
+                      value={cost}
+                      change={setCost}
+                    />
+                  )}
                 </div>
-                <SmallButton
-                  action={() =>
-                    setItem({
-                      ...item,
-                      variants: dropRow(item.variants, variant.id),
-                    })
-                  }
-                >
-                  Remove variant
-                </SmallButton>
-              </fieldset>
-            ))}
-            <SmallButton
-              action={() =>
-                setItem({
-                  ...item,
-                  variants: [
-                    ...item.variants,
-                    {
-                      id: uid(),
-                      name: '',
-                      specifications: '',
-                    },
-                  ],
-                })
-              }
-            >
-              Add equipment variant
-            </SmallButton>
-          </Section>
-        )}
-        {item.kind === 'deliverable' && (
-          <Section title="Deliverable fields and defaults" expanded>
-            <datalist id="video-resolutions">
-              <option value="4K UHD" />
-              <option value="Full HD" />
-            </datalist>
-            {!entry && !item.name && (
-              <StarterPicker
-                choose={({ name, unit, category }) =>
-                  setItem({
-                    ...item,
-                    name,
-                    category,
-                    fields: suggestedFields(category),
-                    defaults: { ...item.defaults, unit, category },
-                  })
-                }
-              />
-            )}
-            <div className="structured-actions">
-              {specKeys.map((field) => (
-                <label key={field}>
-                  <input
-                    type="checkbox"
-                    checked={item.fields.includes(field)}
-                    onChange={(e) => {
-                      const fields = e.target.checked
-                        ? [...item.fields, field]
-                        : item.fields.filter((value) => value !== field);
-                      const specifications = {
-                        ...item.defaults.specifications,
-                      };
-                      if (!e.target.checked) delete specifications[field];
+              )}
+              {item.kind === 'service' && (
+                <Section title="Service variants">
+                  {item.variants.map((variant, index) => (
+                    <fieldset className="structured-row" key={variant.id}>
+                      <legend>Variant {index + 1}</legend>
+                      <div className="structured-grid">
+                        <Text
+                          label="Variant name"
+                          value={variant.name}
+                          required
+                          change={(name) =>
+                            setItem({
+                              ...item,
+                              variants: changeRow(item.variants, variant.id, {
+                                name,
+                              }),
+                            })
+                          }
+                        />
+                        {rateCard ? (
+                          <Text
+                            label="Variant billing unit"
+                            value={variant.unit}
+                            required
+                            change={(unit) =>
+                              setItem({
+                                ...item,
+                                variants: changeRow(item.variants, variant.id, {
+                                  unit,
+                                }),
+                              })
+                            }
+                          />
+                        ) : (
+                          <Choice
+                            label="Variant billing unit"
+                            value={variant.unit}
+                            choices={[...new Set([...units, variant.unit])]}
+                            change={(unit) =>
+                              setItem({
+                                ...item,
+                                variants: changeRow(item.variants, variant.id, {
+                                  unit,
+                                }),
+                              })
+                            }
+                          />
+                        )}
+                        <Text
+                          label="Variant duration"
+                          value={variant.duration ?? ''}
+                          change={(duration) =>
+                            setItem({
+                              ...item,
+                              variants: changeRow(item.variants, variant.id, {
+                                duration,
+                              }),
+                            })
+                          }
+                        />
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={!!variant.onRequest}
+                            onChange={(e) =>
+                              setItem({
+                                ...item,
+                                variants: changeRow(item.variants, variant.id, {
+                                  onRequest: e.target.checked,
+                                  unitPaise: 0,
+                                }),
+                              })
+                            }
+                          />{' '}
+                          Price on request · clears variant price
+                        </label>
+                        {!variant.onRequest && (
+                          <Paise
+                            label="Variant selling price"
+                            value={variant.unitPaise}
+                            change={(unitPaise) =>
+                              setItem({
+                                ...item,
+                                variants: changeRow(item.variants, variant.id, {
+                                  unitPaise,
+                                }),
+                              })
+                            }
+                          />
+                        )}
+                        <Text
+                          label="Variant specifications"
+                          value={variant.specifications}
+                          change={(specifications) =>
+                            setItem({
+                              ...item,
+                              variants: changeRow(item.variants, variant.id, {
+                                specifications,
+                              }),
+                            })
+                          }
+                        />
+                      </div>
+                      <SmallButton
+                        action={() =>
+                          setItem({
+                            ...item,
+                            variants: dropRow(item.variants, variant.id),
+                          })
+                        }
+                      >
+                        Remove variant
+                      </SmallButton>
+                    </fieldset>
+                  ))}
+                  <SmallButton
+                    action={() =>
                       setItem({
                         ...item,
-                        fields,
-                        defaults: { ...item.defaults, specifications },
-                      });
-                    }}
-                  />{' '}
-                  {field}
-                </label>
-              ))}
-            </div>
-            <OutputFieldsEditor
-              fields={item.fields}
-              item={{ ...item.defaults, category: item.category }}
-              edit={(patch) =>
-                setItem({ ...item, defaults: { ...item.defaults, ...patch } })
-              }
-            />
-            <DateField
-              label="Fixed delivery date default"
-              value={item.defaults.deadline?.date ?? ''}
-              change={(date) =>
-                setItem({
-                  ...item,
-                  defaults: {
-                    ...item.defaults,
-                    deadline: date ? { anchor: 'fixed', date } : undefined,
-                  },
-                })
-              }
-            />
-          </Section>
-        )}
+                        variants: [
+                          ...item.variants,
+                          {
+                            id: uid(),
+                            name: '',
+                            unit: item.unit,
+                            unitPaise: item.unitPaise,
+                            specifications: '',
+                          },
+                        ],
+                      })
+                    }
+                  >
+                    Add service variant
+                  </SmallButton>
+                </Section>
+              )}
+              {item.kind === 'equipment' && (
+                <Section title="Equipment variants">
+                  {item.variants.map((variant, index) => (
+                    <fieldset className="structured-row" key={variant.id}>
+                      <legend>Variant {index + 1}</legend>
+                      <div className="structured-grid">
+                        <Text
+                          label="Variant name"
+                          value={variant.name}
+                          required
+                          change={(name) =>
+                            setItem({
+                              ...item,
+                              variants: changeRow(item.variants, variant.id, {
+                                name,
+                              }),
+                            })
+                          }
+                        />
+                        <Text
+                          label="Variant specifications"
+                          value={variant.specifications}
+                          change={(specifications) =>
+                            setItem({
+                              ...item,
+                              variants: changeRow(item.variants, variant.id, {
+                                specifications,
+                              }),
+                            })
+                          }
+                        />
+                      </div>
+                      <SmallButton
+                        action={() =>
+                          setItem({
+                            ...item,
+                            variants: dropRow(item.variants, variant.id),
+                          })
+                        }
+                      >
+                        Remove variant
+                      </SmallButton>
+                    </fieldset>
+                  ))}
+                  <SmallButton
+                    action={() =>
+                      setItem({
+                        ...item,
+                        variants: [
+                          ...item.variants,
+                          {
+                            id: uid(),
+                            name: '',
+                            specifications: '',
+                          },
+                        ],
+                      })
+                    }
+                  >
+                    Add equipment variant
+                  </SmallButton>
+                </Section>
+              )}
+              {item.kind === 'deliverable' && (
+                <Section title="Deliverable fields and defaults" expanded>
+                  <datalist id="video-resolutions">
+                    <option value="4K UHD" />
+                    <option value="Full HD" />
+                  </datalist>
+                  {!entry && !item.name && (
+                    <StarterPicker
+                      choose={({ name, unit, category }) =>
+                        setItem({
+                          ...item,
+                          name,
+                          category,
+                          fields: suggestedFields(category),
+                          defaults: { ...item.defaults, unit, category },
+                        })
+                      }
+                    />
+                  )}
+                  <div className="structured-actions">
+                    {specKeys.map((field) => (
+                      <label key={field}>
+                        <input
+                          type="checkbox"
+                          checked={item.fields.includes(field)}
+                          onChange={(e) => {
+                            const fields = e.target.checked
+                              ? [...item.fields, field]
+                              : item.fields.filter((value) => value !== field);
+                            const specifications = {
+                              ...item.defaults.specifications,
+                            };
+                            if (!e.target.checked) delete specifications[field];
+                            setItem({
+                              ...item,
+                              fields,
+                              defaults: { ...item.defaults, specifications },
+                            });
+                          }}
+                        />{' '}
+                        {field}
+                      </label>
+                    ))}
+                  </div>
+                  <OutputFieldsEditor
+                    fields={item.fields}
+                    item={{ ...item.defaults, category: item.category }}
+                    edit={(patch) =>
+                      setItem({
+                        ...item,
+                        defaults: { ...item.defaults, ...patch },
+                      })
+                    }
+                  />
+                  <DateField
+                    label="Fixed delivery date default"
+                    value={item.defaults.deadline?.date ?? ''}
+                    change={(date) =>
+                      setItem({
+                        ...item,
+                        defaults: {
+                          ...item.defaults,
+                          deadline: date
+                            ? { anchor: 'fixed', date }
+                            : undefined,
+                        },
+                      })
+                    }
+                  />
+                </Section>
+              )}
+            </>
+          );
+          return rateCard ? (
+            <details className="min-w-0 border-t border-line pt-2">
+              <summary className="cursor-pointer font-medium">
+                Advanced Options
+              </summary>
+              <div className="stack mt-3">{advanced}</div>
+            </details>
+          ) : (
+            advanced
+          );
+        })()}
         {item.kind === 'terms' && (
           <ClauseFields
             items={item.clauses}
@@ -622,7 +781,14 @@ export function EstimateCatalog({ initial = 'service' }: { initial?: Kind }) {
               choices={[
                 ['', 'Create a new record'],
                 ...catalog
-                  .filter((item) => item.value.kind === kind)
+                  .filter(
+                    (item) =>
+                      item.value.kind === kind &&
+                      !(
+                        item.value.kind === 'proposal' &&
+                        item.value.preset === 'Studio default'
+                      ),
+                  )
                   .map(
                     (item) =>
                       [

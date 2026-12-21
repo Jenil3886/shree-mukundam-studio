@@ -16,12 +16,14 @@ export function studioRequest<T>(
   signal?: AbortSignal,
   method = 'POST',
 ): Promise<T> {
+  const checkSession =
+    !['session', 'login'].includes(path) && !path.startsWith('access/');
   return requestJson<T>(
     '/workspace/' + path,
     { ...(body && postJson(body, method)), signal },
     {
-      checkSession:
-        !['session', 'login'].includes(path) && !path.startsWith('access/'),
+      checkSession,
+      recheckOnFailure: checkSession && path !== 'records',
       timeout:
         path.endsWith('/request') ||
         (body && path.startsWith('team/invitations'))

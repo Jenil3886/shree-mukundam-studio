@@ -45,6 +45,7 @@ type View = {
   bookingId?: string;
   total: number;
   received: number;
+  expectedAdvance: number;
   required?: number;
   advance?: number;
   paid: number;
@@ -122,10 +123,12 @@ const when = (time: number) =>
   });
 type Field = [string, string, (string | string[])?, boolean?];
 function Form({
+  initial,
   fields,
   label,
   submit,
 }: {
+  initial?: Record<string, string>;
   fields: Field[];
   label: string;
   submit: (values: Record<string, string>) => Promise<boolean>;
@@ -155,6 +158,7 @@ function Form({
             </select>
           ) : (
             <input
+              defaultValue={initial?.[name]}
               type={kind || 'text'}
               name={name}
               min={kind === 'number' ? 0 : undefined}
@@ -546,7 +550,7 @@ export function BookingOperations({
                   v.status === 'Cancelled'
                     ? 'Unsettled balance'
                     : 'Outstanding',
-                  v.total - v.received,
+                  Math.max(0, v.total - v.received),
                 ],
               ].map(([name, n]) => (
                 <div key={name}>
@@ -555,6 +559,12 @@ export function BookingOperations({
                 </div>
               ))}
             </div>
+            {!booked && v.received > v.total && (
+              <p>
+                {inr(v.received - v.total)} will remain as client credit after
+                confirmation.
+              </p>
+            )}
             {!booked && (
               <>
                 <p>
@@ -575,6 +585,9 @@ export function BookingOperations({
                       ['required', 'Required advance (₹)', 'number'],
                       reason,
                     ]}
+                    initial={{
+                      required: String((v.required ?? v.expectedAdvance) / 100),
+                    }}
                     label="Approve threshold"
                     submit={(x) =>
                       run({
@@ -587,6 +600,10 @@ export function BookingOperations({
                 </details>
                 <details open>
                   <summary>Advance reconciliation</summary>
+                  <p>
+                    Expected by confirmation · {inr(v.expectedAdvance)}. Record
+                    each payment separately, then verify it.
+                  </p>
                   <Form
                     fields={[
                       ['paise', 'Amount (₹)', 'number'],

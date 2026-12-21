@@ -115,6 +115,7 @@ type Feed = {
     _id: string;
     timestamp: string;
     action: string;
+    documentNumber?: string;
     crew?: {
       estimateId: string;
       number?: string;
@@ -184,7 +185,14 @@ export function BusinessActivity({ compact = false }: { compact?: boolean }) {
                 {e.crew.positions} positions
               </Link>
             ) : (
-              e.action.replaceAll('.', ' · ')
+              <>
+                {e.action.replaceAll('.', ' · ')}
+                {e.documentNumber && (
+                  <Link className="block text-accent underline" to={'/documents?' + new URLSearchParams({ q: e.documentNumber })}>
+                    {e.documentNumber}
+                  </Link>
+                )}
+              </>
             ),
             e.actor,
             e.result,
