@@ -1,3 +1,15 @@
+import { BookingOperations } from './BookingOperations';
+import { eventTimingError } from '../data/timeInput';
+import { ProjectProfit } from './Reports';
+import TeamPayments from './TeamPayments';
+import { Staffing } from '../components/Staffing';
+import { Crew } from './Assignments';
+import { useQuery } from '../data/directory';
+import { crewText, type Assignment } from '../data/work';
+import { JobLinks } from './Editing';
+import { Tabs } from '../components/controls/Fields';
+import { Button, Input, Checkbox } from '../components/controls/Fields';
+import { Option, DatePicker, Select, TimePicker } from '../components/controls';
 import { useState } from 'react';
 import {
   Link,
@@ -7,8 +19,8 @@ import {
 } from 'react-router-dom';
 import {
   Action,
-  Chip,
   Dialog,
+  DialogActions,
   Field,
   Heading,
   Metric,
@@ -16,7 +28,8 @@ import {
   Panel,
   Rows,
 } from '../components/ui';
-import PaymentDialog from '../components/PaymentDialog';
+import { Billing } from './Billing';
+import { paymentRows } from '../data/model';
 import { useStudio } from '../data/store';
 import {
   dateLabel,
@@ -27,173 +40,11 @@ import {
   onMilestone,
   outstanding,
   scheduleLabel,
+  today,
   type Booking,
-  type Delivery,
   type Shoot,
 } from '../data/model';
 
-const stages: Delivery['stage'][] = [
-  'In editing',
-  'Selections ready',
-  'Design sent',
-  'Approved',
-  'Printing',
-  'Delivered',
-];
-export function DeliveryList({ booking }: { booking: Booking }) {
-  const { data, run, role, clearError } = useStudio();
-  const [active, setActive] = useState<Delivery>();
-  const [error, setError] = useState('');
-  async function saveDelivery(value: Delivery) {
-    const result = await run({
-      type: 'delivery.update',
-      bookingId: booking.id,
-      id: value.id,
-      owner: value.owner,
-      due: value.due,
-      selected: value.selected,
-      stage: value.stage,
-    });
-    if (result) setActive(undefined);
-  }
-  return (
-    <>
-      <Rows
-        head={['Deliverable', 'Owner / Due', 'Selections', 'Status', 'Action']}
-        rows={booking.deliverables.map((d) => [
-          d.name,
-          d.owner + ' · ' + dateLabel(d.due),
-          d.selected,
-          <Chip>{d.stage}</Chip>,
-          <button
-            disabled={
-              booking.status !== 'Confirmed' ||
-              (role === 'editor' && stages.indexOf(d.stage) > 2)
-            }
-            className="btn"
-            onClick={() => {
-              clearError();
-              setActive(d);
-              setError('');
-            }}
-          >
-            Update Delivery
-          </button>,
-        ])}
-      />
-      {active && (
-        <Dialog title={active.name} onClose={() => setActive(undefined)}>
-          <form
-            className="stack"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              const selected = Number(f.get('selected'));
-              const stage = String(f.get('stage')) as Delivery['stage'];
-              if (stage === 'Selections ready' && selected < 1) {
-                setError(
-                  'Record at least one photo selection before continuing.',
-                );
-                return;
-              }
-              saveDelivery({
-                ...active,
-                owner:
-                  role === 'editor' ? active.owner : String(f.get('owner')),
-                due: role === 'editor' ? active.due : String(f.get('due')),
-                stage,
-                selected,
-              });
-            }}
-          >
-            <Field label="Selected photos">
-              <input
-                name="selected"
-                type="number"
-                min="0"
-                step="1"
-                required
-                defaultValue={active.selected}
-              />
-            </Field>
-            {role === 'owner' && (
-              <>
-                <Field label="Owner">
-                  <select name="owner" defaultValue={active.owner}>
-                    <option value="">Unassigned</option>
-                    {data.settings.team.map((m) => (
-                      <option key={m.id}>{m.name}</option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Due date">
-                  <input name="due" type="date" defaultValue={active.due} />
-                </Field>
-              </>
-            )}
-            <Field label="Delivery status">
-              <select name="stage" defaultValue={active.stage}>
-                {stages
-                  .filter(
-                    (_, i) =>
-                      i >= stages.indexOf(active.stage) &&
-                      i <= stages.indexOf(active.stage) + 1 &&
-                      (role === 'owner' || i <= 2),
-                  )
-                  .map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-              </select>
-            </Field>
-            {error && <p role="alert">{error}</p>}
-            <button className="btn primary">Save Delivery</button>
-          </form>
-        </Dialog>
-      )}
-    </>
-  );
-}
-export function DeliveryPage() {
-  const { data, role } = useStudio();
-  return (
-    <>
-      <Heading
-        title="Editing & Delivery"
-        eyebrow="Selections, Albums & Films"
-      />
-      {data.bookings
-        .filter((b) => b.status !== 'Cancelled')
-        .map((b) => (
-          <Panel
-            key={b.id}
-            title={
-              role === 'editor'
-                ? 'Assigned Deliveries'
-                : data.clients.find((c) => c.id === b.clientId)?.name
-            }
-            action={
-              role === 'owner' && (
-                <Action to={'/bookings/' + b.id + '?tab=activity'}>
-                  Activity History
-                </Action>
-              )
-            }
-          >
-            <DeliveryList booking={b} />
-          </Panel>
-        ))}
-      {!data.bookings.some((b) => b.status !== 'Cancelled') && (
-        <Panel title="No deliveries yet">
-          {role === 'owner' ? (
-            <Action to="/bookings">Open Bookings</Action>
-          ) : (
-            <p>There are no deliveries assigned to you.</p>
-          )}
-        </Panel>
-      )}
-    </>
-  );
-}
 type Change = 'Reschedule' | 'Revise Coverage' | 'Cancel Booking';
 function ChangeDialog({
   booking,
@@ -209,14 +60,23 @@ function ChangeDialog({
   const original = booking.events.find((e) => e.id === eventId);
   const [draft, setDraft] = useState<Partial<Shoot>>({});
   const [reason, setReason] = useState('');
+  const preview = useQuery<{ items: Assignment[] }>(
+    'assignments/project/' + booking.id,
+  );
   const updated = original && { ...original, ...draft };
+  const timingError =
+    change === 'Reschedule' && updated ? eventTimingError(updated) : undefined;
   return (
-    <Dialog title={change} onClose={onClose}>
+    <Dialog
+      size={change === 'Reschedule' ? 'wide' : 'default'}
+      title={change}
+      onClose={onClose}
+    >
       <form
         className="stack"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (change !== 'Cancel Booking' && !updated) return;
+          if ((change !== 'Cancel Booking' && !updated) || timingError) return;
           const payload =
             change === 'Cancel Booking'
               ? { kind: 'cancel' as const }
@@ -249,67 +109,61 @@ function ChangeDialog({
         {change !== 'Cancel Booking' && original && updated && (
           <>
             <Field label="Event">
-              <select
+              <Select
                 value={eventId}
-                onChange={(e) => {
-                  setEventId(e.target.value);
+                onValueChange={(selectedValue) => {
+                  setEventId(selectedValue);
                   setDraft({});
                 }}
               >
                 {booking.events.map((e) => (
-                  <option value={e.id} key={e.id}>
+                  <Option value={e.id} key={e.id}>
                     {e.name}
-                  </option>
+                  </Option>
                 ))}
-              </select>
+              </Select>
             </Field>
             {change === 'Reschedule' ? (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="New date">
-                  <input
-                    type="date"
+                  <DatePicker
                     required
                     value={updated.date}
-                    onChange={(e) =>
-                      setDraft({ ...draft, date: e.target.value })
+                    onValueChange={(selectedValue) =>
+                      setDraft({ ...draft, date: selectedValue })
                     }
                   />
                 </Field>
                 <Field label="New venue">
-                  <input
+                  <Input
                     value={updated.venue}
                     onChange={(e) =>
                       setDraft({ ...draft, venue: e.target.value })
                     }
                   />
                 </Field>
-                <Field label="New start time">
-                  <input
-                    required
-                    type="time"
+                <Field label="New start time (optional)">
+                  <TimePicker
                     value={updated.start}
-                    onChange={(e) =>
-                      setDraft({ ...draft, start: e.target.value })
+                    onValueChange={(selectedValue) =>
+                      setDraft({ ...draft, start: selectedValue })
                     }
                   />
                 </Field>
-                <Field label="New end time">
-                  <input
-                    required
-                    type="time"
+                <Field label="New end time (optional)">
+                  <TimePicker
                     value={updated.end}
-                    onChange={(e) =>
-                      setDraft({ ...draft, end: e.target.value })
+                    onValueChange={(selectedValue) =>
+                      setDraft({ ...draft, end: selectedValue })
                     }
                   />
                 </Field>
                 <Field label="New end date (optional)">
-                  <input
-                    type="date"
+                  <DatePicker
                     min={updated.date}
                     value={updated.endDate ?? ''}
-                    onChange={(e) =>
-                      setDraft({ ...draft, endDate: e.target.value })
+                    onValueChange={(selectedValue) =>
+                      setDraft({ ...draft, endDate: selectedValue })
                     }
                   />
                 </Field>
@@ -319,8 +173,7 @@ function ChangeDialog({
                 <legend>New coverage</legend>
                 {['Photography', 'Video', 'Drone'].map((name) => (
                   <label key={name} className="flex gap-2">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={updated.coverage.includes(name)}
                       onChange={(e) =>
                         setDraft({
@@ -339,24 +192,23 @@ function ChangeDialog({
           </>
         )}
         <Field label="Reason">
-          <input
+          <Input
             required
             value={reason}
             onChange={(e) => setReason(e.target.value)}
           />
         </Field>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <div className="panel">
             <h3>Before</h3>
             <p>
               {change === 'Cancel Booking'
                 ? booking.status
                 : change === 'Reschedule'
-                  ? dateLabel(original?.date ?? '') +
-                    ' · ' +
-                    original?.start +
-                    ' · ' +
-                    original?.venue
+                  ? original &&
+                    [scheduleLabel(original), original.venue]
+                      .filter(Boolean)
+                      .join(' · ')
                   : original?.coverage.join(', ')}
             </p>
           </div>
@@ -366,22 +218,59 @@ function ChangeDialog({
               {change === 'Cancel Booking'
                 ? 'Cancelled · removed from active calendar'
                 : change === 'Reschedule'
-                  ? dateLabel(updated?.date ?? '') +
-                    ' · ' +
-                    updated?.start +
-                    ' · ' +
-                    updated?.venue
+                  ? updated &&
+                    [scheduleLabel(updated), updated.venue]
+                      .filter(Boolean)
+                      .join(' · ')
                   : updated?.coverage.join(', ')}
             </p>
           </div>
         </div>
-        {updated?.start &&
-          updated.end &&
-          (!updated.endDate || updated.endDate === updated.date) &&
-          updated.start >= updated.end && (
-            <p role="alert">End time must be after start time.</p>
-          )}
-        <button className="btn primary">Confirm Change</button>
+        {timingError && (
+          <p role="alert">
+            {timingError === 'end-date'
+              ? 'Choose an end date on or after the event date.'
+              : 'Choose a later end time or set a later end date.'}
+          </p>
+        )}
+        <DialogActions>
+          <div className="text-sm text-muted">
+            {change !== 'Revise Coverage' && (
+              <p>
+                Affected crew ·{' '}
+                {preview.error ||
+                  (!preview.data
+                    ? 'Checking…'
+                    : (change === 'Reschedule' && original
+                        ? [original]
+                        : booking.events
+                      )
+                        .map(
+                          (e) =>
+                            e.name +
+                            ' · ' +
+                            crewText(
+                              preview.data!.items.filter(
+                                (a) => a.status !== 'Completed',
+                              ),
+                              e,
+                            ),
+                        )
+                        .join(' / '))}
+              </p>
+            )}
+          </div>
+          <Button
+            disabled={
+              !!timingError ||
+              (change !== 'Revise Coverage' &&
+                (preview.loading || !!preview.error))
+            }
+            className="btn primary"
+          >
+            Confirm Change
+          </Button>
+        </DialogActions>
       </form>
     </Dialog>
   );
@@ -389,19 +278,37 @@ function ChangeDialog({
 export default function BookingDetails() {
   const { id } = useParams();
   const [params, setParams] = useSearchParams();
-  const { data, run } = useStudio();
+  const { data, run, role } = useStudio();
   const nav = useNavigate();
   const booking = data.bookings.find((b) => b.id === id);
   const client = data.clients.find((c) => c.id === booking?.clientId);
   const [pay, setPay] = useState(params.has('payment'));
   const [change, setChange] = useState<Change>();
   const tab = params.get('tab') ?? 'overview';
+  const roster = useQuery<{ items: Assignment[] }>(
+    'assignments/project/' +
+      id +
+      '?tab=' +
+      tab +
+      '&version=' +
+      encodeURIComponent(booking?.activity.length || 0),
+  );
   if (!booking || !client) return <Missing label="Booking not found" />;
   const b = booking;
+  const nextEvent = [...b.events]
+    .filter((event) => event.date >= today())
+    .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0];
   const lead = data.leads.find((item) => item.estimateId === b.estimateId);
   const order = data.documents.find((d) => d.id === b.orderId);
-  const payments = data.payments.filter((p) => p.bookingId === id);
+  const payments = paymentRows(data, b.id);
   const expenses = data.expenses.filter((e) => e.bookingId === id);
+  const bill = data.documents
+    .filter((d) => d.bookingId === b.id && d.kind === 'Final Bill')
+    .at(-1);
+  const currentBill =
+    bill && !data.finance?.some((e) => e.type === 'void' && e.doc === bill.id)
+      ? bill
+      : undefined;
   async function issueBill() {
     const result = await run({ type: 'bill.issue', id: b.id });
     if (result?.id) nav('/documents/' + result.id);
@@ -412,7 +319,13 @@ export default function BookingDetails() {
         <Link to="/bookings" className="text-accent">
           Back to Bookings
         </Link>
-        <Link to={'/estimates/' + b.estimateId} className="text-accent">
+        <Link
+          to={
+            (b.acceptedOn ? '/estimates/structured/' : '/estimates/') +
+            b.estimateId
+          }
+          className="text-accent"
+        >
           View Estimate
         </Link>
         {lead && (
@@ -423,52 +336,114 @@ export default function BookingDetails() {
       </div>
       <Heading
         title={client.name}
-        eyebrow={b.status + ' Booking · ' + order?.number}
-        actions={<Chip>{money(outstanding(data, b))} Balance Due</Chip>}
+        eyebrow={b.status + ' Booking' + (order ? ' · ' + order.number : '')}
       />
       <p>
-        {client.couple} · {client.phone} · Accepted Package: {money(b.total)}
+        {[
+          client.couple !== client.name ? client.couple : '',
+          client.phone,
+          'Package: ' + money(b.total),
+        ]
+          .filter(Boolean)
+          .join(' · ')}
       </p>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Metric
+          title="Booking status"
+          value={b.status}
+          detail={order?.number}
+        />
+        <Metric
+          title="Next event"
+          value={nextEvent ? dateLabel(nextEvent.date) : 'No upcoming event'}
+          detail={nextEvent?.name}
+        />
+        <Metric
+          title={
+            b.status === 'Cancelled'
+              ? 'Unsettled balance'
+              : 'Balance to collect'
+          }
+          value={money(outstanding(data, b))}
+          detail={'Received ' + money(netReceived(data, b.id))}
+        />
+      </div>
       <div className="actions">
-        {b.status === 'Confirmed' &&
+        {!b.acceptedOn &&
+          b.status === 'Confirmed' &&
           (['Reschedule', 'Revise Coverage', 'Cancel Booking'] as const).map(
             (item) => (
-              <button
+              <Button
                 key={item}
                 className="btn"
                 onClick={() => setChange(item)}
               >
                 {item}
-              </button>
+              </Button>
             ),
           )}
-        <button className="btn primary" onClick={() => setPay(true)}>
+        <Button
+          className={outstanding(data, b) > 0 ? 'btn primary' : 'btn'}
+          onClick={() => (b.acceptedOn ? nav('/payments') : setPay(true))}
+        >
           Record Payment
-        </button>
-        <Action to={'/documents/' + b.orderId}>View Order Form</Action>
-        <button className="btn" onClick={issueBill}>
-          Issue Final Bill
-        </button>
+        </Button>
+        <Action
+          to={'/documents/' + b.orderId}
+          primary={outstanding(data, b) === 0}
+        >
+          View Order Form
+        </Action>
+        {currentBill ? (
+          <Action to={'/documents/' + currentBill.id}>View Final Bill</Action>
+        ) : (
+          <Button className="btn" onClick={issueBill}>
+            Issue Final Bill
+          </Button>
+        )}
       </div>
-      <div className="actions border-b border-line pb-3">
-        {[
+      <Tabs
+        values={[
           ['overview', 'Overview & Schedule'],
+          ['crew', 'Crew'],
           ['delivery', 'Editing & Delivery'],
           ['payments', 'Payments & Schedule'],
+          ...(role === 'owner' ? [['costs', 'Team costs'] as const] : []),
           ['activity', 'Activity & Documents'],
-        ].map(([key, label]) => (
-          <button
-            className={'btn ' + (key === tab ? 'primary' : '')}
-            aria-pressed={key === tab}
-            key={key}
-            onClick={() => setParams({ tab: key })}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+        ]}
+        value={tab}
+        onChange={(key) => setParams({ tab: key })}
+        label="Booking sections"
+        className="booking-tabs border-b border-line pb-3"
+      />
+      {tab === 'costs' && role === 'owner' && (
+        <TeamPayments project={b.id}>
+          <ProjectProfit id={b.id} />
+        </TeamPayments>
+      )}
+      {(tab === 'overview' || tab === 'crew') && (
+        <Staffing
+          booking={b}
+          items={roster.loading ? undefined : roster.data?.items}
+          error={roster.error}
+        />
+      )}
+      {tab === 'crew' && (
+        <Crew
+          changed={roster.reload}
+          scope={{ projectId: b.id }}
+          allow={b.status === 'Confirmed'}
+        />
+      )}
       {tab === 'overview' && (
         <>
+          {b.acceptedOn && (
+            <BookingOperations
+              quoteId={b.estimateId}
+              version={b.version}
+              changed={roster.reload}
+            />
+          )}
           <Panel
             title="Event Schedule & Crew"
             action={<Action to="/calendar">Open Calendar</Action>}
@@ -481,15 +456,14 @@ export default function BookingDetails() {
                 </Link>,
                 scheduleLabel(e),
                 e.venue,
-                e.crew.join(', ') || 'Unassigned',
+                roster.error ||
+                  (!roster.data ? 'Checking…' : crewText(roster.data.items, e)),
               ])}
             />
           </Panel>
           <Panel
             title="Linked Expenses & Vendor Payables"
-            action={
-              <Action to={'/expenses?booking=' + id}>+ Add Expense</Action>
-            }
+            action={<Action to={'/expenses?booking=' + id}>Add Expense</Action>}
           >
             <Rows
               head={['Vendor', 'Total', 'Paid', 'Payable']}
@@ -506,7 +480,7 @@ export default function BookingDetails() {
                 value={money(expensesFor(data, b.id))}
               />
               <Metric
-                title="Booking Profit"
+                title="Revenue less vendor expenses"
                 value={money(b.total - expensesFor(data, b.id))}
               />
             </div>
@@ -515,16 +489,16 @@ export default function BookingDetails() {
       )}
       {tab === 'delivery' && (
         <Panel title="Editing & Delivery">
-          <DeliveryList booking={b} />
+          <JobLinks bookingId={b.id} />
           {b.status === 'Confirmed' &&
             b.deliverables.length > 0 &&
             b.deliverables.every((d) => d.stage === 'Delivered') && (
-              <button
+              <Button
                 className="btn"
                 onClick={() => void run({ type: 'booking.complete', id: b.id })}
               >
                 Mark Booking Completed
-              </button>
+              </Button>
             )}
         </Panel>
       )}
@@ -538,7 +512,7 @@ export default function BookingDetails() {
             <Rows
               head={['Milestone', 'Agreed', 'Received', 'Remaining']}
               rows={b.milestones.map((m) => [
-                m.label,
+                [m.label, m.basis, m.due].filter(Boolean).join(' · '),
                 money(m.amount),
                 money(onMilestone(data, b.id, m.id)),
                 money(m.amount - onMilestone(data, b.id, m.id)),
@@ -574,12 +548,17 @@ export default function BookingDetails() {
                 </Action>
               ))}
           </div>
-          <Action to={'/estimates/' + b.estimateId}>
+          <Action
+            to={
+              (b.acceptedOn ? '/estimates/structured/' : '/estimates/') +
+              b.estimateId
+            }
+          >
             Accepted Estimate · V{b.version}
           </Action>
         </Panel>
       )}
-      {pay && <PaymentDialog booking={b} onClose={() => setPay(false)} />}
+      {pay && <Billing booking={b.id} close={() => setPay(false)} />}
       {change && (
         <ChangeDialog
           booking={b}

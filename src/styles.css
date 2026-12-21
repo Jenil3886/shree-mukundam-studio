@@ -1,54 +1,164 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+:root {
+  --workspace: 247 247 248;
+  --sidebar: 255 255 255;
+  --surface: 255 255 255;
+  --surface-muted: 244 244 245;
+  --ink: 24 24 27;
+  --muted: 90 90 99;
+  --line: 225 225 229;
+  --control-line: 161 161 170;
+  --accent: 116 77 34;
+  --focus: 142 98 48;
+  --selected: 246 237 222;
+  --selected-ink: 94 61 27;
+  --action: 36 34 31;
+  --action-hover: 62 56 48;
+  --action-ink: 255 255 255;
+  --overlay: 22 19 16;
+  --canvas: 232 231 229;
+  --success: 30 101 67;
+  --success-surface: 231 244 236;
+  --success-line: 162 201 176;
+  --danger: 156 39 48;
+  --danger-surface: 253 236 235;
+  --danger-line: 223 163 163;
+  --warning: 132 74 19;
+  --warning-surface: 253 241 222;
+  --logo-light: none;
+  --logo-dark: block;
+}
+
+:root[data-appearance='dark'],
+.studio-access {
+  --workspace: 20 20 20;
+  --sidebar: 26 26 26;
+  --surface: 32 32 32;
+  --surface-muted: 41 41 41;
+  --ink: 245 245 245;
+  --muted: 179 179 187;
+  --line: 55 55 57;
+  --control-line: 108 108 115;
+  --accent: 222 180 117;
+  --focus: 218 169 97;
+  --selected: 58 46 32;
+  --selected-ink: 250 218 169;
+  --action: 238 199 142;
+  --action-hover: 252 218 166;
+  --action-ink: 37 26 15;
+  --overlay: 0 0 0;
+  --canvas: 17 17 17;
+  --success: 151 220 181;
+  --success-surface: 33 56 44;
+  --success-line: 75 123 96;
+  --danger: 255 173 175;
+  --danger-surface: 67 35 37;
+  --danger-line: 153 85 91;
+  --warning: 250 197 125;
+  --warning-surface: 65 45 26;
+  --logo-light: block;
+  --logo-dark: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-appearance='system'] {
+    --workspace: 20 20 20;
+    --sidebar: 26 26 26;
+    --surface: 32 32 32;
+    --surface-muted: 41 41 41;
+    --ink: 245 245 245;
+    --muted: 179 179 187;
+    --line: 55 55 57;
+    --control-line: 108 108 115;
+    --accent: 222 180 117;
+    --focus: 218 169 97;
+    --selected: 58 46 32;
+    --selected-ink: 250 218 169;
+    --action: 238 199 142;
+    --action-hover: 252 218 166;
+    --action-ink: 37 26 15;
+    --overlay: 0 0 0;
+    --canvas: 17 17 17;
+    --success: 151 220 181;
+    --success-surface: 33 56 44;
+    --success-line: 75 123 96;
+    --danger: 255 173 175;
+    --danger-surface: 67 35 37;
+    --danger-line: 153 85 91;
+    --warning: 250 197 125;
+    --warning-surface: 65 45 26;
+    --logo-light: block;
+    --logo-dark: none;
+  }
+}
+
 @layer base {
+  :root {
+    --control-height: 44px;
+  }
+  @media (min-width: 768px) {
+    :root {
+      --control-height: 38px;
+    }
+  }
   body {
-    @apply bg-ivory font-sans text-sm text-espresso antialiased;
+    @apply bg-workspace font-sans text-sm leading-normal text-ink antialiased;
   }
   h1,
   h2,
   h3 {
-    @apply font-display font-semibold;
+    @apply font-sans font-semibold tracking-tight;
   }
   h1 {
-    @apply text-4xl leading-tight md:text-[40px];
+    @apply text-[22px] leading-tight md:text-2xl;
   }
   h2 {
-    @apply text-2xl;
+    @apply text-lg leading-tight;
   }
   h3 {
-    @apply text-xl;
+    @apply text-base;
   }
   :focus-visible {
-    @apply outline outline-2 outline-offset-2 outline-gold;
+    @apply outline outline-2 outline-offset-2 outline-focus;
   }
   input,
   select,
   textarea {
-    @apply w-full rounded-sm border border-line bg-white px-3 py-2 text-espresso;
+    @apply min-h-[var(--control-height)] w-full rounded-lg border border-control-line bg-surface px-3 py-1.5 text-ink placeholder:text-muted;
   }
   input[type='checkbox'] {
-    @apply w-auto accent-espresso;
+    @apply h-4 min-h-0 w-4 shrink-0 accent-accent;
   }
   a {
     @apply underline-offset-4;
   }
 }
 @layer components {
+  .studio-icon-heading {
+    @apply inline-flex min-w-0 items-center gap-2;
+  }
+  .studio-icon-heading svg {
+    @apply shrink-0;
+  }
+  .field-label-with-icon {
+    @apply inline-flex items-center gap-1.5;
+  }
   .btn {
-    @apply inline-flex min-h-10 items-center justify-center rounded-sm border border-line bg-paper px-4 py-2 font-medium hover:border-gold disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-[var(--control-height)] items-center justify-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 font-medium hover:border-focus disabled:cursor-not-allowed disabled:opacity-50;
   }
   .primary {
-    @apply border-espresso bg-espresso text-ivory hover:bg-muted;
+    @apply border-action bg-action text-action-ink hover:bg-action-hover;
   }
   .panel {
-    @apply rounded-sm border border-line bg-paper p-4 md:p-6;
+    @apply rounded-lg border border-line bg-surface p-4;
   }
   .eyebrow {
     @apply text-xs font-medium uppercase tracking-widest text-accent;
   }
   .stack {
-    @apply flex flex-col gap-4;
+    @apply flex flex-col gap-3;
   }
   .actions {
     @apply flex flex-wrap items-center gap-2;
@@ -59,7 +169,9 @@
 }
 @page {
   size: A4;
-  margin: 12mm;
+  background: white;
+  /* Reserve no top margin and 10 mm at the bottom for the document page count. */
+  margin: 0 0 10mm;
   @bottom-right {
     content: 'Page ' counter(page) ' of ' counter(pages);
     color: #51443a;
@@ -67,8 +179,10 @@
   }
 }
 @media print {
+  :root,
   body {
     background: white;
+    color-scheme: only light !important;
     print-color-adjust: exact;
   }
   #root > div,
@@ -92,6 +206,17 @@
     font-family:
       'DM Sans', 'Noto Sans Gujarati', 'Gujarati Sangam MN', 'Nirmala UI',
       sans-serif;
+  }
+  .document-a4-paper {
+    box-sizing: border-box;
+    min-height: 287mm;
+    padding: 8mm 12mm 12mm;
+  }
+  .document-a4-flex {
+    display: flex;
+  }
+  .document-a4-multipage .quotation-footer {
+    margin-top: 2rem;
   }
   .document-paper p {
     overflow-wrap: anywhere;
@@ -118,5 +243,852 @@
   }
   .print-hidden {
     display: none !important;
+  }
+}
+
+@layer components {
+  .record-list tbody tr {
+    @apply transition-colors md:hover:bg-workspace/70;
+  }
+  .record-list th {
+    @apply font-semibold text-muted;
+  }
+  .record-list td {
+    @apply align-middle;
+  }
+  .record-list td:first-child a {
+    @apply font-semibold text-ink underline decoration-focus/40 underline-offset-4 hover:decoration-focus;
+  }
+  .record-list td:last-child .btn {
+    @apply whitespace-nowrap;
+  }
+  .empty-state {
+    @apply rounded-lg border border-dashed border-line bg-surface-muted/50 p-6 text-center;
+  }
+  .status-chip {
+    @apply inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold leading-normal;
+  }
+  .status-positive {
+    @apply border-success-line bg-success-surface text-success;
+  }
+  .status-alert {
+    @apply border-danger-line bg-danger-surface text-danger;
+  }
+  .status-pending {
+    @apply border-focus/30 bg-surface-muted text-accent;
+  }
+  .finance-preview {
+    @apply grid gap-2 rounded-lg border border-focus/40 bg-workspace p-4;
+  }
+  .finance-preview p {
+    @apply flex flex-wrap justify-between gap-2;
+  }
+  .deliverable-option {
+    @apply rounded-lg border border-line bg-surface-muted/40 p-3;
+  }
+  .deliverable-option:has(input:checked) {
+    @apply border-focus bg-workspace;
+  }
+  .deliverable-option > label {
+    @apply min-h-8 font-semibold;
+  }
+  .studio-dialog {
+    box-shadow: 0 20px 80px rgb(var(--overlay) / 0.48);
+  }
+  .booking-tabs {
+    @apply flex-nowrap overflow-x-auto;
+  }
+  .booking-tabs .btn {
+    @apply shrink-0;
+  }
+}
+@media (max-width: 1023px) {
+  .estimate-form {
+    padding-bottom: 96px;
+  }
+  .estimate-save-bar {
+    @apply fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-3 border-t border-focus/40 bg-surface px-4 py-3 shadow-lg;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .estimate-save-bar .btn {
+    @apply min-w-36;
+  }
+}
+@media (min-width: 1024px) {
+  .estimate-save-bar {
+    display: none;
+  }
+}
+
+@layer components {
+  .panel {
+    @apply border-line bg-surface p-4 shadow-sm lg:p-[18px];
+  }
+  .panel .panel {
+    @apply border-0 bg-transparent p-0 shadow-none;
+  }
+  .eyebrow {
+    @apply text-[11px] tracking-[0.1em] text-muted;
+  }
+  .page-heading {
+    @apply mb-1;
+  }
+  .page-heading h1 {
+    @apply font-semibold;
+  }
+  .btn {
+    @apply gap-2 rounded-lg text-sm transition-colors;
+  }
+  .btn:not(.primary) {
+    @apply bg-surface hover:bg-surface-muted;
+  }
+  .primary {
+    @apply shadow-sm;
+  }
+  .record-list {
+    @apply -mx-2;
+  }
+  .record-list th {
+    @apply border-b border-line bg-surface-muted py-2 text-[11px] uppercase tracking-wide;
+  }
+  .record-list td {
+    @apply py-2.5 text-sm;
+  }
+  .record-list td:first-child a {
+    @apply no-underline hover:underline;
+  }
+  .record-list td .btn {
+    @apply min-h-[var(--control-height)] px-2.5 py-1 text-xs;
+  }
+  .record-list tr:last-child {
+    @apply md:border-b-0;
+  }
+  .status-chip {
+    @apply whitespace-nowrap rounded-md px-2 py-1;
+  }
+  .empty-state {
+    @apply border-0 bg-surface-muted p-4 text-left;
+  }
+  .empty-state p + p {
+    @apply mt-1;
+  }
+
+  .finance-preview {
+    @apply rounded-lg border-line bg-surface-muted;
+  }
+  .deliverable-option {
+    @apply gap-3 rounded-lg bg-surface p-4;
+  }
+  .deliverable-option:has(input:checked) {
+    @apply border-focus bg-selected;
+  }
+  .deliverable-option > div {
+    @apply pl-6;
+  }
+  .booking-tabs {
+    @apply gap-1 rounded-lg border-0 bg-line/50 p-1;
+  }
+  .booking-tabs .btn {
+    @apply min-h-[var(--control-height)] border-0 bg-transparent text-muted shadow-none;
+  }
+  .booking-tabs .primary {
+    @apply bg-selected text-selected-ink shadow-sm;
+  }
+  .dashboard-queues {
+    @apply grid gap-4 xl:grid-cols-2;
+  }
+  .queue-link {
+    @apply flex items-center justify-between gap-3 border-b border-line py-3 text-sm last:border-b-0;
+  }
+  .queue-link:hover {
+    @apply text-accent;
+  }
+  .workspace-main {
+    @apply gap-4;
+  }
+  .workspace-topbar {
+    @apply min-h-14 bg-surface;
+  }
+  .document-paper h1,
+  .document-paper h2,
+  .document-paper h3 {
+    @apply font-display font-semibold tracking-normal;
+  }
+  .document-paper .eyebrow {
+    @apply text-accent;
+  }
+}
+@media (max-width: 767px) {
+  .record-list tbody tr {
+    @apply gap-2 rounded-lg bg-surface;
+  }
+  .record-list td {
+    @apply py-0;
+  }
+}
+
+.studio-logo-dark {
+  display: var(--logo-dark);
+}
+.studio-logo-light {
+  display: var(--logo-light);
+}
+
+.document-paper {
+  position: relative;
+  isolation: isolate;
+  /* The document uses the issued template palette under either workspace theme. */
+  color-scheme: light;
+  --workspace: 243 244 246;
+  --surface: 255 255 255;
+  --surface-muted: 248 249 251;
+  --ink: 43 33 24;
+  --muted: 98 105 118;
+  --line: 227 230 235;
+  --focus: 165 133 73;
+  --accent: 118 90 34;
+}
+
+.document-watermark {
+  position: absolute;
+  z-index: -1;
+  top: 561.5px; /* Center of the first A4 sheet in the continuous preview. */
+  left: 50%;
+  width: 55%;
+  height: auto;
+  transform: translate(-50%, -50%);
+  opacity: 0.06;
+  pointer-events: none;
+}
+
+@media screen {
+  .document-watermark {
+    z-index: 0;
+    opacity: 0.1;
+  }
+
+  .document-paper > :not(.document-watermark) {
+    position: relative;
+    z-index: 1;
+  }
+}
+
+@media print {
+  .document-paper {
+    background: transparent;
+  }
+  .document-watermark {
+    /* Fixed print content repeats on every physical sheet. The 12mm
+       page margins are symmetric, so the print area shares its center. */
+    position: fixed;
+    top: 50%;
+    width: 115.5mm; /* 55% of A4's 210mm width, including margins. */
+  }
+}
+
+@layer components {
+  .control-trigger.account-trigger {
+    @apply gap-2 border-transparent bg-transparent px-1.5 py-1 hover:bg-surface-muted;
+  }
+  .control-trigger.account-trigger[aria-expanded="true"] {
+    @apply border-transparent bg-surface-muted;
+  }
+  .account-trigger + .control-popup {
+    @apply border-line shadow-lg;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .account-popup { animation: account-open 130ms ease-out; }
+    @keyframes account-open {
+      from { opacity: 0; transform: translateY(-3px); }
+    }
+  }
+  .profile-action {
+    @apply flex w-full items-center gap-3 min-h-11 rounded-md px-3 py-1.5 text-left hover:bg-surface-muted;
+  }
+  .appearance-option input:checked + span {
+    @apply border-focus bg-selected font-semibold text-selected-ink;
+  }
+  .appearance-option input:focus-visible + span {
+    @apply outline outline-2 outline-offset-2 outline-focus;
+  }
+}
+
+@layer components {
+  .control-trigger {
+    @apply flex min-h-[var(--control-height)] w-full min-w-0 items-center justify-between gap-3 rounded-lg border border-control-line bg-surface px-3 py-1.5 text-left text-sm font-normal text-ink hover:border-focus disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .control-trigger > span:first-child {
+    @apply min-w-0 truncate;
+  }
+  .control-trigger[aria-expanded='true'],
+  .control-trigger[aria-invalid='true'] {
+    @apply border-focus;
+  }
+  .control-trigger[aria-invalid='true'] {
+    @apply border-danger-line;
+  }
+  .control-popup {
+    @apply fixed inset-auto m-0 w-max max-w-[min(24rem,calc(100vw-1rem))] overflow-auto rounded-lg border border-control-line bg-surface p-2 text-sm text-ink shadow-xl;
+    overscroll-behavior: contain;
+  }
+  .control-option {
+    @apply min-h-[var(--control-height)] w-full rounded-md px-3 py-1.5 text-left hover:bg-surface-muted disabled:opacity-50;
+  }
+  .control-option[data-highlighted='true'],
+  .control-option[aria-selected='true'],
+  .picker-cell[aria-pressed='true'] {
+    @apply bg-selected font-semibold text-selected-ink;
+  }
+  .calendar-picker {
+    @apply grid w-[20rem] max-w-full gap-2;
+  }
+  .picker-heading,
+  .picker-footer {
+    @apply flex items-center justify-between gap-1;
+  }
+  .picker-footer {
+    @apply border-t border-line pt-1 text-accent;
+  }
+  .picker-cell {
+    @apply min-h-[var(--control-height)] min-w-0 rounded-md px-2 py-1 hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  .picker-cell[aria-current='date'] {
+    @apply ring-1 ring-inset ring-focus;
+  }
+}
+
+@layer components {
+  .studio-dialog {
+    --dialog-padding: 16px;
+    @apply max-h-[calc(100dvh-2rem)] w-[min(94vw,500px)] overflow-auto rounded-xl border border-line bg-surface text-ink backdrop:bg-overlay/55;
+    padding: 0 var(--dialog-padding);
+    overscroll-behavior: contain;
+    scroll-padding-block: 64px;
+  }
+  .studio-dialog:not(:has(.dialog-actions)) {
+    padding-bottom: var(--dialog-padding);
+  }
+  .studio-dialog-default {
+    @apply w-[min(94vw,580px)];
+  }
+  .studio-dialog-wide {
+    @apply w-[min(94vw,680px)];
+  }
+  .studio-dialog-small {
+    @apply w-[min(94vw,420px)];
+  }
+  .dialog-header {
+    @apply sticky top-0 z-10 mb-3 flex items-center justify-between gap-3 border-b border-line bg-surface py-2;
+    margin-inline: calc(-1 * var(--dialog-padding));
+    padding-inline: var(--dialog-padding);
+  }
+  .dialog-header h2 {
+    @apply text-lg;
+  }
+  .dialog-close {
+    @apply shrink-0 px-0 text-lg leading-none;
+    width: var(--control-height);
+  }
+  .dialog-actions {
+    @apply sticky bottom-0 z-[5] flex flex-wrap justify-end gap-2 border-t border-line bg-surface py-2.5;
+    margin-inline: calc(-1 * var(--dialog-padding));
+    padding-inline: var(--dialog-padding);
+  }
+  .dialog-description {
+    @apply mb-4 text-muted;
+  }
+}
+
+@layer components {
+  .studio-shell {
+    @apply min-h-screen lg:grid lg:grid-cols-[230px_minmax(0,1fr)];
+  }
+  .studio-sidebar {
+    background: rgb(var(--sidebar));
+    @apply sticky top-0 hidden h-dvh overflow-y-auto border-r border-line px-3 py-3 text-ink lg:block;
+  }
+  .studio-sidebar nav {
+    @apply mt-7 gap-4;
+  }
+  .studio-sidebar nav h2 {
+    @apply mb-1.5 text-[11px] tracking-wide text-muted;
+  }
+  .studio-brand {
+    @apply inline-flex min-h-11 items-center gap-2.5 whitespace-nowrap;
+  }
+  .studio-sidebar .studio-brand {
+    @apply mx-2;
+  }
+  .studio-nav-link {
+    @apply flex min-h-10 items-center gap-2.5 rounded-md px-3 py-2 text-sm text-muted transition-colors hover:bg-surface-muted hover:text-ink;
+  }
+  .studio-nav-link.is-active {
+    @apply bg-selected font-semibold text-selected-ink;
+  }
+  .studio-stage {
+    @apply min-w-0;
+  }
+  .workspace-topbar {
+    @apply flex min-h-[60px] items-center justify-between gap-2 border-b border-line px-3 sm:px-5 lg:px-7;
+  }
+  .studio-mobile-brand {
+    @apply shrink-0 lg:hidden;
+  }
+  .studio-header-actions > button {
+    flex-shrink: 0;
+  }
+  @media (max-width: 480px) {
+    .studio-mobile-brand .studio-wordmark {
+      width: clamp(82px, 25vw, 108px);
+    }
+    .control-trigger.account-trigger {
+      gap: 4px;
+      padding-inline: 3px;
+    }
+  }
+  .studio-breadcrumb {
+    @apply hidden items-center gap-3 text-sm text-muted lg:flex;
+  }
+  .studio-breadcrumb a:hover {
+    @apply text-ink underline;
+  }
+  .studio-breadcrumb span:last-child {
+    @apply font-medium text-ink;
+  }
+  .studio-header-actions {
+    @apply ml-auto flex min-w-0 items-center gap-2;
+  }
+  .studio-header-actions .studio-site-link {
+    @apply hidden md:inline-flex;
+  }
+  .studio-header-actions > div {
+    @apply min-w-0;
+  }
+  .studio-header-actions button {
+    @apply max-w-full;
+  }
+  .workspace-main {
+    @apply mx-auto flex w-full min-w-0 max-w-none flex-col gap-4 px-3 py-4 sm:px-5 lg:gap-5 lg:px-7 lg:py-7 2xl:px-9;
+  }
+  .page-heading {
+    @apply mb-0 gap-3 border-b border-line pb-4;
+  }
+  .page-heading h1 {
+    @apply text-2xl font-semibold sm:text-[27px];
+  }
+  .panel {
+    @apply min-w-0 rounded-lg border-line p-3 shadow-none sm:p-4;
+  }
+  .panel h2 {
+    @apply text-base leading-snug;
+  }
+  .stack {
+    @apply gap-3;
+  }
+  .btn {
+    @apply rounded-md shadow-none;
+  }
+  .record-list {
+    @apply mx-0;
+  }
+  .record-list th {
+    @apply normal-case tracking-normal;
+  }
+  .empty-state {
+    @apply rounded-md border border-dashed border-line bg-surface-muted/70 px-4 py-5;
+  }
+  .status-chip {
+    @apply font-medium;
+  }
+  .studio-dialog {
+    box-shadow: 0 12px 40px rgb(var(--overlay) / 0.2);
+  }
+  .studio-feedback {
+    @apply flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2.5;
+  }
+  .studio-feedback-success {
+    @apply border-success-line bg-success-surface text-success;
+  }
+  .studio-feedback-error {
+    @apply border-danger-line bg-danger-surface text-danger;
+  }
+  .studio-loading {
+    @apply rounded-md border border-line bg-surface p-4 text-muted;
+  }
+  .dashboard-operations,
+  .queue-link {
+    @apply py-2.5;
+  }
+  .estimate-sections {
+    @apply flex flex-wrap gap-1 rounded-md border border-line bg-surface p-1;
+  }
+  .estimate-sections a {
+    @apply inline-flex min-h-10 items-center rounded px-2 text-sm text-muted hover:bg-surface-muted hover:text-ink sm:px-3;
+  }
+  .estimate-form section[id] {
+    scroll-margin-top: 12px;
+  }
+  .studio-access {
+    @apply grid min-h-dvh bg-workspace text-ink lg:grid-cols-[minmax(0,53fr)_minmax(0,47fr)];
+    color-scheme: dark;
+  }
+  .access-photography {
+    @apply relative hidden items-end overflow-hidden border-r border-line lg:flex;
+  }
+  @media (min-width: 1024px) {
+    .access-photography {
+      /* Portfolio source: /images/cover-wedding.jpg (Evening Pheras in Udaipur). */
+      background:
+        linear-gradient(180deg, rgb(0 0 0 / 12%) 45%, rgb(0 0 0 / 78%)),
+        url('/auth/evening-pheras.webp') 52% center / cover no-repeat;
+    }
+  }
+  .access-statement {
+    @apply px-[clamp(2rem,4.5vw,6rem)] pb-[clamp(2rem,6vh,5rem)] font-display text-[clamp(2.75rem,4vw,5rem)] font-semibold leading-[0.95] tracking-tight text-white;
+  }
+  .access-panel {
+    @apply grid min-w-0 place-items-center px-6 py-8 sm:px-10 sm:py-12 lg:px-12;
+  }
+  .access-content {
+    @apply flex w-full max-w-[432px] flex-col items-center gap-7 lg:items-start lg:gap-9;
+  }
+  .access-form {
+    @apply w-full;
+  }
+  .access-form h1 {
+    @apply text-[clamp(1.875rem,3vw,2.75rem)] leading-tight;
+  }
+  .access-form > header {
+    @apply text-center lg:text-left;
+  }
+  .access-form .btn {
+    @apply min-h-12;
+  }
+  .media-toolbar {
+    @apply grid items-end gap-3 rounded-lg border border-line bg-surface p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,210px)_auto];
+  }
+  .media-toolbar > p {
+    @apply py-2 text-sm;
+  }
+  .media-grid {
+    @apply grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-4 2xl:grid-cols-5;
+  }
+  .media-card {
+    @apply min-w-0 overflow-hidden rounded-lg border border-line bg-surface text-left transition-colors hover:border-focus;
+  }
+  .media-card img {
+    @apply aspect-[4/3] w-full bg-surface-muted object-cover;
+  }
+  .media-card > span {
+    @apply grid gap-1 p-2.5 sm:p-3;
+  }
+  .media-card strong {
+    @apply break-words text-sm font-semibold capitalize;
+  }
+  .media-card small {
+    @apply break-words text-xs text-muted;
+  }
+  .media-editor {
+    @apply grid gap-4 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)];
+  }
+  .media-preview {
+    @apply max-h-[45dvh] w-full rounded-md bg-surface-muted object-cover;
+    aspect-ratio: 4 / 3;
+  }
+  .media-id {
+    @apply break-all rounded-md bg-surface-muted p-2 text-xs text-muted;
+  }
+}
+
+@layer components {
+  .studio-wordmark {
+    @apply block w-[108px] shrink-0 sm:w-[124px];
+  }
+  .studio-wordmark img {
+    @apply h-auto w-full object-contain;
+  }
+  .studio-sidebar .studio-brand {
+    @apply mx-0 flex min-h-[60px] items-center border-b border-line px-3 pb-3;
+  }
+  .studio-sidebar .studio-wordmark {
+    @apply w-[148px];
+  }
+  .studio-access .studio-wordmark {
+    @apply w-[168px];
+  }
+  .studio-sidebar nav {
+    @apply mt-4 gap-3;
+  }
+  .studio-nav-link {
+    @apply relative min-h-9 gap-3 rounded-md font-medium;
+  }
+  .studio-nav-link.is-active::before {
+    @apply absolute bottom-2 left-0 top-2 w-0.5 rounded bg-accent;
+    content: '';
+  }
+  #studio-menu .studio-brand {
+    @apply mb-3;
+  }
+  #studio-menu .studio-nav-link {
+    @apply min-h-11;
+  }
+  .workspace-topbar {
+    @apply bg-surface;
+  }
+  .page-heading h1 {
+    @apply text-[25px] leading-tight md:text-[30px];
+  }
+  .workspace-main:has(.studio-loading) {
+    @apply gap-3;
+  }
+  .record-list thead {
+    @apply bg-surface-muted;
+  }
+  .record-list th {
+    @apply px-3.5 text-xs;
+  }
+  .record-list td {
+    @apply break-words md:px-3.5;
+  }
+  .record-list tbody tr:hover {
+    @apply md:bg-surface-muted/70;
+  }
+  .record-empty {
+    @apply flex items-start gap-3 bg-transparent;
+  }
+  .record-empty-icon {
+    @apply grid h-8 w-8 shrink-0 place-items-center rounded-md bg-selected text-accent;
+  }
+  .record-empty-icon svg {
+    @apply h-4 w-4;
+  }
+  .crm-dashboard {
+    @apply grid gap-4 lg:gap-5;
+  }
+  .crm-dashboard .page-heading {
+    @apply border-0 pb-0;
+  }
+  .crm-commands {
+    @apply flex flex-wrap gap-x-1 gap-y-1 border-b border-line pb-2;
+  }
+  .crm-commands a {
+    @apply inline-flex min-h-10 items-center gap-2 rounded-md px-2 text-sm font-medium text-muted hover:bg-surface-muted hover:text-ink sm:px-3;
+  }
+  .crm-commands svg {
+    @apply h-[17px] w-[17px] text-accent;
+  }
+  .crm-metrics {
+    @apply grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-3;
+  }
+  .crm-metric {
+    @apply relative grid min-w-0 grid-cols-[auto_1fr] items-center gap-x-2 gap-y-2 rounded-lg border border-line bg-surface p-3 hover:border-focus lg:p-4;
+  }
+  .crm-metric-icon {
+    @apply grid h-8 w-8 place-items-center rounded-md bg-selected text-accent;
+  }
+  .crm-metric svg {
+    @apply h-4 w-4;
+  }
+  .crm-metric-label {
+    @apply text-xs font-medium leading-tight text-muted lg:text-sm;
+  }
+  .crm-metric strong {
+    @apply col-span-2 break-words text-[24px] font-semibold tabular-nums leading-tight tracking-tight lg:text-[32px];
+  }
+  .crm-metric-arrow {
+    @apply absolute bottom-4 right-3 hidden text-muted 2xl:block;
+  }
+  .crm-metric-payment .crm-metric-icon {
+    @apply bg-success-surface text-success;
+  }
+  .crm-metric-inbox .crm-metric-icon {
+    background: rgb(var(--warning-surface));
+    color: rgb(var(--warning));
+  }
+  .crm-work {
+    @apply grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.22fr)_minmax(0,1fr)] lg:gap-5;
+  }
+  .crm-priority {
+    @apply min-w-0 overflow-hidden rounded-lg border border-line bg-surface;
+  }
+  .crm-priority > header {
+    @apply flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-3 sm:px-4;
+  }
+  .crm-priority h2,
+  .crm-activity > h2 {
+    @apply text-[17px];
+  }
+  .crm-priority header p {
+    @apply mt-1 text-xs;
+  }
+  .crm-followups {
+    @apply divide-y divide-line;
+  }
+  .crm-followups a {
+    @apply grid min-h-14 grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-2 px-3 py-2 hover:bg-surface-muted sm:gap-3 sm:px-4;
+  }
+  .crm-followups a > svg {
+    @apply h-4 w-4 text-muted;
+  }
+  .crm-client-initial {
+    @apply grid h-8 w-8 shrink-0 place-items-center rounded-full bg-surface-muted font-semibold text-accent;
+  }
+  .crm-client-name {
+    @apply grid min-w-0 break-words;
+  }
+  .crm-client-name small {
+    @apply text-xs text-muted;
+  }
+  .crm-due {
+    @apply rounded bg-surface-muted px-2 py-1 text-xs text-muted;
+  }
+  .crm-due.is-overdue {
+    @apply font-medium;
+    background: rgb(var(--warning-surface));
+    color: rgb(var(--warning));
+  }
+  .crm-activity {
+    @apply min-w-0 rounded-lg border border-line bg-surface;
+  }
+  .crm-activity > h2 {
+    @apply border-b border-line px-3 py-3 sm:px-4;
+  }
+  .crm-operation {
+    @apply px-3 py-3 sm:px-4;
+  }
+  .crm-operation + .crm-operation {
+    @apply border-t border-line;
+  }
+  .crm-operation header {
+    @apply grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2;
+  }
+  .crm-operation header svg {
+    @apply h-[17px] w-[17px] text-accent;
+  }
+  .crm-operation h3 {
+    @apply text-sm;
+  }
+  .crm-operation header a {
+    @apply inline-flex min-h-8 items-center gap-1.5 text-xs font-medium text-accent hover:underline;
+  }
+  .crm-empty {
+    @apply px-3 py-2 text-sm text-muted sm:px-4;
+  }
+  .crm-operation .crm-empty {
+    @apply pb-0 pl-6 pt-0.5;
+  }
+  .enquiry-tools {
+    @apply grid gap-3 xl:grid-cols-[minmax(0,290px)_minmax(0,1fr)] xl:items-end;
+  }
+  .enquiry-followup-overdue {
+    @apply w-fit rounded-md px-2 py-0.5;
+    background: rgb(var(--warning-surface));
+    color: rgb(var(--warning));
+  }
+}
+
+@media screen {
+  html:has(dialog:modal),
+  body:has(dialog:modal) {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  .studio-drawer {
+    @apply fixed inset-y-0 left-0 right-auto m-0 h-dvh max-h-none w-72 max-w-[90vw] overflow-y-auto border-r border-line bg-surface text-ink backdrop:bg-overlay/55;
+    overscroll-behavior: contain;
+    padding: 0 max(16px, env(safe-area-inset-left))
+      max(16px, env(safe-area-inset-bottom));
+  }
+  .studio-drawer-heading {
+    @apply sticky top-0 z-10 mb-3 flex items-center justify-between gap-2 border-b border-line bg-surface pb-2;
+    padding-top: max(8px, env(safe-area-inset-top));
+  }
+}
+
+@media screen and (max-width: 767px), screen and (pointer: coarse) {
+  /* Keep native edit controls above the iOS text-focus zoom threshold. */
+  input:not([type='checkbox'], [type='radio'], [type='hidden']),
+  textarea,
+  select {
+    min-width: 0;
+    font-size: 1rem;
+  }
+}
+
+@media screen and (max-width: 767px) {
+  .record-list table {
+    table-layout: fixed;
+  }
+  .record-list td,
+  .page-heading {
+    overflow-wrap: anywhere;
+  }
+  .booking-tabs,
+  .record-list {
+    overscroll-behavior-x: contain;
+  }
+  .studio-dialog {
+    max-height: calc(
+      100dvh - max(16px, env(safe-area-inset-top)) -
+        max(16px, env(safe-area-inset-bottom))
+    );
+  }
+}
+
+.studio-tabs {
+  display: none;
+}
+@media screen and (max-width: 1023px) {
+  .studio-shell {
+    --tabs-height: calc(62px + env(safe-area-inset-bottom));
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+      var(--tabs-height) env(safe-area-inset-left);
+  }
+  .studio-tabs {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 19;
+    display: flex;
+    height: var(--tabs-height);
+    padding: 4px env(safe-area-inset-right)
+      calc(4px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+    border-top: 1px solid rgb(var(--line));
+    background: rgb(var(--surface));
+    color: rgb(var(--muted));
+  }
+  .studio-tabs > * {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .studio-tabs [aria-current] {
+    color: rgb(var(--selected-ink));
+    background: rgb(var(--selected));
+    border-radius: 8px;
+  }
+  .studio-shell:has(
+      .estimate-save-bar,
+      input:focus,
+      textarea:focus,
+      [contenteditable]:focus
+    )
+    .studio-tabs {
+    display: none;
+  }
+  .studio-shell :is(input, textarea, select, button, a) {
+    scroll-margin-block: 84px;
+  }
+  .studio-shell :is(input, textarea, select) {
+    font-size: 16px;
+  }
+  .studio-drawer {
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
   }
 }

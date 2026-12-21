@@ -1,9 +1,53 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import type { SavedIdentity } from '../data/account';
+import {
+  AccountContext,
+  canLeaveAccount,
+  type SettingsNotice,
+  type LeaveHandler,
+} from '../data/account';
+import { appearanceKey, currentAppearance } from '../data/appearance';
+import { UpdateStudio } from '../pwa';
+import StudioWordmark from './StudioWordmark';
+import { Button, Drawer } from './controls/Fields';
+import type { OwnerSession } from '../data/api';
+import { studioBrand } from '../data/model';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
+import ProfileMenu from './ProfileMenu';
 import { portfolioUrl } from '../pages/SignIn';
+import WorkspaceIcon, { type WorkspaceIconName } from './WorkspaceIcon';
+
+const navIcons: Record<string, WorkspaceIconName> = {
+  '/media': 'photos',
+  '/dashboard': 'dashboard',
+  '/enquiries': 'enquiry',
+  '/clients': 'clients',
+  '/estimates': 'estimate',
+  '/bookings': 'booking',
+  '/assignments': 'assignment',
+  '/calendar': 'calendar',
+  '/delivery': 'video',
+  '/payments': 'creditCard',
+  '/team-payments': 'wallet',
+  '/expenses': 'receipt',
+  '/profit-loss': 'chart',
+  '/team-members': 'team',
+  '/activity-log': 'history',
+  '/team': 'shield',
+  '/settings': 'settings',
+};
+function NavIcon({ path }: { path: string }) {
+  return (
+    <WorkspaceIcon
+      name={navIcons[path]}
+      className="h-[18px] w-[18px] shrink-0"
+    />
+  );
+}
 
 const groups = [
   { label: 'Overview', links: [['Dashboard', '/dashboard']] },
+  { label: 'Website', links: [['Website photos', '/media']] },
   {
     label: 'Clients & bookings',
     links: [
@@ -17,83 +61,170 @@ const groups = [
     label: 'Shoot work',
     links: [
       ['Calendar', '/calendar'],
+      ['Work Assignments', '/assignments'],
       ['Editing & Delivery', '/delivery'],
+      ['Team Members', '/team-members'],
     ],
   },
   {
     label: 'Accounts',
     links: [
       ['Payments', '/payments'],
+      ['Team Payments', '/team-payments'],
       ['Expenses', '/expenses'],
       ['Profit & Loss', '/profit-loss'],
     ],
   },
-  { label: 'Administration', links: [['Settings', '/settings']] },
+  {
+    label: 'Administration',
+    links: [
+      ['Team & Access', '/team'],
+      ['Activity Log', '/activity-log'],
+      ['Settings', '/settings'],
+    ],
+  },
 ];
 
 function Navigation({
   editor,
+  owner,
+  portfolioEditor,
   onNavigate,
 }: {
   editor: boolean;
+  owner: boolean;
+  portfolioEditor: boolean;
   onNavigate?: () => void;
 }) {
+  const availableGroups = owner
+    ? groups
+    : groups.filter(
+        (group) =>
+          group.label !== 'Administration' && group.label !== 'Website',
+      );
   const sections = editor
     ? [{ label: 'Shoot work', links: [['Editing & Delivery', '/delivery']] }]
-    : groups;
+    : portfolioEditor
+      ? groups.filter((group) => group.label === 'Website')
+      : availableGroups;
   return (
-    <nav aria-label="Studio navigation" className="grid gap-5">
+    <nav aria-label="Studio navigation" className="grid gap-4">
       {sections.map(({ label, links }) => (
         <div key={label}>
-          <h2 className="eyebrow mb-1 px-3">{label}</h2>
-          <ul>
-            {links.map(([title, to]) => (
-              <li key={to}>
-                <NavLink
-                  to={to}
-                  className={({ isActive }) =>
-                    'block rounded-sm border-l-2 px-3 py-2 text-sm ' +
-                    (isActive
-                      ? 'border-gold bg-ivory font-semibold text-espresso'
-                      : 'border-transparent hover:bg-ivory')
-                  }
-                  onClick={onNavigate}
-                >
-                  {title}
-                </NavLink>
-              </li>
-            ))}
+          {label !== 'Overview' && (
+            <h2 className="eyebrow mb-2 px-3">{label}</h2>
+          )}
+          <ul className="space-y-0.5">
+            {links
+              .filter(([, to]) => owner || to !== '/team-payments')
+              .map(([title, to]) => (
+                <li key={to}>
+                  <NavLink
+                    to={to}
+                    className={({ isActive }) =>
+                      'studio-nav-link' + (isActive ? ' is-active' : '')
+                    }
+                    onClick={onNavigate}
+                  >
+                    <NavIcon path={to} />
+                    {title}
+                  </NavLink>
+                </li>
+              ))}
           </ul>
         </div>
       ))}
+      {!owner && (
+        <NavLink
+          to="/settings"
+          onClick={onNavigate}
+          className={({ isActive }) =>
+            'studio-nav-link' + (isActive ? ' is-active' : '')
+          }
+        >
+          <NavIcon path="/settings" />
+          Settings
+        </NavLink>
+      )}
     </nav>
   );
 }
 
-function StudioBrand({ editor }: { editor: boolean }) {
+function StudioBrand({ home }: { home: string }) {
   return (
-    <Link to={editor ? '/delivery' : '/dashboard'} className="block">
-      <span className="block font-display text-xl font-semibold">
-        Shree Mukundam
-      </span>
-      <span className="eyebrow">Private Studio</span>
+    <Link
+      to={home}
+      className="studio-brand"
+      aria-label={studioBrand.name + ' Studio'}
+    >
+      <StudioWordmark />
     </Link>
   );
 }
 
 export default function Layout({
+  session,
+  refreshSession,
   editor,
+  owner,
   onSignOut,
+  onSignOutAll,
   children,
 }: {
   editor: boolean;
+  owner: boolean;
+  session: OwnerSession;
+  refreshSession: () => void;
   onSignOut: () => void;
+  onSignOutAll: () => void;
   children: ReactNode;
 }) {
+  // Share the confirmed identity until the next session read supplies the server thumbnail.
+  const [confirmed, setConfirmed] = useState<{
+    source: OwnerSession;
+    identity: SavedIdentity;
+  }>();
+  const settingsLeaveRef = useRef<LeaveHandler | null>(null);
+  const [notice, notify] = useState<SettingsNotice | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(
+      () => notify(null),
+      notice.kind === 'error' ? 7000 : 4000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+  const [pending] = useState(() => new Set<() => boolean>());
+  const [appearance, updateAppearance] = useState(currentAppearance);
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key !== appearanceKey && event.key !== null) return;
+      const next =
+        event.newValue === 'dark' || event.newValue === 'system'
+          ? event.newValue
+          : 'light';
+      document.documentElement.dataset.appearance = next;
+      updateAppearance(next);
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
+  const portfolioEditor = session.role === 'portfolio-editor';
+  const home = portfolioEditor ? '/media' : editor ? '/delivery' : '/dashboard';
+  const shortcuts =
+    editor || portfolioEditor
+      ? [['Home', home]]
+      : [
+          ['Home', home],
+          ['Calendar', '/calendar'],
+          ['Estimates', '/estimates'],
+          ['Clients', '/clients'],
+        ];
   const drawer = useRef<HTMLDialogElement>(null);
   const location = useLocation();
   useEffect(() => {
     drawer.current?.close();
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [location.pathname]);
 
   useEffect(() => {
@@ -105,70 +236,194 @@ export default function Layout({
     return () => desktop.removeEventListener('change', closeOnDesktop);
   }, []);
 
+  const section = groups.find((group) =>
+    group.links.some(
+      ([, path]) =>
+        (owner || path !== '/team-payments') &&
+        (location.pathname === path ||
+          location.pathname.startsWith(path + '/')),
+    ),
+  );
+
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
-      <aside className="print-hidden sticky top-0 hidden h-screen overflow-y-auto border-r border-line bg-paper px-4 py-6 lg:block">
-        <div className="mb-7 px-3">
-          <StudioBrand editor={editor} />
-        </div>
-        <Navigation editor={editor} />
-      </aside>
-      <div className="flex min-w-0 flex-col">
-        <header className="print-hidden flex items-center justify-between gap-3 border-b border-line px-5 py-3 lg:justify-end">
-          <div className="lg:hidden">
-            <StudioBrand editor={editor} />
-          </div>
-          <div className="actions">
+    <AccountContext.Provider
+      value={{
+        session:
+          confirmed?.source === session
+            ? { ...session, ...confirmed.identity }
+            : session,
+        profileSaved(identity) {
+          setConfirmed({ source: session, identity });
+          refreshSession();
+        },
+        pending,
+        settingsLeaveRef,
+        notify,
+        appearance,
+        updateAppearance,
+        signOutAll: onSignOutAll,
+      }}
+    >
+      <div
+        className="studio-shell"
+        onClickCapture={(event) => {
+          if (
+            event.target instanceof Element &&
+            event.target.closest(
+              'a[href$="/profile"], a[href$="/settings"], a[href*="/settings/"], a[href$="?switch=1"]',
+            ) &&
+            !canLeaveAccount(pending)
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
+      >
+        {notice && (
+          <div
+            className={
+              'print-hidden studio-feedback settings-notice studio-feedback-' +
+              notice.kind
+            }
+            role={notice.kind === 'error' ? 'alert' : 'status'}
+          >
+            <WorkspaceIcon
+              name={
+                notice.kind === 'error'
+                  ? 'failure'
+                  : notice.kind === 'preview'
+                    ? 'camera'
+                    : 'success'
+              }
+              className="size-5 shrink-0"
+            />
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+              {notice.text}
+            </span>
             <button
-              className="btn lg:hidden"
+              type="button"
+              aria-label="Dismiss notification"
+              className="grid size-9 place-items-center"
+              onClick={() => notify(null)}
+            >
+              <WorkspaceIcon name="close" className="size-4" />
+            </button>
+          </div>
+        )}
+        <a href="#studio-main" className="sr-only focus:not-sr-only">
+          Skip to workspace
+        </a>
+        <aside className="studio-sidebar print-hidden">
+          <StudioBrand home={home} />
+          <Navigation
+            editor={editor}
+            owner={owner}
+            portfolioEditor={portfolioEditor}
+          />
+        </aside>
+        <div className="studio-stage">
+          <header className="workspace-topbar print-hidden">
+            <div className="studio-mobile-brand">
+              <StudioBrand home={home} />
+            </div>
+            <div className="studio-breadcrumb">
+              <Link to={home}>Workspace</Link>
+              <span aria-hidden="true">/</span>
+              <span>
+                {location.pathname === '/profile'
+                  ? 'My Profile'
+                  : (section?.label ?? 'Records')}
+              </span>
+              {section && section.links.length > 1 && (
+                <>
+                  <span aria-hidden="true">/</span>
+                  <span>
+                    {
+                      section.links.find(
+                        ([, path]) =>
+                          location.pathname === path ||
+                          location.pathname.startsWith(path + '/'),
+                      )?.[0]
+                    }
+                  </span>
+                </>
+              )}
+            </div>
+            <div className="studio-header-actions">
+              <a className="btn studio-site-link" href={portfolioUrl}>
+                View website <span aria-hidden="true">↗</span>
+              </a>
+              <ProfileMenu
+                onSignOut={() => {
+                  if (!canLeaveAccount(pending)) return;
+                  if (settingsLeaveRef.current)
+                    settingsLeaveRef.current(onSignOut);
+                  else onSignOut();
+                }}
+              />
+              <Button
+                className="btn lg:hidden"
+                aria-haspopup="dialog"
+                aria-controls="studio-menu"
+                onClick={() => drawer.current?.showModal()}
+              >
+                Menu
+              </Button>
+            </div>
+          </header>
+          <UpdateStudio />
+          <nav
+            aria-label="Quick navigation"
+            className="studio-tabs print-hidden"
+          >
+            {shortcuts.map(([label, path]) => (
+              <NavLink key={path} to={path}>
+                <NavIcon path={path} />
+                {label}
+              </NavLink>
+            ))}
+            <button
+              type="button"
               aria-haspopup="dialog"
               aria-controls="studio-menu"
               onClick={() => drawer.current?.showModal()}
             >
-              Menu
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 18 18"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <circle cx="3" cy="9" r="1.5" />
+                <circle cx="9" cy="9" r="1.5" />
+                <circle cx="15" cy="9" r="1.5" />
+              </svg>
+              More
             </button>
-            <button className="btn hidden lg:inline-flex" onClick={onSignOut}>
-              Sign out
-            </button>
-          </div>
-        </header>
-        <dialog
-          ref={drawer}
-          id="studio-menu"
-          aria-labelledby="studio-menu-title"
-          className="print-hidden fixed inset-y-0 left-0 right-auto m-0 h-full max-h-none w-72 max-w-[90vw] border-r border-line bg-paper p-5 text-inherit backdrop:bg-black/40"
-        >
-          <div className="mb-6 flex items-center justify-between gap-2">
-            <h2
-              id="studio-menu-title"
-              className="font-display text-xl font-semibold"
-            >
-              Studio menu
-            </h2>
-            <button className="btn" onClick={() => drawer.current?.close()}>
-              Close
-            </button>
-          </div>
-          <Navigation
-            editor={editor}
-            onNavigate={() => drawer.current?.close()}
-          />
-          <button className="btn mt-6" onClick={onSignOut}>
-            Sign out
-          </button>
-        </dialog>
-        <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-5 py-8 xl:px-10">
-          {children}
-        </main>
-        <footer className="print-hidden border-t border-line">
-          <div className="mx-auto flex max-w-7xl flex-wrap justify-between gap-3 px-5 py-4 text-xs text-muted xl:px-10">
-            <span>Shree Mukundam Capture · Private Studio</span>
-            <a className="underline" href={portfolioUrl}>
-              Public Portfolio
+          </nav>
+          <Drawer
+            closeRef={drawer}
+            id="studio-menu"
+            title="Studio menu"
+            onClose={() => drawer.current?.close()}
+          >
+            <StudioBrand home={home} />
+            <Navigation
+              editor={editor}
+              owner={owner}
+              portfolioEditor={portfolioEditor}
+              onNavigate={() => drawer.current?.close()}
+            />
+            <a className="btn mt-4" href={portfolioUrl}>
+              View public website ↗
             </a>
-          </div>
-        </footer>
+          </Drawer>
+          <main id="studio-main" className="workspace-main" tabIndex={-1}>
+            {children}
+          </main>
+        </div>
       </div>
-    </div>
+    </AccountContext.Provider>
   );
 }

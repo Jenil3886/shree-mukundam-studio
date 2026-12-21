@@ -2,9 +2,41 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
     <meta name="referrer" content="no-referrer" />
-    <title>Shree Mukundam Studio</title>
+    <script>
+      try {
+        const appearance = localStorage.getItem('studio-appearance');
+        if (appearance === 'dark' || appearance === 'system') {
+          document.documentElement.dataset.appearance = appearance;
+        }
+      } catch {}
+    </script>
+    <style>
+      :root {
+        --workspace: 247 247 248;
+        background: rgb(var(--workspace));
+        color-scheme: light;
+      }
+      :root[data-appearance='dark'] {
+        --workspace: 20 20 20;
+        color-scheme: dark;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root[data-appearance='system'] {
+          --workspace: 20 20 20;
+          color-scheme: dark;
+        }
+      }
+    </style>
+    <link rel="icon" type="image/png" href="/brand/favicon.png" />
+    <link rel="manifest" href="/studio/app/studio.webmanifest" />
+    <link rel="apple-touch-icon" href="/studio/app/any-180.png" />
+    <meta name="theme-color" content="#211f1b" />
+    <meta name="apple-mobile-web-app-title" content="Shree Studio" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>Shree Capture Studio</title>
   </head>
   <body>
     <div id="root"></div>

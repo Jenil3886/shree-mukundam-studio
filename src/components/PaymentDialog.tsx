@@ -1,9 +1,14 @@
+import { NumberInput } from './controls/NumberInput';
+import { draftAmount } from '../data/numericInput';
+import { Input, Button } from './controls/Fields';
+import { Select, Option, Combobox, DatePicker } from './controls';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Dialog, Field } from './ui';
+import { Dialog, DialogActions, Field } from './ui';
 import { useStudio } from '../data/store';
 import {
   money,
+  netReceived,
   onMilestone,
   outstanding,
   today,
@@ -21,24 +26,43 @@ export default function PaymentDialog({
   const { data, run } = useStudio();
   const navigate = useNavigate();
   const [type, setType] = useState<Payment['kind']>('Payment');
-  const [amount, setAmount] = useState(0);
+  const [amountDraft, setAmount] = useState('');
+  const amount = draftAmount(amountDraft);
+  const [milestoneId, setMilestoneId] = useState(
+    booking.milestones[0]?.id ?? '',
+  );
+  const [direction, setDirection] = useState('increase');
+  const signedAmount =
+    type === 'Refund' || (type === 'Correction' && direction === 'decrease')
+      ? -amount
+      : amount;
+  const client = data.clients.find((item) => item.id === booking.clientId);
+  const order = data.documents.find((item) => item.id === booking.orderId);
   const before = outstanding(data, booking);
+  const milestone = booking.milestones.find((item) => item.id === milestoneId);
+  const received = onMilestone(data, booking.id, milestoneId);
+  const maximum =
+    signedAmount < 0 ? received : (milestone?.amount ?? 0) - received;
+  const amountError =
+    amount &&
+    (!Number.isFinite(amount) ||
+      amount <= 0 ||
+      Math.round(amount * 100) > Math.round(maximum * 100))
+      ? `Enter an amount from ₹0.01 to ${money(Math.max(0, maximum))} for this milestone.`
+      : undefined;
   return (
-    <Dialog title="Record Payment" onClose={onClose}>
+    <Dialog size="default" title="Record Payment" onClose={onClose}>
       <form
         className="stack"
         onSubmit={async (e) => {
           e.preventDefault();
+          if (amountError) return;
           const f = new FormData(e.currentTarget);
           const result = await run({
             type: 'payment.record',
             bookingId: booking.id,
-            milestoneId: String(f.get('milestone')),
-            amount:
-              type === 'Refund' ||
-              (type === 'Correction' && f.get('direction') === 'decrease')
-                ? -amount
-                : amount,
+            milestoneId,
+            amount: signedAmount,
             date: String(f.get('date')),
             mode: String(f.get('mode')),
             note: String(f.get('note')),
@@ -49,65 +73,104 @@ export default function PaymentDialog({
           navigate('/documents/' + result.id);
         }}
       >
+        <div className="rounded-sm border border-line bg-surface-muted p-3">
+          <p className="font-semibold">{client?.name}</p>
+          <p className="text-sm text-muted">
+            {order?.number} · Package {money(booking.total)}
+          </p>
+        </div>
         <Field label="Transaction type">
-          <select
+          <Select
             value={type}
-            onChange={(e) => setType(e.target.value as Payment['kind'])}
+            onValueChange={(selectedValue) =>
+              setType(selectedValue as Payment['kind'])
+            }
           >
-            <option>Payment</option>
-            <option>Correction</option>
-            <option>Refund</option>
-          </select>
+            <Option>Payment</Option>
+            <Option>Correction</Option>
+            <Option>Refund</Option>
+          </Select>
         </Field>
         <Field label="Milestone">
-          <select name="milestone" required>
+          <Combobox
+            name="milestone"
+            required
+            value={milestoneId}
+            onValueChange={(selectedValue) => setMilestoneId(selectedValue)}
+          >
             {booking.milestones.map((m) => (
-              <option key={m.id} value={m.id}>
+              <Option key={m.id} value={m.id}>
                 {m.label} ·{' '}
                 {money(m.amount - onMilestone(data, booking.id, m.id))} left
-              </option>
+              </Option>
             ))}
-          </select>
+          </Combobox>
         </Field>
         {type === 'Correction' && (
           <Field label="Adjust recorded amount">
-            <select name="direction">
-              <option value="increase">Increase</option>
-              <option value="decrease">Decrease</option>
-            </select>
+            <Select
+              name="direction"
+              value={direction}
+              onValueChange={(selectedValue) => setDirection(selectedValue)}
+            >
+              <Option value="increase">Increase</Option>
+              <Option value="decrease">Decrease</Option>
+            </Select>
           </Field>
         )}
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Amount (₹)">
-            <input
-              type="number"
+          <Field label="Amount (₹)" error={amountError}>
+            <NumberInput
               required
-              min=".01"
-              step=".01"
-              value={amount || ''}
-              onChange={(e) => setAmount(Number(e.target.value))}
+              min={0.01}
+              decimals={2}
+              max={Math.max(0, maximum)}
+              value={amountDraft}
+              onChange={(e) => setAmount(e.target.value)}
             />
           </Field>
           <Field label="Date">
-            <input type="date" name="date" required defaultValue={today()} />
+            <DatePicker name="date" required defaultValue={today()} />
           </Field>
         </div>
         <Field label="Payment mode">
-          <select name="mode">
-            <option>UPI</option>
-            <option>Bank Transfer</option>
-            <option>Cash</option>
-            <option>Card</option>
-          </select>
+          <Select name="mode">
+            <Option>UPI</Option>
+            <Option>Bank Transfer</Option>
+            <Option>Cash</Option>
+            <Option>Card</Option>
+          </Select>
         </Field>
         <Field label="Reference or reason">
-          <input name="note" required={type !== 'Payment'} />
+          <Input name="note" required={type !== 'Payment'} />
         </Field>
-        <p>
-          Current balance {money(before)}
-          {type === 'Payment' && <> · After {money(before - amount)}</>}
-        </p>
-        <button className="btn primary">Save &amp; Issue Receipt</button>
+        <div className="finance-preview" aria-live="polite">
+          <p>
+            <span>Current balance</span>
+            <strong>{money(before)}</strong>
+          </p>
+          <p>
+            <span>{type} entered</span>
+            <strong>{money(signedAmount)}</strong>
+          </p>
+          <p className="border-t border-line pt-2">
+            <span>Balance after saving</span>
+            <strong>
+              {amountError
+                ? 'Check amount above'
+                : money(
+                    booking.total -
+                      netReceived(data, booking.id) -
+                      signedAmount,
+                  )}
+            </strong>
+          </p>
+        </div>
+        <DialogActions>
+          <Button className="btn primary" disabled={!!amountError}>
+            Save &amp; Issue Receipt
+          </Button>
+        </DialogActions>
       </form>
     </Dialog>
   );

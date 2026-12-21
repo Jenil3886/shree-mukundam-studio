@@ -1,0 +1,86 @@
+.members {
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
+}
+.member-table {
+  @apply w-full table-fixed text-left text-sm;
+}
+.member-table th {
+  @apply bg-surface-muted text-xs font-medium text-muted;
+}
+.member-table :is(th, td) {
+  @apply px-4 py-2.5;
+  overflow-wrap: anywhere;
+}
+.member-table th:first-child {
+  width: 25%;
+}
+.member-table th:nth-child(2) {
+  width: 29%;
+}
+.member-table th:nth-child(4),
+.member-table th:last-child {
+  width: 92px;
+}
+.member-table th:nth-child(5) {
+  width: 145px;
+}
+.member-table tbody tr {
+  @apply border-t border-line hover:bg-surface-muted/60;
+}
+@container (max-width:899px) {
+  .member-table,
+  .member-table tbody {
+    display: block;
+  }
+  .member-table thead {
+    @apply sr-only;
+  }
+  .member-table tbody tr {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    padding: 14px;
+  }
+  .member-table td {
+    padding: 0;
+  }
+  .member-table td:nth-child(2) {
+    grid-column: span 2;
+  }
+  .member-table td:nth-child(3),
+  .member-table td:nth-child(4) {
+    @apply text-xs text-muted;
+  }
+  .member-table td:nth-child(5) {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: right;
+  }
+  .member-table td:nth-child(6) {
+    grid-column: 2;
+    grid-row: 3 / span 2;
+    text-align: right;
+  }
+}
+@container (max-width:630px) {
+  .members footer {
+    justify-content: center;
+  }
+  .members header > button {
+    width: 100%;
+  }
+}
+
+@container (max-width:630px) {
+  .members .profile-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .members .profile-tabs button {
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+}

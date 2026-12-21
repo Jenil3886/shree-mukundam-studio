@@ -1,3 +1,9 @@
+import { SearchBox } from '../components/FilterBar';
+import { Billing } from './Billing';
+import { JobLinks } from './Editing';
+import { Tabs } from '../components/controls/Fields';
+import { Button, Input, Textarea } from '../components/controls/Fields';
+import { DatePicker, Combobox, Option, Select } from '../components/controls';
 import { useState } from 'react';
 import {
   Link,
@@ -9,9 +15,9 @@ import {
   Action,
   Chip,
   Dialog,
+  DialogActions,
   Field,
   Heading,
-  Metric,
   Missing,
   Panel,
   Rows,
@@ -43,26 +49,27 @@ export function Clients() {
         title="Clients"
         eyebrow="Client Directory"
         actions={
-          <button className="btn primary" onClick={() => setAdd(true)}>
-            + New Client
-          </button>
+          <Button className="btn primary" onClick={() => setAdd(true)}>
+            New Client
+          </Button>
         }
       />
       <Panel>
-        <Field label="Search clients">
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Name, mobile or city"
-          />
-        </Field>
+        <SearchBox
+          label="Search clients"
+          placeholder="Name, mobile or city"
+          value={query}
+          onChange={setQuery}
+        />
         <Rows
           head={[
             'Client & Contact',
             'Linked Bookings',
-            'Total Paid',
-            'Outstanding',
+            'Booking payments',
+            'Booking balance',
           ]}
+          filtered={!!query.trim()}
+          emptyLabel="No clients yet."
           rows={clients.map((c) => {
             const bookings = data.bookings.filter((b) => b.clientId === c.id);
             return [
@@ -102,18 +109,22 @@ export function Clients() {
             }}
           >
             <Field label="Client name">
-              <input name="name" required />
+              <Input name="name" required />
             </Field>
-            <Field label="Mobile number">
-              <input name="phone" type="tel" />
-            </Field>
-            <Field label="Couple">
-              <input name="couple" />
-            </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Mobile number">
+                <Input name="phone" type="tel" />
+              </Field>
+              <Field label="Couple">
+                <Input name="couple" />
+              </Field>
+            </div>
             <Field label="Address">
-              <textarea name="address" />
+              <Textarea name="address" />
             </Field>
-            <button className="btn primary">Save Client</button>
+            <DialogActions>
+              <Button className="btn primary">Save Client</Button>
+            </DialogActions>
           </form>
         </Dialog>
       )}
@@ -127,9 +138,6 @@ export function ClientProfile() {
   const c = data.clients.find((c) => c.id === id);
   if (!c) return <Missing label="Client not found" />;
   const bookings = data.bookings.filter((b) => b.clientId === id);
-  const payments = data.payments.filter((p) =>
-    bookings.some((b) => b.id === p.bookingId),
-  );
   return (
     <>
       <Link to="/clients" className="text-accent">
@@ -140,31 +148,17 @@ export function ClientProfile() {
         title={c.name}
         actions={
           <Action to={'/estimates/new?client=' + id} primary>
-            + New Booking for Client
+            New Booking for Client
           </Action>
         }
       />
-      <p className="quiet">
-        {c.phone} · {c.couple} · {c.address}
-      </p>
-      <div className="grid grid-cols-3 gap-3">
-        <Metric
-          title="Total Billed"
-          value={money(
-            bookings
-              .filter((b) => b.status !== 'Cancelled')
-              .reduce((a, b) => a + b.total, 0),
-          )}
-        />
-        <Metric
-          title="Paid"
-          value={money(payments.reduce((a, p) => a + p.amount, 0))}
-        />
-        <Metric
-          title="Outstanding"
-          value={money(bookings.reduce((a, b) => a + outstanding(data, b), 0))}
-        />
-      </div>
+      <JobLinks clientId={c.id} />
+      {(c.phone || c.couple || c.address) && (
+        <p className="quiet">
+          {[c.phone, c.couple, c.address].filter(Boolean).join(' · ')}
+        </p>
+      )}
+      <Billing clientId={c.id} />
       <Panel title="Linked Bookings">
         <Rows
           head={['Booking', 'Schedule', 'Balance due']}
@@ -189,35 +183,14 @@ export function ClientProfile() {
             ])}
         />
       </Panel>
-      <Panel
-        title="Payments"
-        action={
-          bookings[0] && (
-            <Action
-              to={'/bookings/' + bookings[0].id + '?tab=payments&payment=1'}
-            >
-              + Record Payment
-            </Action>
-          )
-        }
-      >
-        <Rows
-          head={['Date', 'Mode', 'Amount', 'Receipt']}
-          rows={payments.map((p) => [
-            dateLabel(p.date),
-            p.mode,
-            money(p.amount),
-            <Action to={'/documents/' + p.receiptId}>View Receipt</Action>,
-          ])}
-        />
-      </Panel>
     </>
   );
 }
 
 export function Enquiries() {
-  const { data, run } = useStudio();
+  const { data, run, refresh } = useStudio();
   const navigate = useNavigate();
+  const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All Enquiries');
   const [params, setParams] = useSearchParams();
   const target = params.get('lead');
@@ -232,43 +205,58 @@ export function Enquiries() {
       target
         ? l.id === target
         : filter === 'All Enquiries' || l.source === filter,
-    );
+    )
+    .filter((lead) => {
+      if (target || !query.trim()) return true;
+      const client = data.clients.find((item) => item.id === lead.clientId);
+      return [client?.name, client?.phone, lead.source, lead.request]
+        .join(' ')
+        .toLowerCase()
+        .includes(query.trim().toLowerCase());
+    });
   return (
     <>
       <Heading
         title="Enquiries & Follow-ups"
         eyebrow="Lead Tracking"
         actions={
-          <button className="btn primary" onClick={() => setDialog(true)}>
-            + Log Manual Enquiry
-          </button>
+          <>
+            <Button className="btn" onClick={refresh}>
+              Refresh enquiries
+            </Button>
+            <Button className="btn primary" onClick={() => setDialog(true)}>
+              + Log Manual Enquiry
+            </Button>
+          </>
         }
       />
       <Panel>
-        <div className="actions">
-          {['All Enquiries', 'Website', 'WhatsApp', 'Phone', 'Walk-in'].map(
-            (tab) => (
-              <button
-                className={
-                  'btn ' + (!target && filter === tab ? 'primary' : '')
-                }
-                aria-pressed={!target && filter === tab}
-                key={tab}
-                onClick={() => {
-                  setFilter(tab);
-                  if (target) setParams({});
-                }}
-              >
-                {tab}
-              </button>
-            ),
-          )}
+        <div className="enquiry-tools">
+          <SearchBox
+            label="Search enquiries"
+            placeholder="Client, phone, or shoot"
+            value={query}
+            onChange={(q) => {
+              setQuery(q);
+              if (target) setParams({});
+            }}
+          />
+          <Tabs
+            values={[
+              'All Enquiries',
+              'Website',
+              'WhatsApp',
+              'Phone',
+              'Walk-in',
+            ]}
+            value={target ? '' : filter}
+            onChange={(tab) => {
+              setFilter(tab);
+              if (target) setParams({});
+            }}
+            label="Enquiry source"
+          />
         </div>
-        {!leads.length && (
-          <p className="quiet py-4">
-            {target ? 'Enquiry not found.' : 'No enquiries in this view.'}
-          </p>
-        )}
         <Rows
           head={[
             'Client & Source',
@@ -277,6 +265,8 @@ export function Enquiries() {
             'Status',
             'Action',
           ]}
+          filtered={!!target || !!query.trim() || filter !== 'All Enquiries'}
+          emptyLabel="No enquiries yet."
           rows={leads.map((lead) => {
             const c = data.clients.find((c) => c.id === lead.clientId);
             const q = data.quotes.find((q) => q.id === lead.estimateId);
@@ -289,18 +279,26 @@ export function Enquiries() {
               </Link>,
               lead.request,
               <div className="grid gap-1">
-                <span>{dateLabel(lead.followup)}</span>
+                <span
+                  className={
+                    !q?.bookingId && lead.followup && lead.followup < today()
+                      ? 'enquiry-followup-overdue'
+                      : undefined
+                  }
+                >
+                  {dateLabel(lead.followup)}
+                </span>
                 {lead.followupNote && (
                   <small className="quiet">{lead.followupNote}</small>
                 )}
                 {!q?.bookingId && (
-                  <button
+                  <Button
                     type="button"
                     className="justify-self-start text-xs text-accent underline"
                     onClick={() => setFollowupId(lead.id)}
                   >
                     Update Follow-up
-                  </button>
+                  </Button>
                 )}
               </div>,
               <Chip>
@@ -360,22 +358,28 @@ export function Enquiries() {
             }}
           >
             <Field label="Next follow-up date">
-              <input
+              <DatePicker
                 name="date"
-                type="date"
+
                 defaultValue={followup.followup}
                 required
               />
             </Field>
             <Field label="Follow-up note">
-              <textarea name="note" defaultValue={followup.followupNote} />
+              <Textarea name="note" defaultValue={followup.followupNote} />
             </Field>
-            <button className="btn primary">Save Follow-up</button>
+            <DialogActions>
+              <Button className="btn primary">Save Follow-up</Button>
+            </DialogActions>
           </form>
         </Dialog>
       )}
       {dialog && (
-        <Dialog title="Log Manual Enquiry" onClose={() => setDialog(false)}>
+        <Dialog
+          size="default"
+          title="Log Manual Enquiry"
+          onClose={() => setDialog(false)}
+        >
           <form
             className="stack"
             onSubmit={async (e) => {
@@ -413,57 +417,59 @@ export function Enquiries() {
             }}
           >
             <Field label="Existing client">
-              <select
+              <Combobox
                 name="clientId"
                 value={linkedClient}
-                onChange={(e) => setLinkedClient(e.target.value)}
+                onValueChange={(selectedValue) =>
+                  setLinkedClient(selectedValue)
+                }
               >
-                <option value="">Create new client</option>
+                <Option value="">Create new client</Option>
                 {data.clients.map((c) => (
-                  <option key={c.id} value={c.id}>
+                  <Option key={c.id} value={c.id}>
                     {c.name}
-                  </option>
+                  </Option>
                 ))}
-              </select>
+              </Combobox>
             </Field>
             {!linkedClient && (
               <Field label="Client name">
-                <input name="name" required />
+                <Input name="name" required />
               </Field>
             )}
             <div className="grid grid-cols-2 gap-3">
               {!linkedClient && (
                 <>
                   <Field label="Mobile number">
-                    <input type="tel" name="phone" required />
+                    <Input type="tel" name="phone" required />
                   </Field>
                   <Field label="City">
-                    <input name="city" />
+                    <Input name="city" />
                   </Field>
                 </>
               )}
               <Field label="Enquiry source">
-                <select name="source">
-                  <option>WhatsApp</option>
-                  <option>Phone</option>
-                  <option>Walk-in</option>
-                </select>
+                <Select name="source">
+                  <Option>WhatsApp</Option>
+                  <Option>Phone</Option>
+                  <Option>Walk-in</Option>
+                </Select>
               </Field>
               <Field label="Next follow-up date">
-                <input type="date" name="date" required />
+                <DatePicker name="date" required />
               </Field>
             </div>
             <Field label="Requested shoot">
-              <textarea name="request" required />
+              <Textarea name="request" required />
             </Field>
-            <div className="actions">
-              <button className="btn" type="submit">
+            <DialogActions>
+              <Button className="btn" type="submit">
                 Save Enquiry
-              </button>
-              <button className="btn primary" name="convert" value="yes">
+              </Button>
+              <Button className="btn primary" name="convert" value="yes">
                 Save &amp; Create Estimate
-              </button>
-            </div>
+              </Button>
+            </DialogActions>
           </form>
         </Dialog>
       )}

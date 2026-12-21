@@ -1,8 +1,21 @@
+import { FilterBar, range } from '../components/FilterBar';
+import { Reports } from './Reports';
+import { useQuery } from '../data/directory';
+import { NumberInput } from '../components/controls/NumberInput';
+import { draftAmount } from '../data/numericInput';
+import { Tabs } from '../components/controls/Fields';
+import {
+  DateRangePicker,
+  allDates,
+  type DateRange,
+} from '../components/controls/DateRangePicker';
+import { Button, Input } from '../components/controls/Fields';
+import { Select, Option, Combobox, DatePicker } from '../components/controls';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  Action,
   Dialog,
+  DialogActions,
   Field,
   Heading,
   Metric,
@@ -10,17 +23,14 @@ import {
   Rows,
   csv,
 } from '../components/ui';
-import PaymentDialog from '../components/PaymentDialog';
+
 import {
-  dateLabel,
   expensesFor,
   expensesPaid,
   money,
   netReceived,
-  onMilestone,
   outstanding,
   today,
-  type Booking,
   type Expense,
 } from '../data/model';
 import { useStudio } from '../data/store';
@@ -30,194 +40,37 @@ const periods = [
   ['Oct–Dec 2026', '2026-10-01', '2026-12-31'],
   ['Jul–Sep 2026', '2026-07-01', '2026-09-30'],
   ['FY 2026–27', '2026-04-01', '2027-03-31'],
-];
-function Period({
-  index,
-  setIndex,
-}: {
-  index: number;
-  setIndex: (v: number) => void;
-}) {
-  return (
-    <Field label="Reporting period">
-      <select value={index} onChange={(e) => setIndex(Number(e.target.value))}>
-        {periods.map(([label], i) => (
-          <option key={label} value={i}>
-            {label}
-          </option>
-        ))}
-      </select>
-    </Field>
-  );
-}
-function inPeriod(date: string, index: number) {
-  return (
-    index === 0 || (date >= periods[index][1] && date <= periods[index][2])
-  );
-}
-export function Payments() {
-  const { data } = useStudio();
-  const [period, setPeriod] = useState(0);
-  const [tab, setTab] = useState('Received');
-  const [booking, setBooking] = useState<Booking>();
-  const [params, setParams] = useSearchParams();
-  const [picker, setPicker] = useState(params.has('new'));
-  const list = data.payments.filter((p) => inPeriod(p.date, period));
-  const dues = data.bookings
-    .filter((b) => b.status !== 'Cancelled')
-    .flatMap((b) =>
-      b.milestones.map((m) => ({
-        booking: b,
-        m,
-        due: m.amount - onMilestone(data, b.id, m.id),
-      })),
-    )
-    .filter((item) => item.due > 0);
-  return (
-    <>
-      <Heading
-        title="Payments & Outstanding"
-        eyebrow="Collections & Milestones"
-        actions={
-          <>
-            <Period index={period} setIndex={setPeriod} />
-            <button
-              className="btn"
-              onClick={() =>
-                csv('payments', [
-                  ['Date', 'Type', 'Receipt', 'Amount'],
-                  ...list.map((p) => [
-                    p.date,
-                    p.kind,
-                    data.documents.find((d) => d.id === p.receiptId)?.number ??
-                      '',
-                    p.amount,
-                  ]),
-                ])
-              }
-            >
-              Export CSV
-            </button>
-            <button className="btn primary" onClick={() => setPicker(true)}>
-              + Record Payment
-            </button>
-          </>
-        }
-      />
-      <div className="grid grid-cols-2 gap-3">
-        <Metric
-          title="Total Received"
-          value={money(list.reduce((a, p) => a + p.amount, 0))}
-        />
-        <Metric
-          title="Balances to Collect"
-          value={money(dues.reduce((a, d) => a + d.due, 0))}
-        />
-      </div>
-      <Panel>
-        <div className="actions">
-          {['Received', 'Balances to Collect'].map((label) => (
-            <button
-              key={label}
-              className={'btn ' + (label === tab ? 'primary' : '')}
-              aria-pressed={label === tab}
-              onClick={() => setTab(label)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        {tab === 'Received' ? (
-          <Rows
-            head={['Date', 'Client & Type', 'Mode', 'Receipt', 'Amount']}
-            rows={list
-              .slice()
-              .reverse()
-              .map((p) => {
-                const b = data.bookings.find((b) => b.id === p.bookingId);
-                return [
-                  dateLabel(p.date),
-                  data.clients.find((c) => c.id === b?.clientId)?.name +
-                    ' · ' +
-                    p.kind,
-                  p.mode,
-                  <Action to={'/documents/' + p.receiptId}>
-                    {data.documents.find((d) => d.id === p.receiptId)?.number ??
-                      'Receipt'}
-                  </Action>,
-                  money(p.amount),
-                ];
-              })}
-          />
-        ) : (
-          <Rows
-            head={['Client & Milestone', 'Agreed', 'Remaining', 'Action']}
-            rows={dues.map(({ booking, m, due }) => [
-              data.clients.find((c) => c.id === booking.clientId)?.name +
-                ' · ' +
-                m.label,
-              money(m.amount),
-              money(due),
-              <button className="btn" onClick={() => setBooking(booking)}>
-                Record Payment
-              </button>,
-            ])}
-          />
-        )}
-      </Panel>
-      {picker && (
-        <Dialog
-          title="Choose Booking"
-          onClose={() => {
-            setPicker(false);
-            setParams({});
-          }}
-        >
-          <div className="stack">
-            {data.bookings.map((b) => (
-              <button
-                className="btn"
-                key={b.id}
-                onClick={() => {
-                  setPicker(false);
-                  setBooking(b);
-                }}
-              >
-                {data.clients.find((c) => c.id === b.clientId)?.name} ·{' '}
-                {money(outstanding(data, b))} due
-              </button>
-            ))}
-            {!data.bookings.length && (
-              <Action to="/bookings">No bookings yet</Action>
-            )}
-          </div>
-        </Dialog>
-      )}
-      {booking && (
-        <PaymentDialog
-          booking={booking}
-          onClose={() => setBooking(undefined)}
-        />
-      )}
-    </>
-  );
-}
+] as const;
 
+function inPeriod(date: string, { start, end }: DateRange) {
+  return (!start || date >= start) && (!end || date <= end);
+}
+export { Billing as Payments } from './Billing';
 export function Expenses() {
   const { data, run } = useStudio();
   const [params, setParams] = useSearchParams();
   const [add, setAdd] = useState(params.has('booking') || params.has('new'));
   const [pay, setPay] = useState<Expense>();
-  const [period, setPeriod] = useState(0);
+  const [period, setPeriod] = useState(allDates);
   const [tab, setTab] = useState('All Expenses');
   const [error, setError] = useState('');
+  const [expenseAmount, setExpenseAmount] = useState('');
+  const [expenseBooking, setExpenseBooking] = useState(
+    params.get('booking') ?? '',
+  );
+  const { data: ledger, error: loadError } = useQuery<{
+    projects: { kind: string; id: string; name: string }[];
+  }>('billing');
+  const jobs = ledger?.projects.filter((p) => p.kind === 'Editing') || [];
+  const selectedJob = jobs.find((j) => 'job:' + j.id === expenseBooking);
   const list = data.expenses.filter((e) => inPeriod(e.date, period));
   const rows = list.filter(
     (e) =>
       tab === 'All Expenses' ||
       (tab === 'Vendor Payables' && expensesPaid(e) < e.total) ||
+      (tab === 'Editing Expenses' && e.jobId) ||
       (tab === 'Booking Expenses' && e.bookingId) ||
-      (tab === 'Studio Overhead' && !e.bookingId),
+      (tab === 'Studio Overhead' && !e.bookingId && !e.jobId),
   );
   const sum = (predicate: (e: Expense) => boolean) =>
     list.filter(predicate).reduce((a, e) => a + e.total, 0);
@@ -231,11 +84,48 @@ export function Expenses() {
     <>
       <Heading
         title="Expenses"
-        eyebrow="Cost Tracking & Vendor Payables"
+        eyebrow="Vendor costs only · Do not enter team reimbursements twice"
         actions={
           <>
-            <Period index={period} setIndex={setPeriod} />
-            <button
+            <FilterBar
+              values={{
+                period:
+                  period.preset === 'custom' || !period.preset
+                    ? ''
+                    : String(period.preset),
+                from: period.preset === 'custom' ? period.start : '',
+                to: period.preset === 'custom' ? period.end : '',
+              }}
+              fields={[
+                {
+                  key: 'period',
+                  clears: ['from', 'to'],
+                  label: 'Reporting period',
+                  empty: 'All dates',
+                  options: periods
+                    .slice(1)
+                    .map(([label], i) => ({ value: String(i + 1), label })),
+                },
+                ...range().map((f) => ({ ...f, clears: ['period'] })),
+              ]}
+              onChange={(patch) => {
+                if (patch.period) {
+                  const preset = Number(patch.period);
+                  const [, start, end] = periods[preset];
+                  setPeriod({ preset, start, end });
+                  return;
+                }
+                const start =
+                  patch.from ??
+                  (period.preset === 'custom' ? period.start : '');
+                const end =
+                  patch.to ?? (period.preset === 'custom' ? period.end : '');
+                setPeriod(
+                  start || end ? { preset: 'custom', start, end } : allDates,
+                );
+              }}
+            />
+            <Button
               className="btn"
               onClick={() =>
                 csv('expenses', [
@@ -252,21 +142,21 @@ export function Expenses() {
               }
             >
               Export CSV
-            </button>
-            <button className="btn primary" onClick={() => setAdd(true)}>
-              + Add Expense
-            </button>
+            </Button>
+            <Button className="btn primary" onClick={() => setAdd(true)}>
+              Add Expense
+            </Button>
           </>
         }
       />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         <Metric
-          title="Direct Booking Costs"
-          value={money(sum((e) => !!e.bookingId))}
+          title="Direct project costs"
+          value={money(sum((e) => !!(e.bookingId || e.jobId)))}
         />
         <Metric
           title="Studio Overhead"
-          value={money(sum((e) => !e.bookingId))}
+          value={money(sum((e) => !e.bookingId && !e.jobId))}
         />
         <Metric
           title="Vendor Payables"
@@ -274,38 +164,40 @@ export function Expenses() {
         />
       </div>
       <Panel>
-        <div className="actions">
-          {[
+        <Tabs
+          values={[
             'All Expenses',
             'Booking Expenses',
+            'Editing Expenses',
             'Vendor Payables',
             'Studio Overhead',
-          ].map((label) => (
-            <button
-              className={'btn ' + (label === tab ? 'primary' : '')}
-              key={label}
-              onClick={() => setTab(label)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+          ]}
+          value={tab}
+          onChange={setTab}
+          label="Expense views"
+        />
         <Rows
           head={[
             'Vendor / Category',
-            'Linked Booking',
+            'Linked project',
             'Total Cost',
             'Paid',
             'Due',
             'Action',
           ]}
+          filtered={period.preset !== 0 || tab !== 'All Expenses'}
+          emptyLabel="No expenses recorded yet."
           rows={rows.map((e) => {
             const b = data.bookings.find((b) => b.id === e.bookingId);
             return [
-              e.vendor + ' · ' + e.category,
+              [e.vendor, e.category, e.reference].filter(Boolean).join(' · '),
               b ? (
                 <Link className="underline" to={'/bookings/' + b.id}>
                   {data.clients.find((c) => c.id === b.clientId)?.name}
+                </Link>
+              ) : e.jobId ? (
+                <Link to={'/delivery/' + e.jobId}>
+                  {jobs.find((j) => j.id === e.jobId)?.name || 'Editing job'}
                 </Link>
               ) : (
                 'General Studio'
@@ -314,9 +206,9 @@ export function Expenses() {
               money(expensesPaid(e)),
               money(e.total - expensesPaid(e)),
               expensesPaid(e) < e.total ? (
-                <button className="btn" onClick={() => setPay(e)}>
+                <Button className="btn" onClick={() => setPay(e)}>
                   Pay Vendor
-                </button>
+                </Button>
               ) : (
                 'Paid'
               ),
@@ -325,7 +217,7 @@ export function Expenses() {
         />
       </Panel>
       {add && (
-        <Dialog title="Add Expense" onClose={close}>
+        <Dialog size="default" title="Add Expense" onClose={close}>
           <form
             className="stack"
             onSubmit={async (e) => {
@@ -337,7 +229,9 @@ export function Expenses() {
               if (!vendor || !Number.isFinite(total) || total <= 0) return;
               const result = await run({
                 type: 'expense.create',
-                bookingId: String(f.get('booking')),
+                reference: String(f.get('reference')).trim() || undefined,
+                bookingId: selectedJob ? '' : expenseBooking,
+                jobId: selectedJob?.id,
                 vendor,
                 category: String(f.get('category')),
                 total,
@@ -347,49 +241,107 @@ export function Expenses() {
               close();
             }}
           >
-            <Field label="Linked booking">
-              <select name="booking" defaultValue={params.get('booking') ?? ''}>
-                <option value="">General Studio Overhead</option>
-                {data.bookings.map((b) => (
-                  <option value={b.id} key={b.id}>
-                    {data.clients.find((c) => c.id === b.clientId)?.name}
-                  </option>
+            <Field label="Linked project">
+              <Combobox
+                name="booking"
+                value={expenseBooking}
+                onValueChange={(selectedValue) =>
+                  setExpenseBooking(selectedValue)
+                }
+              >
+                <Option value="">General Studio Overhead</Option>
+                {jobs.map((j) => (
+                  <Option key={j.id} value={'job:' + j.id}>
+                    {j.name}
+                  </Option>
                 ))}
-              </select>
+                {data.bookings.map((b) => (
+                  <Option value={b.id} key={b.id}>
+                    {data.clients.find((c) => c.id === b.clientId)?.name} ·{' '}
+                    {data.documents.find((d) => d.id === b.orderId)?.number}
+                  </Option>
+                ))}
+              </Combobox>
+            </Field>
+            <Field label="Receipt reference (optional)">
+              <Input name="reference" maxLength={300} />
             </Field>
             <Field label="Vendor name">
-              <input required name="vendor" />
+              <Input required name="vendor" />
             </Field>
             <Field label="Category">
-              <select name="category">
-                <option>Freelancer Fee</option>
-                <option>Album Printing</option>
-                <option>Crew & Travel</option>
-                <option>Rent</option>
-                <option>Software</option>
-                <option>Other</option>
-              </select>
+              <Select name="category">
+                <Option>Freelancer Fee</Option>
+                <Option>Album Printing</Option>
+                <Option>Crew & Travel</Option>
+                <Option>Rent</Option>
+                <Option>Software</Option>
+                <Option>Other</Option>
+              </Select>
             </Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Total cost (₹)">
-                <input
+                <NumberInput
                   name="total"
+                  value={expenseAmount}
+                  onChange={(e) => setExpenseAmount(e.target.value)}
                   required
-                  type="number"
-                  min=".01"
-                  step=".01"
+                  min={0.01}
+                  decimals={2}
                 />
               </Field>
               <Field label="Date">
-                <input
+                <DatePicker
                   name="date"
                   required
-                  type="date"
+
                   defaultValue={today()}
                 />
               </Field>
             </div>
-            <button className="btn primary">Save Expense</button>
+            <div className="finance-preview" aria-live="polite">
+              <p>
+                <span>Linked to</span>
+                <strong>
+                  {selectedJob?.name ||
+                    (expenseBooking
+                      ? data.clients.find(
+                          (c) =>
+                            c.id ===
+                            data.bookings.find((b) => b.id === expenseBooking)
+                              ?.clientId,
+                        )?.name
+                      : 'Studio overhead')}
+                </strong>
+              </p>
+              {loadError && <p role="alert">{loadError}</p>}
+              {expenseBooking && !selectedJob && (
+                <p>
+                  <span>Booking</span>
+                  <strong>
+                    {
+                      data.documents.find(
+                        (d) =>
+                          d.id ===
+                          data.bookings.find((b) => b.id === expenseBooking)
+                            ?.orderId,
+                      )?.number
+                    }
+                  </strong>
+                </p>
+              )}
+              <p>
+                <span>Cost / vendor payable</span>
+                <strong>{money(draftAmount(expenseAmount))}</strong>
+              </p>
+              <p className="text-sm text-muted">
+                Client balance stays unchanged. Record vendor payments
+                separately.
+              </p>
+            </div>
+            <DialogActions>
+              <Button className="btn primary">Save Expense</Button>
+            </DialogActions>
           </form>
         </Dialog>
       )}
@@ -423,20 +375,21 @@ export function Expenses() {
               {pay.vendor} · {money(pay.total - expensesPaid(pay))} payable
             </p>
             <Field label="Amount (₹)">
-              <input
+              <NumberInput
                 name="amount"
-                type="number"
                 required
-                min=".01"
-                step=".01"
+                min={0.01}
+                decimals={2}
                 max={pay.total - expensesPaid(pay)}
               />
             </Field>
             <Field label="Date">
-              <input name="date" type="date" required defaultValue={today()} />
+              <DatePicker name="date" required defaultValue={today()} />
             </Field>
             {error && <p role="alert">{error}</p>}
-            <button className="btn primary">Save Vendor Payment</button>
+            <DialogActions>
+              <Button className="btn primary">Save Vendor Payment</Button>
+            </DialogActions>
           </form>
         </Dialog>
       )}
@@ -445,8 +398,23 @@ export function Expenses() {
 }
 
 export function ProfitLoss() {
+  const { role } = useStudio();
+  const [legacy, setLegacy] = useState(false);
+  if (role !== 'owner') return <LegacyProfit />;
+  return legacy ? (
+    <>
+      <button className="btn" onClick={() => setLegacy(false)}>
+        ← Integrated report
+      </button>
+      <LegacyProfit />
+    </>
+  ) : (
+    <Reports legacy={() => setLegacy(true)} />
+  );
+}
+function LegacyProfit() {
   const { data } = useStudio();
-  const [period, setPeriod] = useState(0);
+  const [period, setPeriod] = useState(allDates);
   const bookings = data.bookings.filter(
     (b) =>
       b.status !== 'Cancelled' && inPeriod(b.events[0]?.date || b.date, period),
@@ -455,7 +423,7 @@ export function ProfitLoss() {
   const completedValue = completed.reduce((a, b) => a + b.total, 0);
   const direct = completed.reduce((a, b) => a + expensesFor(data, b.id), 0);
   const overhead = data.expenses
-    .filter((e) => !e.bookingId && inPeriod(e.date, period))
+    .filter((e) => !e.bookingId && !e.jobId && inPeriod(e.date, period))
     .reduce((a, e) => a + e.total, 0);
   const vendor = data.expenses
     .filter((e) => inPeriod(e.date, period))
@@ -464,11 +432,15 @@ export function ProfitLoss() {
     <>
       <Heading
         title="Profit & Loss"
-        eyebrow="Studio Profitability"
+        eyebrow="Photography only · Excludes standalone editing and private team costs"
         actions={
           <>
-            <Period index={period} setIndex={setPeriod} />
-            <button
+            <DateRangePicker
+              value={period}
+              onValueChange={setPeriod}
+              presets={periods}
+            />
+            <Button
               className="btn"
               onClick={() =>
                 csv('profit-and-loss', [
@@ -491,13 +463,13 @@ export function ProfitLoss() {
                   ['Completed booking value', completedValue],
                   ['Completed direct expenses', direct],
                   ['Studio overhead', overhead],
-                  ['Net Studio Profit', completedValue - direct - overhead],
+                  ['Photography result', completedValue - direct - overhead],
                   ['Vendor Payable', vendor],
                 ])
               }
             >
               Export CSV
-            </button>
+            </Button>
           </>
         }
       />
@@ -534,13 +506,13 @@ export function ProfitLoss() {
               ['Completed bookings', money(completedValue)],
               ['Direct expenses', money(-direct)],
               ['Studio overhead', money(-overhead)],
-              ['Net Studio Profit', money(completedValue - direct - overhead)],
+              ['Photography result', money(completedValue - direct - overhead)],
             ]}
           />
         </Panel>
         <Panel title="Cash Collected & Vendor Payables">
           <Metric
-            title="Cash Received"
+            title="Net client cash · all projects and advances"
             value={money(
               data.payments
                 .filter((p) => inPeriod(p.date, period))

@@ -2,16 +2,32 @@ export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
-      colors: {
-        ivory: '#F7F3E9',
-        espresso: '#2B2118',
-        gold: '#A58549',
-        accent: '#765A22',
-        paper: '#FEFCF7',
-        low: '#F4F0E6',
-        line: '#D5C3B5',
-        muted: '#51443A',
-      },
+      colors: Object.fromEntries(
+        [
+          'workspace',
+          'surface',
+          'surface-muted',
+          'ink',
+          'muted',
+          'line',
+          'control-line',
+          'accent',
+          'focus',
+          'selected',
+          'selected-ink',
+          'action',
+          'action-hover',
+          'action-ink',
+          'overlay',
+          'canvas',
+          'success',
+          'success-surface',
+          'success-line',
+          'danger',
+          'danger-surface',
+          'danger-line',
+        ].map((name) => [name, `rgb(var(--${name}) / <alpha-value>)`]),
+      ),
       fontFamily: {
         sans: [
           'DM Sans',

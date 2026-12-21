@@ -1,13 +1,18 @@
+import { DeliverablesGrid } from './DeliverablesGrid';
+import { NumberInput } from './controls/NumberInput';
+import { Checkbox, Input, Button } from './controls/Fields';
 import { useState } from 'react';
 import { Field } from './ui';
 import { uid, type DeliverableSelection } from '../data/model';
-import { deliverableOptions } from '../data/deliverables';
+import { deliverableOptions, newDeliverable } from '../data/deliverables';
 
 export function DeliverablesEditor({
   value,
   onChange,
+  compact = false,
 }: {
   value: DeliverableSelection[];
+  compact?: boolean;
   onChange: (items: DeliverableSelection[]) => void;
 }) {
   const [remembered, setRemembered] = useState<DeliverableSelection[]>([]);
@@ -22,6 +27,32 @@ export function DeliverablesEditor({
       ),
     );
   }
+  function toggle(kind: (typeof deliverableOptions)[number]) {
+    const item = value.find((entry) => entry.kind === kind);
+    if (item) {
+      setRemembered((old) => [
+        ...old.filter((entry) => entry.kind !== kind),
+        item,
+      ]);
+      onChange(value.filter((entry) => entry.id !== item.id));
+    } else {
+      onChange([
+        ...value,
+        remembered.find((entry) => entry.kind === kind) ??
+          newDeliverable(kind, uid()),
+      ]);
+    }
+  }
+  function addCustom() {
+    onChange([...value, { id: uid(), kind: 'Custom', name: '' }]);
+  }
+  function remove(item: DeliverableSelection) {
+    onChange(value.filter((entry) => entry.id !== item.id));
+  }
+  if (compact)
+    return (
+      <DeliverablesGrid {...{ value, update, toggle, addCustom, remove }} />
+    );
   return (
     <div className="stack">
       {deliverableOptions.map((kind) => {
@@ -35,49 +66,34 @@ export function DeliverablesEditor({
                   ['size', 'Size (e.g. 12×18 inches)'],
                   ['pages', 'Page count'],
                 ]
-              : [
-                  ['quantity', 'Quantity'],
-                  [
-                    'duration',
-                    kind === 'Reels'
-                      ? 'Duration per reel (e.g. 30–60 seconds)'
-                      : 'Duration (e.g. 3–5 minutes)',
-                  ],
-                ];
+              : [['quantity', 'Quantity']];
         return (
-          <fieldset className="stack border-t border-line pt-3" key={kind}>
+          <fieldset className="deliverable-option stack" key={kind}>
             <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={!!item}
-                onChange={(e) => {
-                  if (e.target.checked)
-                    onChange([
-                      ...value,
-                      remembered.find((entry) => entry.kind === kind) ?? {
-                        id: uid(),
-                        kind,
-                      },
-                    ]);
-                  else if (item) {
-                    setRemembered((old) => [
-                      ...old.filter((entry) => entry.kind !== kind),
-                      item,
-                    ]);
-                    onChange(value.filter((entry) => entry.id !== item.id));
-                  }
-                }}
-              />
+              <Checkbox checked={!!item} onChange={() => toggle(kind)} />
               {kind}
             </label>
             {item && (
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {fields.map(([key, label]) => (
                   <Field key={key} label={label}>
-                    <input
-                      value={item[key] ?? ''}
-                      onChange={(e) => update(item, key, e.target.value)}
-                    />
+                    {key === 'quantity' ? (
+                      <NumberInput
+                        min={1}
+                        placeholder="1"
+                        value={item.quantity ?? ''}
+                        onChange={(e) => update(item, key, e.target.value)}
+                        onBlur={(e) => {
+                          if (!e.currentTarget.value && item.quantity === '')
+                            update(item, key, '1');
+                        }}
+                      />
+                    ) : (
+                      <Input
+                        value={item[key] ?? ''}
+                        onChange={(e) => update(item, key, e.target.value)}
+                      />
+                    )}
                   </Field>
                 ))}
               </div>
@@ -90,34 +106,19 @@ export function DeliverablesEditor({
         .map((item) => (
           <div key={item.id} className="flex items-end gap-3">
             <Field label="Custom deliverable">
-              <input
+              <Input
                 value={item.name ?? ''}
                 onChange={(e) => update(item, 'name', e.target.value)}
               />
             </Field>
-            <button
-              type="button"
-              className="btn"
-              onClick={() =>
-                onChange(value.filter((entry) => entry.id !== item.id))
-              }
-            >
+            <Button type="button" className="btn" onClick={() => remove(item)}>
               Remove
-            </button>
+            </Button>
           </div>
         ))}
-      <button
-        type="button"
-        className="btn"
-        onClick={() =>
-          onChange([...value, { id: uid(), kind: 'Custom', name: '' }])
-        }
-      >
+      <Button type="button" className="btn" onClick={addCustom}>
         Add custom deliverable
-      </button>
-      <p className="text-sm">
-        Details are optional. Include units in durations and album sizes.
-      </p>
+      </Button>
     </div>
   );
 }

@@ -1,3 +1,29 @@
+import { shiftDay } from './calendar';
+export const studioBrand = {
+  name: 'Shree Capture',
+  email: 'shreemukundamcapture@gmail.com',
+  contacts: [
+    {
+      name: 'Jenil Gajera',
+      phone: '+91 63511 95084',
+      whatsapp: '916351195084',
+    },
+    {
+      name: 'Darshan Gajera',
+      phone: '+91 99041 13173',
+      whatsapp: '919904113173',
+    },
+    {
+      name: 'Prince Gajera',
+      phone: '+91 83479 97413',
+      whatsapp: '918347997413',
+    },
+  ],
+};
+export const studioContactText = studioBrand.contacts
+  .map((person) => `${person.name}: ${person.phone}`)
+  .join(' · ');
+
 export type DeliverableSelection = {
   id: string;
   kind:
@@ -23,6 +49,7 @@ export type Client = {
   address: string;
 };
 export type Shoot = {
+  resources?: string[];
   id: string;
   name: string;
   date: string;
@@ -32,6 +59,7 @@ export type Shoot = {
   venue: string;
   coverage: string[];
   crew: string[];
+  crewRequirements?: import('./crew').CrewRequirement[];
   clientId: string;
 };
 export type Lead = {
@@ -52,6 +80,14 @@ export type Lead = {
   };
 };
 export type Quote = {
+  format?: 'structured';
+  structuredVersion?: number;
+  structuredSummary?: {
+    title: string;
+    clientName: string;
+    totalPaise: number;
+    date: string;
+  };
   id: string;
   clientId: string;
   versions: QuoteVersion[];
@@ -71,7 +107,13 @@ export type QuoteVersion = {
   change: string;
   date: string;
 };
-export type Milestone = { id: string; label: string; amount: number };
+export type Milestone = {
+  due?: string;
+  basis?: string;
+  id: string;
+  label: string;
+  amount: number;
+};
 export type Delivery = {
   id: string;
   name: string;
@@ -87,6 +129,7 @@ export type Delivery = {
     | 'Delivered';
 };
 export type Booking = {
+  acceptedOn?: string;
   id: string;
   clientId: string;
   estimateId: string;
@@ -100,7 +143,69 @@ export type Booking = {
   orderId: string;
   date: string;
 };
+export type Split = {
+  project: string;
+  milestone?: string;
+  invoice?: string;
+  paise: number;
+};
+export type PriceLine = {
+  label: string;
+  units: number;
+  rate: number;
+  unit: string;
+  output?: string;
+};
+export type FinancialEvent = {
+  type: string;
+  actor: string;
+  at: string;
+  reason: string;
+  client: string;
+  project?: string;
+  payment?: string;
+  doc?: string;
+  lines?: PriceLine[];
+  paise?: number;
+  splits?: Split[];
+  due?: string;
+  source?: string;
+  pricing?: 'Package' | 'Items';
+};
+export function splits(p: Payment): Split[] {
+  return (
+    p.splits ??
+    (p.bookingId
+      ? [
+          {
+            project: p.bookingId,
+            milestone: p.milestoneId,
+            paise: toPaise(p.amount),
+          },
+        ]
+      : [])
+  );
+}
+export function paymentRows(data: StudioData, id: string) {
+  return data.payments.flatMap((p) =>
+    splits(p)
+      .filter((s) => s.project === id)
+      .map((s) => ({
+        ...p,
+        bookingId: id,
+        milestoneId: s.milestone || '',
+        amount: s.paise / 100,
+      })),
+  );
+}
+
 export type Payment = {
+  clientId?: string;
+  reference?: string;
+  splits?: Split[];
+  reverses?: string;
+  actor?: string;
+  at?: string;
   id: string;
   bookingId: string;
   milestoneId: string;
@@ -112,6 +217,8 @@ export type Payment = {
   receiptId: string;
 };
 export type Expense = {
+  jobId?: string;
+  reference?: string;
   id: string;
   bookingId: string;
   vendor: string;
@@ -126,6 +233,7 @@ export type Settings = {
   email: string;
   address: string;
   terms: string;
+  quotationValidityDays?: number;
   estimatePrefix: string;
   orderPrefix: string;
   receiptPrefix: string;
@@ -136,17 +244,31 @@ export type Settings = {
     price: number;
     deliverableSelections?: DeliverableSelection[];
   }[];
-  team: { id: string; name: string; role: string }[];
+  team: {
+    id: string;
+    name: string;
+    role: string;
+    inactive?: boolean;
+    manualOnly?: boolean;
+  }[];
 };
 export type DocumentRecord = {
   id: string;
   number: string;
   templateVersion?: number;
+  crewLayout?: 1;
   kind:
     | 'Estimate / Quotation'
     | 'Booking Order Form'
     | 'Final Bill'
+    | 'Client Statement'
     | 'Payment Receipt';
+  financial?: boolean;
+  jobId?: string;
+  due?: string;
+  balance?: number;
+  advance?: number;
+  subtotal?: number;
   client: Client;
   studio: Settings;
   date: string;
@@ -156,6 +278,9 @@ export type DocumentRecord = {
   received: number;
   transaction?: Pick<Payment, 'amount' | 'mode' | 'kind' | 'note'>;
   rows: {
+    unit?: string;
+    units?: number;
+    rate?: number;
     label: string;
     value: number;
     agreed?: number;
@@ -165,10 +290,12 @@ export type DocumentRecord = {
   }[];
   note: string;
   terms?: string;
+  validUntil?: string;
   estimateId?: string;
   bookingId?: string;
 };
 export type StudioData = {
+  finance?: FinancialEvent[];
   clients: Client[];
   leads: Lead[];
   quotes: Quote[];
@@ -193,9 +320,7 @@ const sumMoney = (values: number[]) =>
 export const quoteTotal = (v: QuoteVersion) =>
   sumMoney([v.price, v.extras, -v.discount]);
 export const netReceived = (data: StudioData, id: string) =>
-  sumMoney(
-    data.payments.filter((p) => p.bookingId === id).map((p) => p.amount),
-  );
+  sumMoney(paymentRows(data, id).map((p) => p.amount));
 export const expensesPaid = (expense: Expense) =>
   sumMoney(expense.transactions.map((p) => p.amount));
 export const expensesFor = (data: StudioData, id: string) =>
@@ -206,8 +331,8 @@ export const outstanding = (data: StudioData, booking: Booking) =>
     : sumMoney([booking.total, -netReceived(data, booking.id)]);
 export const onMilestone = (data: StudioData, bookingId: string, id: string) =>
   sumMoney(
-    data.payments
-      .filter((p) => p.bookingId === bookingId && p.milestoneId === id)
+    paymentRows(data, bookingId)
+      .filter((p) => p.milestoneId === id)
       .map((p) => p.amount),
   );
 export const dateLabel = (date: string) =>
@@ -225,20 +350,42 @@ export const allShoots = (data: StudioData) => [
     .filter((b) => b.status !== 'Cancelled')
     .flatMap((b) => b.events),
 ];
-export const overlap = (a: Shoot, b: Shoot) =>
-  a.id !== b.id &&
-  !!a.date &&
-  !!b.date &&
-  !!(a.start && a.end && b.start && b.end) &&
-  a.date + a.start < (b.endDate || b.date) + b.end &&
-  b.date + b.start < (a.endDate || a.date) + a.end &&
-  a.crew.some((name) => b.crew.includes(name));
+export function hasEventTimes(event: Pick<Shoot, 'start' | 'end'>) {
+  return Boolean(event.start && event.end);
+}
+
+// Date-only work reserves the date for conflict detection. These bounds
+// are internal and never displayed as confirmed work or reporting times.
+export function eventBounds(
+  event: Pick<Shoot, 'date' | 'start' | 'end' | 'endDate'>,
+) {
+  const allDay = !hasEventTimes(event);
+  return {
+    allDay,
+    start: event.date + 'T' + (allDay ? '00:00' : event.start),
+    end: (event.endDate || event.date) + 'T' + (allDay ? '24:00' : event.end),
+  };
+}
+
+export function overlap(a: Shoot, b: Shoot) {
+  if (
+    a.id === b.id ||
+    !a.date ||
+    !b.date ||
+    !a.crew.some((name) => b.crew.includes(name))
+  )
+    return false;
+  const first = eventBounds(a);
+  const second = eventBounds(b);
+  return first.start < second.end && second.start < first.end;
+}
 export const emptySettings: Settings = {
-  name: 'Shree Mukundam Capture',
-  contacts: 'Darshan Gajera: +91 99041 13173 · Prince Gajera: +91 83479 97413',
-  email: 'shreemukundamcapture@gmail.com',
+  name: studioBrand.name,
+  contacts: studioContactText,
+  email: studioBrand.email,
   address: '',
   terms: '',
+  quotationValidityDays: undefined,
   estimatePrefix: 'EST-',
   orderPrefix: 'ORD-',
   receiptPrefix: 'RCP-',
@@ -252,23 +399,22 @@ export function nextDay(date: string) {
   const day = new Date(date + 'T00:00:00Z');
   if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== date)
     return '';
-  day.setUTCDate(day.getUTCDate() + 1);
-  return day.toISOString().slice(0, 10);
+  return shiftDay(date, 1);
 }
 
 export function scheduleLabel(shoot: Shoot) {
-  const start =
-    dateLabel(shoot.date) + (shoot.start ? ' · ' + shoot.start : '');
-  const end =
-    shoot.endDate && shoot.endDate !== shoot.date
+  if (!nextDay(shoot.date)) return '';
+  const endDate =
+    shoot.endDate && shoot.endDate !== shoot.date && nextDay(shoot.endDate)
       ? dateLabel(shoot.endDate)
       : '';
-  return (
-    start +
-    (end || shoot.end
-      ? ' – ' + [end, shoot.end].filter(Boolean).join(' · ')
-      : '')
-  );
+  const start = [dateLabel(shoot.date), shoot.start]
+    .filter(Boolean)
+    .join(' · ');
+  if (!endDate && !shoot.start)
+    return [start, shoot.end].filter(Boolean).join(' · ');
+  const end = [endDate, shoot.end].filter(Boolean).join(' · ');
+  return end ? start + ' – ' + end : start;
 }
 
 export function estimateNumber(data: StudioData, quote: Quote) {

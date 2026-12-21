@@ -20,13 +20,17 @@ export function issue(
     'Estimate / Quotation': 'estimatePrefix',
     'Booking Order Form': 'orderPrefix',
     'Final Bill': 'billPrefix',
+    'Client Statement': 'billPrefix',
     'Payment Receipt': 'receiptPrefix',
   } as const;
   const count = data.documents.filter((d) => d.kind === doc.kind).length + 1;
   return structuredClone({
     ...doc,
     id: uid(),
-    number: data.settings[field[doc.kind]] + String(count).padStart(3, '0'),
+    number:
+      (doc.kind === 'Client Statement'
+        ? 'STMT-'
+        : data.settings[field[doc.kind]]) + String(count).padStart(3, '0'),
     templateVersion: 2,
     studio: data.settings,
   });
@@ -86,7 +90,7 @@ export function acceptQuote(
     deliverables: v.deliverables.map((name, index) => ({
       id: v.deliverableSelections?.[index]?.id ?? uid(),
       name,
-      owner: data.settings.team[0]?.name ?? '',
+      owner: '',
       due: '',
       selected: 0,
       stage: 'In editing',

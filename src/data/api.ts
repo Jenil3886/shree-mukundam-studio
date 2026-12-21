@@ -1,48 +1,58 @@
-const base = (
-  import.meta.env.VITE_API_BASE_URL ||
-  (import.meta.env.DEV ? 'http://localhost:3001/api' : '/api')
-).replace(/\/$/, '');
-export async function studioRequest<T>(
+import { postJson, requestJson } from './request';
+
+export {
+  announceSessionChange,
+  ApiConnectionError,
+  ApiError as StudioRequestError,
+  readWithRetry,
+  sessionChangeKey,
+  sessionCheckEvent,
+  watchSession,
+} from './request';
+
+export function studioRequest<T>(
   path: string,
   body?: object,
   signal?: AbortSignal,
+  method = 'POST',
 ): Promise<T> {
-  const response = await fetch(base + '/workspace/' + path, {
-    credentials: 'include',
-    signal,
-    ...(body
-      ? {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        }
-      : {}),
+  return requestJson<T>(
+    '/workspace/' + path,
+    { ...(body && postJson(body, method)), signal },
+    {
+      checkSession:
+        !['session', 'login'].includes(path) && !path.startsWith('access/'),
+      timeout:
+        path.endsWith('/request') ||
+        (body && path.startsWith('team/invitations'))
+          ? 45_000
+          : 8_000,
+    },
+  );
+}
+
+export function photoRequest<T>(path = '', options?: RequestInit): Promise<T> {
+  return requestJson<T>('/photos' + path, options, {
+    checkSession: options?.method === 'PUT',
+    timeout: options?.method === 'PUT' ? 45_000 : 8_000,
   });
-  if (!response.ok) {
-    const payload = await response.json().catch(() => null);
-    throw new StudioRequestError(
-      response.status,
-      typeof payload?.message === 'string'
-        ? payload.message
-        : 'The studio service could not complete the request.',
-    );
-  }
-  return response.status === 204
-    ? (undefined as T)
-    : ((await response.json()) as T);
 }
 
 export interface OwnerSession {
+  memberId?: string;
+  profile?: {
+    firstName: string;
+    lastName?: string;
+    mobile?: string;
+    designation?: string;
+    about?: string;
+  };
   authenticated: true;
-  role: 'owner' | 'editor';
+  email: string;
+  draftOwner?: string;
+  name?: string;
+  photo?: string;
+  role: 'owner' | 'manager' | 'editor' | 'portfolio-editor';
+  permissions?: string[];
   expiresAt: string;
-}
-
-export class StudioRequestError extends Error {
-  constructor(
-    public readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
 }
