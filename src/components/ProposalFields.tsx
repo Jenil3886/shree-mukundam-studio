@@ -3,17 +3,6 @@ import { type Photo, type Proposal } from '../data/structuredEstimate';
 import { Button, Input, Textarea } from './controls/Fields';
 import { Field } from './ui';
 
-export const introductions = {
-  'Delivery guidelines': '',
-  'About Shree Capture':
-    'We’re three brothers who photograph and film families together. While one of us follows the ceremony, another looks for the quieter moments in the room. Back in the studio, we bring those views together so you can remember both the day and the people who shared it.',
-  'Thank you':
-    'Thank you for inviting us to tell your story. Please let us know which moments matter most to you and what you would like us to adjust before you confirm.',
-  'Storage and backup': '',
-  'Raw data handoff': '',
-  'Editing and revisions': '',
-  'Custom section': '',
-};
 export function PhotoPicker({ add }: { add: (p: Photo) => void }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -110,61 +99,22 @@ export function ProposalFields({
               className="max-h-48 object-contain"
             />
           ))}
-        {value.contacts &&
-          [value.instagram, value.youtube, value.maps].map(
-            (url) =>
-              url && (
-                <p className="break-all" key={url}>
-                  {url}
-                </p>
-              ),
-          )}
       </div>
     );
   return (
     <div className="stack">
       <p className="text-sm text-muted">
-        Coverage, included work, pricing, milestones and agreed terms stay in
-        every quotation. Use the payment and terms templates for contractual
-        policies.
+        Standard pages are managed in Settings → Documents. Add only
+        event-specific information here.
       </p>
-      {(
-        [
-          ['optionalServices', 'Show optional services outside the total'],
-          ['contacts', 'Show studio contact details and social links'],
-          ['portfolio', 'Show selected portfolio photographs'],
-        ] as const
-      ).map(([key, label]) => (
-        <label key={key}>
-          <input
-            type="checkbox"
-            checked={value[key]}
-            onChange={(e) => patch({ [key]: e.target.checked })}
-          />{' '}
-          {label}
-        </label>
-      ))}
-      {value.contacts && (
-        <details>
-          <summary>Social links</summary>
-          {(
-            [
-              ['instagram', 'Instagram'],
-              ['youtube', 'YouTube'],
-              ['maps', 'Google Maps'],
-            ] as const
-          ).map(([key, label]) => (
-            <Field key={key} label={label}>
-              <Input
-                type="url"
-                placeholder="https://"
-                value={value[key] ?? ''}
-                onChange={(e) => patch({ [key]: e.target.value || undefined })}
-              />
-            </Field>
-          ))}
-        </details>
-      )}
+      <label>
+        <input
+          type="checkbox"
+          checked={value.portfolio}
+          onChange={(e) => patch({ portfolio: e.target.checked })}
+        />{' '}
+        Show selected portfolio photographs
+      </label>
       {sections.map((block, i) => {
         const update = (part: Partial<typeof block>) =>
           patch({
@@ -213,27 +163,14 @@ export function ProposalFields({
           </fieldset>
         );
       })}
-      <Field label="Add proposal section">
-        <select
-          className="input"
-          value=""
-          onChange={(e) => {
-            const heading = e.target.value as keyof typeof introductions;
-            if (heading)
-              patch({
-                sections: [
-                  ...sections,
-                  { heading, text: introductions[heading], enabled: true },
-                ],
-              });
-          }}
-        >
-          <option value="">Choose a section…</option>
-          {Object.keys(introductions).map((k) => (
-            <option key={k}>{k}</option>
-          ))}
-        </select>
-      </Field>
+      {action('Add custom section', () =>
+        patch({
+          sections: [
+            ...sections,
+            { heading: 'Custom section', text: '', enabled: true },
+          ],
+        }),
+      )}
       {value.portfolio && (
         <>
           <small>

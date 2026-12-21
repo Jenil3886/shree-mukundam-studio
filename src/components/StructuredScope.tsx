@@ -1,3 +1,4 @@
+import type { DefaultPaymentTerm } from '../data/model';
 import { Combobox, Option } from './controls';
 import { ProposalFields } from './ProposalFields';
 import { useMemo, useState } from 'react';
@@ -10,7 +11,7 @@ import {
   emptyOutput,
   emptyProposal,
   serviceLine,
-  proposedPayments,
+  defaultMilestones,
   specKeys,
   starters,
   suggestedFields,
@@ -507,14 +508,86 @@ export function EventsFields({
   catalog: CatalogEntry[];
 }) {
   const items = scope.events;
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   return (
     <Section title="Events and coverage" expanded>
       {items.map((item, index) => {
         const edit = (patch: Partial<Event>) =>
           set({ events: changeRow(items, item.id, patch) });
+        const canCollapse = !!(
+          item.name.trim() &&
+          item.date &&
+          item.coverage.length
+        );
+        const duplicate = () => {
+          const copy = {
+            ...emptyEvent(),
+            name: item.name,
+            venue: item.venue,
+            coverage: [...item.coverage],
+            crewRequirements: structuredClone(item.crewRequirements),
+            requirements: item.requirements.map((row) => ({
+              ...row,
+              id: uid(),
+            })),
+          };
+          set({
+            events: [
+              ...items.slice(0, index + 1),
+              copy,
+              ...items.slice(index + 1),
+            ],
+          });
+          if (canCollapse)
+            setCollapsed((current) => ({ ...current, [item.id]: true }));
+        };
+        if (canCollapse && collapsed[item.id])
+          return (
+            <div
+              className="structured-row flex flex-wrap items-center justify-between gap-2"
+              key={item.id}
+            >
+              <div>
+                <strong>{item.name}</strong>
+                <p className="text-muted">
+                  {item.date} · {item.coverage.join(', ')} ·{' '}
+                  {item.crewRequirements.reduce(
+                    (total, row) => total + row.quantity,
+                    0,
+                  )}{' '}
+                  crew slots
+                </p>
+              </div>
+              <div className="structured-actions">
+                <SmallButton
+                  action={() =>
+                    setCollapsed((current) => ({
+                      ...current,
+                      [item.id]: false,
+                    }))
+                  }
+                >
+                  Edit event
+                </SmallButton>
+                <SmallButton action={duplicate}>Duplicate event</SmallButton>
+              </div>
+            </div>
+          );
         return (
           <fieldset className="structured-row" key={item.id}>
             <legend>Event {index + 1}</legend>
+            <div className="structured-actions">
+              <SmallButton action={duplicate}>Duplicate event</SmallButton>
+              {canCollapse && (
+                <SmallButton
+                  action={() =>
+                    setCollapsed((current) => ({ ...current, [item.id]: true }))
+                  }
+                >
+                  Collapse event
+                </SmallButton>
+              )}
+            </div>
             <div className="structured-grid">
               <Text
                 label="Event name"
@@ -1087,7 +1160,7 @@ export function PriceFields({
                     <Choice
                       label="Billing unit"
                       value={line.unit}
-                      choices={units}
+                      choices={[...new Set([...units, line.unit])]}
                       change={(unit) => edit({ unit })}
                     />
                     <Paise
@@ -1280,11 +1353,6 @@ export function MilestoneFields({
       >
         Add payment milestone
       </SmallButton>
-      {!items.length && (
-        <SmallButton action={() => change(proposedPayments())}>
-          Use proposed 50 / 30 / 20 split
-        </SmallButton>
-      )}
     </>
   );
 }
@@ -1355,28 +1423,34 @@ export function ScopeFields({
   set,
   catalog,
   owner,
+  approvedPaymentTerms,
 }: {
   scope: Scope;
   set: (patch: Partial<Scope>) => void;
   catalog: CatalogEntry[];
   owner: boolean;
+  approvedPaymentTerms?: DefaultPaymentTerm[];
 }) {
   return (
     <>
       <EventsFields {...{ scope, set, catalog }} />
       <DeliverableFields {...{ scope, set, catalog }} />
       <PriceFields {...{ scope, set, catalog, owner }} />
-      <Section title="Proposal Content">
+      <Section title="Additional proposal content">
         <CatalogPicker
           label="Apply proposal preset"
           kind="proposal"
-          catalog={catalog}
+          catalog={catalog.filter(
+            (e) =>
+              e.value.kind === 'proposal' &&
+              e.value.preset !== 'Studio default',
+          )}
           choose={({ value }) => {
             if (
               value.kind === 'proposal' &&
               (!scope.proposal ||
                 window.confirm(
-                  'Replace the proposal text, links and portfolio selection?',
+                  'Replace the additional text and portfolio selection?',
                 ))
             )
               set({ proposal: structuredClone(value.proposal) });
@@ -1389,6 +1463,14 @@ export function ScopeFields({
         />
       </Section>
       <Section title="Payment schedule">
+        {!!approvedPaymentTerms?.length && (
+          <SmallButton action={() => {
+            if (!scope.milestones.length || window.confirm('Replace this draft’s payment schedule?'))
+              set({ paymentTemplate: undefined, milestones: defaultMilestones(approvedPaymentTerms) });
+          }}>
+            Use approved studio schedule
+          </SmallButton>
+        )}
         <CatalogPicker
           label="Apply payment template"
           catalog={catalog}
@@ -1415,7 +1497,11 @@ export function ScopeFields({
           change={(milestones) => set({ milestones })}
         />
       </Section>
-      <Section title="Terms and conditions">
+      <Section title="Event-specific terms">
+        <p className="text-sm text-muted">
+          Standard terms are appended automatically. Add any extra conditions
+          for this estimate here.
+        </p>
         <CatalogPicker
           label="Apply terms template"
           catalog={catalog}

@@ -4,7 +4,7 @@ import { ProjectProfit } from './Reports';
 import TeamPayments from './TeamPayments';
 import { Staffing } from '../components/Staffing';
 import { Crew } from './Assignments';
-import { useQuery } from '../data/directory';
+import { businessDay, useQuery } from '../data/directory';
 import { crewText, type Assignment } from '../data/work';
 import { JobLinks } from './Editing';
 import { Tabs } from '../components/controls/Fields';
@@ -29,9 +29,10 @@ import {
   Rows,
 } from '../components/ui';
 import { Billing } from './Billing';
-import { paymentRows } from '../data/model';
+import { splits, estimatePaymentTriggers, toPaise } from '../data/model';
 import { useStudio } from '../data/store';
 import {
+  compareSchedules,
   dateLabel,
   expensesFor,
   expensesPaid,
@@ -39,8 +40,9 @@ import {
   netReceived,
   onMilestone,
   outstanding,
+  scheduleDateLabel,
   scheduleLabel,
-  today,
+  scheduleTimeLabel,
   type Booking,
   type Shoot,
 } from '../data/model';
@@ -284,6 +286,7 @@ export default function BookingDetails() {
   const client = data.clients.find((c) => c.id === booking?.clientId);
   const [pay, setPay] = useState(params.has('payment'));
   const [change, setChange] = useState<Change>();
+  const [timing, setTiming] = useState(false);
   const tab = params.get('tab') ?? 'overview';
   const roster = useQuery<{ items: Assignment[] }>(
     'assignments/project/' +
@@ -295,12 +298,26 @@ export default function BookingDetails() {
   );
   if (!booking || !client) return <Missing label="Booking not found" />;
   const b = booking;
-  const nextEvent = [...b.events]
-    .filter((event) => event.date >= today())
-    .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0];
+  const scheduledEvents = [...b.events].sort(compareSchedules);
+  const currentDay = businessDay();
+  const nextEvent = scheduledEvents.find(
+    (event) => event.date && (event.endDate || event.date) >= currentDay,
+  );
   const lead = data.leads.find((item) => item.estimateId === b.estimateId);
   const order = data.documents.find((d) => d.id === b.orderId);
-  const payments = paymentRows(data, b.id);
+  const received = netReceived(data, b.id);
+  const progress = b.total
+    ? Math.min(100, Math.floor((toPaise(received) * 100) / toPaise(b.total)))
+    : 100;
+  const timings =
+    data.finance?.filter((e) => e.type === 'timing' && e.project === b.id) ??
+    [];
+  const payments = data.payments.flatMap((p) => {
+    const lines = splits(p).filter((s) => s.project === b.id);
+    return lines.length
+      ? [{ ...p, applied: lines.reduce((sum, s) => sum + s.paise, 0) / 100 }]
+      : [];
+  });
   const expenses = data.expenses.filter((e) => e.bookingId === id);
   const bill = data.documents
     .filter((d) => d.bookingId === b.id && d.kind === 'Final Bill')
@@ -355,8 +372,8 @@ export default function BookingDetails() {
         />
         <Metric
           title="Next event"
-          value={nextEvent ? dateLabel(nextEvent.date) : 'No upcoming event'}
-          detail={nextEvent?.name}
+          value={nextEvent ? scheduleDateLabel(nextEvent) : 'No upcoming event'}
+          detail={nextEvent && [nextEvent.name, scheduleTimeLabel(nextEvent)].filter(Boolean).join(' · ')}
         />
         <Metric
           title={
@@ -384,7 +401,7 @@ export default function BookingDetails() {
           )}
         <Button
           className={outstanding(data, b) > 0 ? 'btn primary' : 'btn'}
-          onClick={() => (b.acceptedOn ? nav('/payments') : setPay(true))}
+          onClick={() => setPay(true)}
         >
           Record Payment
         </Button>
@@ -450,7 +467,7 @@ export default function BookingDetails() {
           >
             <Rows
               head={['Function', 'Schedule', 'Venue', 'Crew']}
-              rows={b.events.map((e) => [
+              rows={scheduledEvents.map((e) => [
                 <Link to={'/calendar/' + encodeURIComponent(e.id)}>
                   {e.name}
                 </Link>,
@@ -504,28 +521,121 @@ export default function BookingDetails() {
       )}
       {tab === 'payments' && (
         <>
-          <div className="grid grid-cols-2 gap-3">
-            <Metric title="Received" value={money(netReceived(data, b.id))} />
-            <Metric title="Outstanding" value={money(outstanding(data, b))} />
-          </div>
-          <Panel title="Milestone Schedule">
-            <Rows
-              head={['Milestone', 'Agreed', 'Received', 'Remaining']}
-              rows={b.milestones.map((m) => [
-                [m.label, m.basis, m.due].filter(Boolean).join(' · '),
-                money(m.amount),
-                money(onMilestone(data, b.id, m.id)),
-                money(m.amount - onMilestone(data, b.id, m.id)),
-              ])}
+          <Panel title="Payment progress">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {(
+                [
+                  ['Booking total', money(b.total)],
+                  ['Received', money(received)],
+                  ['Remaining', money(Math.max(0, outstanding(data, b)))],
+                  ['Paid', progress + '%'],
+                ] as const
+              ).map(([label, value]) => (
+                <div key={label}>
+                  <p className="text-xs text-muted">{label}</p>
+                  <strong className="tabular-nums">{value}</strong>
+                </div>
+              ))}
+            </div>
+            <progress
+              aria-label="Payment progress"
+              className="quotation-setup-progress my-3 w-full"
+              value={progress}
+              max={100}
             />
+            {b.milestones.map((m) => {
+              const applied = onMilestone(data, b.id, m.id);
+              const left = Math.max(0, toPaise(m.amount) - toPaise(applied));
+              const exception = timings
+                .slice()
+                .reverse()
+                .find((e) => e.source === m.id);
+              return (
+                <div
+                  className="grid items-center gap-2 border-t border-line py-3 lg:grid-cols-2"
+                  key={m.id}
+                >
+                  <div>
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <strong>{m.label}</strong>
+                      <span
+                        className={
+                          'text-xs ' +
+                          (!left
+                            ? 'text-success'
+                            : applied
+                              ? 'text-accent'
+                              : 'text-muted')
+                        }
+                      >
+                        {!left
+                          ? 'Paid'
+                          : applied
+                            ? 'Partially paid'
+                            : 'Pending'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted">
+                      {[
+                        m.percentage != null ? m.percentage + '%' : m.basis,
+                        m.paymentTrigger &&
+                          estimatePaymentTriggers[m.paymentTrigger],
+                        m.due,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                    {exception?.due && (
+                      <p className="text-xs text-accent">
+                        Approved date · {dateLabel(exception.due)}
+                      </p>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1 text-sm tabular-nums [overflow-wrap:anywhere]">
+                    {(
+                      [
+                        ['Expected', m.amount],
+                        ['Received', applied],
+                        ['Remaining', left / 100],
+                      ] as const
+                    ).map(([label, value]) => (
+                      <div key={label}>
+                        <p className="text-xs text-muted">{label}</p>
+                        {money(value)}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+            {role === 'owner' &&
+              b.status === 'Confirmed' &&
+              outstanding(data, b) > 0 && (
+                <Button className="btn" onClick={() => setTiming(true)}>
+                  Approve timing exception
+                </Button>
+              )}
+            {!!timings.length && (
+              <details className="mt-2 text-sm">
+                <summary>Timing history</summary>
+                {timings.map((e, i) => (
+                  <p className="py-1" key={i}>
+                    {b.milestones.find((m) => m.id === e.source)?.label} ·{' '}
+                    {e.due} · {e.reason} · {e.actor} ·{' '}
+                    {new Date(e.at).toLocaleString('en-IN')}
+                  </p>
+                ))}
+              </details>
+            )}
           </Panel>
           <Panel title="Payments & Receipts">
             <Rows
-              head={['Date', 'Type', 'Amount', 'Receipt']}
+              head={['Date', 'Type', 'Transaction', 'Applied here', 'Receipt']}
               rows={payments.map((p) => [
                 dateLabel(p.date),
                 p.kind,
                 money(p.amount),
+                money(p.applied),
                 <Action to={'/documents/' + p.receiptId}>View Receipt</Action>,
               ])}
             />
@@ -558,7 +668,16 @@ export default function BookingDetails() {
           </Action>
         </Panel>
       )}
-      {pay && <Billing booking={b.id} close={() => setPay(false)} />}
+      {(pay || timing) && (
+        <Billing
+          booking={b.id}
+          timing={timing}
+          close={() => {
+            setPay(false);
+            setTiming(false);
+          }}
+        />
+      )}
       {change && (
         <ChangeDialog
           booking={b}

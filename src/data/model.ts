@@ -1,4 +1,5 @@
 import { shiftDay } from './calendar';
+import { formatClockTime } from './timeInput';
 export const studioBrand = {
   name: 'Shree Capture',
   email: 'shreemukundamcapture@gmail.com',
@@ -30,12 +31,17 @@ export type DeliverableSelection = {
     | 'Highlight Film'
     | 'Full Video'
     | 'Short Video'
+    | 'Wedding Cinematic Film'
+    | 'Raw Data'
     | 'Reels'
     | 'Edited Photos'
     | 'Photo Album'
     | 'Custom';
   quantity?: string;
   duration?: string;
+  resolution?: 'Full HD' | '4K';
+  functionCoverage?: string;
+  specificationsConfirmed?: true;
   photoCount?: string;
   size?: string;
   pages?: string;
@@ -95,19 +101,53 @@ export type Quote = {
   accepted?: number;
   bookingId?: string;
 };
+export const estimatePaymentTriggers = {
+  acceptance: 'On client acceptance',
+  booking: 'On booking confirmation',
+  'event-start': 'When the first event starts',
+  'event-end': 'After completion of all functions',
+  delivery: 'On final delivery',
+} as const;
+export type EstimatePaymentTrigger = keyof typeof estimatePaymentTriggers;
+export type DefaultPaymentTerm = {
+  id: string;
+  name: string;
+  value: number;
+  paymentTrigger: EstimatePaymentTrigger;
+};
+
+export type EstimatePaymentTerm = {
+  paymentTrigger?: EstimatePaymentTrigger;
+  id: string;
+  name: string;
+  mode: 'fixed' | 'percentage' | 'remaining';
+  // Paise for fixed terms, basis points for percentages.
+  value: number;
+};
+export type IssuedPaymentMilestone = {
+  paymentTrigger?: EstimatePaymentTrigger;
+  id: string;
+  label: string;
+  amount: number;
+  percentage?: number;
+};
 export type QuoteVersion = {
+  paymentTerms?: EstimatePaymentTerm[];
   number: number;
   events: Shoot[];
   deliverables: string[];
   deliverableSelections?: DeliverableSelection[];
   price: number;
   extras: number;
+  chargeableExtras?: { label: string; value: number }[];
   discount: number;
   terms: string;
   change: string;
   date: string;
 };
 export type Milestone = {
+  percentage?: number;
+  paymentTrigger?: EstimatePaymentTrigger;
   due?: string;
   basis?: string;
   id: string;
@@ -224,7 +264,7 @@ export type Expense = {
   vendor: string;
   category: string;
   total: number;
-  transactions: { date: string; amount: number }[];
+  transactions: { date: string; amount: number; voucherId?: string }[];
   date: string;
 };
 export type Settings = {
@@ -253,6 +293,10 @@ export type Settings = {
   }[];
 };
 export type DocumentRecord = {
+  issuedOn?: string;
+  receiptType?: 'AdvanceReceipt' | 'PartialReceipt' | 'FinalReceipt';
+  projectReference?: string;
+  paymentSchedule?: IssuedPaymentMilestone[];
   id: string;
   number: string;
   templateVersion?: number;
@@ -262,7 +306,8 @@ export type DocumentRecord = {
     | 'Booking Order Form'
     | 'Final Bill'
     | 'Client Statement'
-    | 'Payment Receipt';
+    | 'Payment Receipt'
+    | 'Expense Voucher';
   financial?: boolean;
   jobId?: string;
   due?: string;
@@ -289,6 +334,7 @@ export type DocumentRecord = {
     method?: string;
   }[];
   note: string;
+  standard?: import('../components/EstimateStandard').Standard;
   terms?: string;
   validUntil?: string;
   estimateId?: string;
@@ -402,19 +448,33 @@ export function nextDay(date: string) {
   return shiftDay(date, 1);
 }
 
-export function scheduleLabel(shoot: Shoot) {
-  if (!nextDay(shoot.date)) return '';
-  const endDate =
-    shoot.endDate && shoot.endDate !== shoot.date && nextDay(shoot.endDate)
-      ? dateLabel(shoot.endDate)
-      : '';
-  const start = [dateLabel(shoot.date), shoot.start]
-    .filter(Boolean)
-    .join(' · ');
-  if (!endDate && !shoot.start)
-    return [start, shoot.end].filter(Boolean).join(' · ');
-  const end = [endDate, shoot.end].filter(Boolean).join(' · ');
-  return end ? start + ' – ' + end : start;
+type EventSchedule = Pick<Shoot, 'date' | 'endDate' | 'start' | 'end'>;
+
+// Schedule dates and times are IST wall-clock values. Format the stored
+// calendar day directly and never shift the time through a local Date.
+export function scheduleDateLabel(event: Pick<Shoot, 'date' | 'endDate'>) {
+  if (!nextDay(event.date)) return '';
+  const endDate = event.endDate;
+  return endDate && endDate > event.date && nextDay(endDate)
+    ? dateLabel(event.date) + ' – ' + dateLabel(endDate)
+    : dateLabel(event.date);
+}
+
+export function scheduleTimeLabel(event: Pick<Shoot, 'start' | 'end'>) {
+  const start = formatClockTime(event.start);
+  const end = formatClockTime(event.end);
+  if (start && end) return start + ' – ' + end + ' IST';
+  if (start) return 'Starts at ' + start + ' IST';
+  return end ? 'Ends at ' + end + ' IST' : '';
+}
+
+export function scheduleLabel(event: EventSchedule) {
+  return [scheduleDateLabel(event), scheduleTimeLabel(event)].filter(Boolean).join(' · ');
+}
+
+export function compareSchedules(a: EventSchedule, b: EventSchedule) {
+  return (a.date || '9999-12-31').localeCompare(b.date || '9999-12-31') ||
+    (a.start || '24:00').localeCompare(b.start || '24:00');
 }
 
 export function estimateNumber(data: StudioData, quote: Quote) {
@@ -423,6 +483,6 @@ export function estimateNumber(data: StudioData, quote: Quote) {
     data.documents.find(
       (d) => d.kind === 'Estimate / Quotation' && d.estimateId === quote.id,
     )?.number ??
-    'Estimate ' + quote.id.slice(0, 8).toUpperCase()
+    'Draft estimate'.toUpperCase()
   );
 }

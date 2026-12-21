@@ -529,25 +529,23 @@ test(
     await field('Ends next day').check();
     assert.equal(await field('End date (optional)').count(), 0);
     await button('Increase Event 1 Candid Photographer').click();
-    assert.match(await summary.innerText(), /Crew required · 7/);
+    assert.match(await summary.innerText(), /7 crew slots across events/);
     const deliverables = page.getByRole('list', { name: 'Deliverables' });
     assert.equal(await deliverables.getByRole('listitem').count(), 6);
     assert.equal(
       await page
         .locator('#estimate-deliverables input:not([type="checkbox"])')
         .count(),
-      8,
+      12,
     );
     assert.equal(
       await deliverables
         .locator('select, [role="combobox"], [aria-label*="duration" i]')
         .count(),
-      0,
+      6,
     );
-    assert.doesNotMatch(
-      await page.locator('#estimate-deliverables').innerText(),
-      /duration|footage/i,
-    );
+    assert.equal(await field('Highlight Film resolution').inputValue(), '');
+    assert.equal(await field('Reels duration').inputValue(), '');
     assert.doesNotMatch(
       await summary.innerText(),
       /minutes|seconds|based on event coverage/i,
@@ -637,14 +635,26 @@ test(
         },
       ],
     });
+    records.data.documents.push({
+      id: 'issued-estimate',
+      estimateId: 'estimate',
+      note: 'Version 1 · Terms',
+      kind: 'Estimate / Quotation',
+      events: records.data.quotes[0].versions[0].events,
+      total: 80000,
+      paymentSchedule: [
+        { id: 'deposit', label: 'Reservation deposit', amount: 20000, percentage: 25 },
+        { id: 'handover', label: 'On image handover', amount: 60000 },
+      ],
+    });
     await page.reload();
     await page.evaluate(() => {
       document.documentElement.dataset.appearance = 'dark';
     });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await button('Accept This Version').click();
+    await button('Record Client Acceptance').click();
     const bookingDialog = page.getByRole('dialog', {
-      name: 'Confirm Booking',
+      name: 'Record Client Acceptance',
     });
     await bookingDialog.waitFor();
     assert.match(await bookingDialog.innerText(), /EST-001 · Version 1/);
@@ -659,10 +669,9 @@ test(
       5,
     );
     assert.match(await bookingDialog.innerText(), /Reception/);
-    assert.equal(
-      await field('Payment milestone 1 name').inputValue(),
-      'Booking Advance',
-    );
+    assert.match(await bookingDialog.innerText(), /Reservation deposit\s+25%\s+₹20,000/);
+    assert.match(await bookingDialog.innerText(), /On image handover\s+—\s+₹60,000/);
+    assert.equal(await bookingDialog.getByRole('textbox').count(), 0);
     await page.evaluate(() => window.scrollTo(0, 0));
     await capture('confirm-booking-desktop');
     await page.setViewportSize({ width: 390, height: 844 });
@@ -680,9 +689,13 @@ test(
     await bookingDialog.evaluate(
       (element) => (element.scrollTop = element.scrollHeight),
     );
-    assert.equal(await button('Confirm Booking').isVisible(), true);
-    await button('Confirm Booking').click();
+    assert.equal(await bookingDialog.getByRole('button', { name: 'Record Client Acceptance', exact: true }).isVisible(), true);
+    await page
+      .getByRole('checkbox', { name: /I confirmed that the client/ })
+      .check();
+    await bookingDialog.getByRole('button', { name: 'Record Client Acceptance', exact: true }).click();
     assert.equal(command.type, 'quote.accept');
+    assert.equal(command.recordOnly, true);
     await t.test(
       'member profile opens read-only and the skill picker protects keyboard edits',
       async () => {

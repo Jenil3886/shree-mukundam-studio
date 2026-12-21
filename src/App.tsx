@@ -37,6 +37,7 @@ import { useOwnerSession } from './data/useOwnerSession';
 import type { SessionStatus } from './data/useSession';
 import SignIn, { AccessPanel } from './pages/SignIn';
 import { RequestAccessLink, SetAccessPassword } from './pages/PasswordAccess';
+import type { LegacyEstimateDraft } from './data/store';
 import type { EstimateDraft } from './data/estimateDraft';
 
 const directory = () => import('./pages/Directory');
@@ -56,6 +57,7 @@ const ClientProfile = lazy(() =>
 const Enquiries = lazy(() =>
   directory().then((m) => ({ default: m.Enquiries })),
 );
+const DocumentRegister = lazy(() => import('./pages/DocumentRegister'));
 const Bookings = lazy(() => estimates().then((m) => ({ default: m.Bookings })));
 const Estimates = lazy(() =>
   estimates().then((m) => ({ default: m.Estimates })),
@@ -185,6 +187,7 @@ const screens = [
   { path: '/team-members/:id', title: 'Team Member', Page: MemberProfile },
   { path: '/activity-log', title: 'Activity Log', Page: ActivityLog },
   { path: '/team', title: 'Team & Access', Page: TeamAccess },
+  { path: '/documents', title: 'Document register', Page: DocumentRegister },
   { path: '/documents/:id', title: 'Document Preview', Page: Documents },
 ];
 
@@ -231,10 +234,14 @@ function Workspace({
   const [confirmation, setConfirmation] = useState('');
   const [saving, setSaving] = useState(false);
   const active = useRef(false);
+  const [legacyEstimateDrafts] = useState(
+    () => new Map<string, LegacyEstimateDraft>(),
+  );
   const [estimateDrafts] = useState(() => new Map<string, EstimateDraft>());
   useAccountGuard(
     () =>
       saving ||
+      legacyEstimateDrafts.size > 0 ||
       Array.from(estimateDrafts.values()).some((draft) => draft.unsent),
   );
   const retry = useRef<{ fingerprint: string; id: string } | undefined>(
@@ -389,6 +396,7 @@ function Workspace({
         data: records.data,
         role,
         estimateDrafts,
+        legacyEstimateDrafts,
         draftOwner,
         verified,
         run,

@@ -4,6 +4,7 @@ import { Crew } from './Assignments';
 import { useQuery, businessDay } from '../data/directory';
 import { crewText, covers, current, type Schedule } from '../data/work';
 import { FilterBar, namedChoice } from '../components/FilterBar';
+import { formatClockTime } from '../data/timeInput';
 import { MonthNavigation, ShootMonth, type CalendarEntry } from './ShootMonth';
 import { Checkbox, Button, Input } from '../components/controls/Fields';
 import {
@@ -27,6 +28,7 @@ import {
 import { useStudio } from '../data/store';
 import {
   allShoots,
+  compareSchedules,
   dateLabel,
   overlap,
   hasEventTimes,
@@ -244,7 +246,7 @@ export function Calendar() {
           e.crew.includes(selected.name) ||
           items.some((a) => a.memberId === member && covers(a, e.id))),
     )
-    .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+    .sort(compareSchedules);
   const collisions = scheduled.flatMap((a, i) =>
     scheduled
       .slice(i + 1)
@@ -288,7 +290,7 @@ export function Calendar() {
           return {
             url: '/calendar/' + e.id,
             title: e.name,
-            time: e.date === day ? e.start : 'Continues',
+            time: e.date === day ? formatClockTime(e.start) : undefined,
             detail,
             schedule: [scheduleLabel(e), e.venue].filter(Boolean).join(' · '),
             warning:

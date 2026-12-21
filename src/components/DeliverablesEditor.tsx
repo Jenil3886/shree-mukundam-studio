@@ -23,7 +23,15 @@ export function DeliverablesEditor({
   ) {
     onChange(
       value.map((entry) =>
-        entry.id === item.id ? { ...entry, [key]: text } : entry,
+        entry.id === item.id
+          ? {
+              ...entry,
+              [key]: key === 'resolution' && !text ? undefined : text,
+              ...(['duration', 'resolution', 'functionCoverage'].includes(
+                key,
+              ) && { specificationsConfirmed: true as const }),
+            }
+          : entry,
       ),
     );
   }
@@ -90,7 +98,9 @@ export function DeliverablesEditor({
                       />
                     ) : (
                       <Input
-                        value={item[key] ?? ''}
+                        value={
+                          typeof item[key] === 'string' ? String(item[key]) : ''
+                        }
                         onChange={(e) => update(item, key, e.target.value)}
                       />
                     )}

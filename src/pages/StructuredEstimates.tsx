@@ -1,3 +1,4 @@
+import { DefaultsSummary, type Defaults } from '../components/EstimateStandard';
 import { QuotationManagement } from './QuotationManagement';
 import type { EstimateRecovery, EstimateSnapshot } from '../data/estimateDraft';
 import { useEstimateCheckpoint } from '../data/useEstimateCheckpoint';
@@ -39,11 +40,11 @@ import { crewTextRows, crewTotal } from '../data/crew';
 import { studioBrand, uid, type Client, type Quote } from '../data/model';
 import { useStudio } from '../data/store';
 import {
-  proposalDefaults,
   copyScope,
   costKinds,
   emptyEvent,
   emptyScope,
+  defaultMilestones,
   structuredRequest,
   type CatalogEntry,
   type Cost,
@@ -217,8 +218,8 @@ const DraftSummary = memo(function DraftSummary({
   return (
     <>
       <p>
-        {scope.events.length} events · {crewTotal(scope.events)} crew positions
-        ·{' '}
+        {scope.events.length} events · {crewTotal(scope.events)} crew slots
+        across events ·{' '}
         {scope.events.reduce(
           (count, event) => count + event.requirements.length,
           0,
@@ -241,6 +242,7 @@ function EstimateForm({
   draftKey,
   resetDraft,
   recovery,
+  defaults,
   catalog,
 }: {
   saved?: Version;
@@ -248,6 +250,7 @@ function EstimateForm({
   draftKey: string;
   resetDraft: (reload?: boolean) => void;
   recovery?: EstimateRecovery;
+  defaults: Defaults;
   catalog: CatalogEntry[];
 }) {
   const { data, role, refresh, estimateDrafts, draftOwner, verified } =
@@ -301,7 +304,8 @@ function EstimateForm({
         ? { ...saved.estimate, change: '' }
         : {
             ...emptyScope(),
-            ...proposalDefaults(catalog),
+            milestones: defaultMilestones(defaults.approvedPaymentTerms),
+
             title: lead?.shoot?.category ?? '',
             change: '',
             events: [
@@ -558,7 +562,7 @@ function EstimateForm({
         title={
           saved ? 'Revise Structured Estimate' : 'Create Structured Estimate'
         }
-        eyebrow={saved?.number ?? 'Estimate authoring'}
+        eyebrow={saved?.number || 'Estimate authoring'}
         actions={
           <Action
             to={saved ? '/estimates/structured/' + saved.quoteId : '/estimates'}
@@ -772,8 +776,10 @@ function EstimateForm({
               </div>
             )}
           </Section>
+          <DefaultsSummary initial={defaults} />
           <DraftScopeFields
             scope={estimate}
+            approvedPaymentTerms={defaults.approvedPaymentTerms}
             set={patch}
             catalog={catalog}
             owner={role === 'owner'}
@@ -789,7 +795,7 @@ function EstimateForm({
           )}
         </fieldset>
         <aside>
-          <Panel title="Estimate Summary">
+          <Panel title="Draft Estimate Preview">
             <div className="stack">
               <DraftSummary
                 scope={previewScope}
@@ -991,7 +997,7 @@ function StaffPreview({
       <Heading
         title={scope.title}
         eyebrow={
-          (quote?.number ?? saved.number ?? 'Estimate') + ' · V' + saved.version
+          (quote?.number || saved.number || 'Draft estimate') + ' · V' + saved.version
         }
         actions={
           <div className="structured-actions">
@@ -1037,7 +1043,7 @@ function StaffPreview({
             <StudioWordmark />
           </div>
           <p className="text-muted">
-            Saved revision · See quotation activity for issue and acceptance
+            Staff review · See quotation activity for issue and acceptance
             status.
           </p>
           <div>
@@ -1103,6 +1109,7 @@ export function StructuredEstimates() {
   });
   const catalogue = useRead<{
     items: CatalogEntry[];
+    defaults: Defaults;
     enabled: boolean;
     recovery?: EstimateRecovery;
   }>(edit ? 'catalog?' + catalogQuery : undefined, attempt);
@@ -1149,6 +1156,7 @@ export function StructuredEstimates() {
           if (reload) retry((n) => n + 1);
           resetDraft((n) => n + 1);
         }}
+        defaults={catalogue.data.defaults}
         recovery={catalogue.data.recovery}
         saved={saved}
         expectedRevision={current}

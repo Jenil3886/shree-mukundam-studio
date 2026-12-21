@@ -1,5 +1,6 @@
 import { useStudio } from './store';
-import { dateLabel, type Shoot } from './model';
+import { dateLabel, scheduleLabel, type Shoot, type StudioData } from './model';
+import { formatClockTime } from './timeInput';
 export type Slot = {
   eventId: string;
   name: string;
@@ -92,29 +93,38 @@ export function useProjects() {
   ];
 }
 export function slotLabel(s: Slot) {
-  if (s.allDay) {
-    const first = s.start.slice(0, 10);
-    const last = s.end.slice(0, 10);
-    return first === last
-      ? dateLabel(first)
-      : dateLabel(first) + ' – ' + dateLabel(last);
-  }
-  return (
-    dateLabel(s.start.slice(0, 10)) +
-    ' · ' +
-    s.start.slice(11) +
-    ' – ' +
-    (s.start.slice(0, 10) === s.end.slice(0, 10)
-      ? ''
-      : dateLabel(s.end.slice(0, 10)) + ' · ') +
-    s.end.slice(11)
-  );
+  return scheduleLabel({
+    date: s.start.slice(0, 10),
+    endDate: s.end.slice(0, 10),
+    start: s.allDay ? '' : s.start.slice(11),
+    end: s.allDay ? '' : s.end.slice(11),
+  });
 }
+
+export function assignmentSlotLabel(
+  data: StudioData,
+  assignment: Assignment,
+  slot: Slot,
+) {
+  // An all-day assignment interval can represent a shoot with only one
+  // known time. Use current event details for live work and keep history intact.
+  const event = isClosed(assignment)
+    ? undefined
+    : assignment.scope.kind === 'booking'
+      ? data.bookings
+          .find((booking) => booking.id === assignment.scope.projectId)
+          ?.events.find((shoot) => shoot.id === slot.eventId)
+      : data.shoots.find((shoot) => shoot.id === slot.eventId);
+  return event ? scheduleLabel(event) : slotLabel(slot);
+}
+
 export function reportTime(s: Slot) {
   return (
     (s.start.slice(0, 10) === s.report.slice(0, 10)
       ? ''
-      : dateLabel(s.report.slice(0, 10)) + ' · ') + s.report.slice(11)
+      : dateLabel(s.report.slice(0, 10)) + ' · ') +
+    formatClockTime(s.report.slice(11)) +
+    ' IST'
   );
 }
 export const isClosed = (a: Assignment) =>

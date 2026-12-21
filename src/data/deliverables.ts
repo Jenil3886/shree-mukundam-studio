@@ -4,6 +4,8 @@ export const deliverableOptions = [
   'Highlight Film',
   'Full Video',
   'Short Video',
+  'Wedding Cinematic Film',
+  'Raw Data',
   'Reels',
   'Edited Photos',
   'Photo Album',
@@ -11,7 +13,7 @@ export const deliverableOptions = [
 type StandardDeliverable = (typeof deliverableOptions)[number];
 
 export function hasQuantity(kind: DeliverableSelection['kind']) {
-  return kind !== 'Custom' && kind !== 'Edited Photos';
+  return kind !== 'Custom' && kind !== 'Edited Photos' && kind !== 'Raw Data';
 }
 
 export function newDeliverable(
@@ -36,11 +38,21 @@ export function normalizeDeliverableQuantities(
 }
 
 export function deliverableSummary(item: DeliverableSelection): string {
-  if (item.kind === 'Custom') return item.name?.trim() || '';
+  if (item.kind === 'Raw Data') return item.kind;
+  if (item.kind === 'Custom')
+    return item.name?.trim().replace(/^row data$/i, 'Raw Data') || '';
   if (item.kind === 'Edited Photos')
     return [item.photoCount?.trim(), item.kind].filter(Boolean).join(' ');
   const title = `${item.quantity?.trim() || '1'} ${item.kind}`;
-  if (item.kind !== 'Photo Album') return title;
+  if (item.kind !== 'Photo Album')
+    return [
+      title,
+      item.specificationsConfirmed && item.duration?.trim(),
+      item.specificationsConfirmed && item.resolution,
+      item.specificationsConfirmed && item.functionCoverage?.trim(),
+    ]
+      .filter(Boolean)
+      .join(' · ');
   return [
     title,
     item.size?.trim(),
@@ -69,7 +81,7 @@ export function quotationSelection(
   item: DeliverableSelection,
 ): DeliverableSelection {
   const selection = { ...item };
-  delete selection.duration;
+  if (!selection.specificationsConfirmed) delete selection.duration;
   return selection;
 }
 

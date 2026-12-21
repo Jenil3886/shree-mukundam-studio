@@ -28,6 +28,7 @@ const navIcons: Record<string, WorkspaceIconName> = {
   '/calendar': 'calendar',
   '/delivery': 'video',
   '/payments': 'creditCard',
+  '/documents': 'estimate',
   '/team-payments': 'wallet',
   '/expenses': 'receipt',
   '/profit-loss': 'chart',
@@ -70,6 +71,7 @@ const groups = [
     label: 'Accounts',
     links: [
       ['Payments', '/payments'],
+      ['Document register', '/documents'],
       ['Team Payments', '/team-payments'],
       ['Expenses', '/expenses'],
       ['Profit & Loss', '/profit-loss'],
@@ -272,6 +274,8 @@ export default function Layout({
             event.target.closest(
               'a[href$="/profile"], a[href$="/settings"], a[href*="/settings/"], a[href$="?switch=1"]',
             ) &&
+            // This link checkpoints the estimate and keeps the same authenticated workspace.
+            !event.target.closest('a[data-estimate-setup]') &&
             !canLeaveAccount(pending)
           ) {
             event.preventDefault();

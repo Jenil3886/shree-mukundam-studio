@@ -1,4 +1,4 @@
-import { FilterBar, range } from '../components/FilterBar';
+import { FilterBar, SearchBox, range } from '../components/FilterBar';
 import { Reports } from './Reports';
 import { useQuery } from '../data/directory';
 import { NumberInput } from '../components/controls/NumberInput';
@@ -53,6 +53,7 @@ export function Expenses() {
   const [pay, setPay] = useState<Expense>();
   const [period, setPeriod] = useState(allDates);
   const [tab, setTab] = useState('All Expenses');
+  const [query, setQuery] = useState('');
   const [error, setError] = useState('');
   const [expenseAmount, setExpenseAmount] = useState('');
   const [expenseBooking, setExpenseBooking] = useState(
@@ -64,7 +65,13 @@ export function Expenses() {
   const jobs = ledger?.projects.filter((p) => p.kind === 'Editing') || [];
   const selectedJob = jobs.find((j) => 'job:' + j.id === expenseBooking);
   const list = data.expenses.filter((e) => inPeriod(e.date, period));
-  const rows = list.filter(
+  const vouchers = (expense: Expense) => expense.transactions.flatMap(({ voucherId }) =>
+    data.documents.filter((doc) => doc.id === voucherId),
+  );
+  const rows = list.filter((expense) =>
+    [expense.vendor, expense.reference, expense.category, ...vouchers(expense).flatMap((doc) => [doc.number, doc.projectReference])]
+      .join(' ').toLowerCase().includes(query.trim().toLowerCase()),
+  ).filter(
     (e) =>
       tab === 'All Expenses' ||
       (tab === 'Vendor Payables' && expensesPaid(e) < e.total) ||
@@ -176,6 +183,7 @@ export function Expenses() {
           onChange={setTab}
           label="Expense views"
         />
+        <SearchBox label="Search expenses" value={query} onChange={setQuery} placeholder="Vendor, voucher or booking reference" />
         <Rows
           head={[
             'Vendor / Category',
@@ -190,7 +198,12 @@ export function Expenses() {
           rows={rows.map((e) => {
             const b = data.bookings.find((b) => b.id === e.bookingId);
             return [
-              [e.vendor, e.category, e.reference].filter(Boolean).join(' · '),
+              <>
+                {[e.vendor, e.category, e.reference].filter(Boolean).join(' · ')}
+                {vouchers(e).map((doc) => (
+                  <Link key={doc.id} className="block text-xs underline text-accent" to={'/documents/' + doc.id}>{doc.number}</Link>
+                ))}
+              </>,
               b ? (
                 <Link className="underline" to={'/bookings/' + b.id}>
                   {data.clients.find((c) => c.id === b.clientId)?.name}

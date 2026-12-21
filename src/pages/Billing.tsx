@@ -41,6 +41,7 @@ type Project = {
   receivable: number;
   unbilled: number;
   invoice?: string;
+  reference?: string;
   number?: string;
   draft?: FinancialEvent;
   cancelled: boolean;
@@ -109,6 +110,7 @@ const price = (n: number | null) => (n == null ? 'Pending' : money(n / 100));
 const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
 const titles = {
   collect: 'Record payment',
+  timing: 'Approve timing exception',
   allocate: 'Apply advance',
   reverse: 'Reverse payment',
   release: 'Return to advance',
@@ -184,6 +186,16 @@ function Edit({
     [error, fail] = useState('');
   const token = useRef({ body: '', id: '' });
   const projects = ledger.projects.filter((x) => x.client === client);
+  const eligible = projects.filter(
+    (x) => x.agreed !== null && (!x.cancelled || x.settled),
+  );
+  const [selection, selectProject] = useState('');
+  const [manual, setManual] = useState(false);
+  const selected =
+    p ??
+    eligible.find((x) => x.id === selection) ??
+    (!selection && eligible.length === 1 ? eligible[0] : undefined);
+  const automatic = type === 'collect' && !manual && selected;
   const targets = projects
     .filter((x) => x.remaining > 0 && (!x.cancelled || x.settled))
     .flatMap((x) =>
@@ -193,13 +205,14 @@ function Edit({
     );
   const balance =
     type === 'allocate' ? r!.available : toPaise(Number(entered) || 0);
+  const amounts = automatic ? distribute(automatic, balance) : values;
   const allocations = targets
-    .filter((t) => Number(values[t.key]) > 0)
+    .filter((t) => Number(amounts[t.key]) > 0)
     .map(({ key, x, m }) => ({
       project: x.id,
       milestone: m.id || undefined,
       invoice: x.invoice,
-      paise: toPaise(Number(values[key])),
+      paise: toPaise(Number(amounts[key])),
     }));
   const remainder = balance - sum(allocations.map((a) => a.paise));
   const choices = r
@@ -210,17 +223,15 @@ function Edit({
       )
     : [];
   const revision = p?.revisions?.find((x) => x.source === source);
-  function auto(value: string) {
-    amount(value);
-    if (!p) return;
-    let n = toPaise(Number(value) || 0);
+  function distribute(project: Project, value: number) {
+    let left = Math.min(value, project.remaining);
     const next: Record<string, string> = {};
-    for (const t of targets.filter((t) => t.x.id === p.id)) {
-      const v = Math.min(t.m.remaining, n);
-      if (v > 0) next[t.key] = String(v / 100);
-      n -= v;
+    for (const t of targets.filter((t) => t.x.id === project.id)) {
+      const applied = Math.min(t.m.remaining, left);
+      if (applied > 0) next[t.key] = String(applied / 100);
+      left -= applied;
     }
-    set(next);
+    return next;
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -269,6 +280,9 @@ function Edit({
       case 'settle':
         operation = { ...op, paise };
         break;
+      case 'timing':
+        operation = { ...op, milestone: v('milestone'), due: v('due') };
+        break;
       case 'collect':
         operation = {
           type,
@@ -278,7 +292,8 @@ function Edit({
           reference: v('reference'),
           note: v('note'),
           confirmDuplicate: f.has('duplicate'),
-          splits: allocations,
+          autoProject: automatic ? automatic.id : undefined,
+          splits: automatic ? [] : allocations,
         };
         break;
       case 'allocate':
@@ -325,9 +340,7 @@ function Edit({
         min={['agreement', 'settle'].includes(type) ? 0 : 0.01}
         required
         value={entered}
-        onChange={(e) =>
-          type === 'collect' ? auto(e.target.value) : amount(e.target.value)
-        }
+        onChange={(e) => amount(e.target.value)}
       />
     </Field>
   );
@@ -349,6 +362,8 @@ function Edit({
               value={client}
               onValueChange={(v) => {
                 setClient(v);
+                selectProject('');
+                setManual(false);
                 set({});
               }}
             >
@@ -365,9 +380,9 @@ function Edit({
             <strong>{data.clients.find((c) => c.id === client)?.name}</strong>
             <p>{p?.name || r?.number}</p>
             {p && (
-              <p>
-                Agreed {price(p.agreed)} · Applied {price(p.paid)} · Invoice due{' '}
-                {price(p.receivable)}
+              <p className="text-sm text-muted">
+                Total {price(p.agreed)} · Received {price(p.paid)} · Remaining{' '}
+                {price(p.remaining)}
               </p>
             )}
           </div>
@@ -503,6 +518,53 @@ function Edit({
             )}
           </>
         )}
+        {type === 'timing' && p && (
+          <>
+            <p className="text-sm text-muted">
+              Change the collection date only. Agreed terms and amounts stay
+              unchanged.
+            </p>
+            <Field label="Milestone">
+              <Select
+                name="milestone"
+                required
+                defaultValue={p.milestones?.find((m) => m.remaining > 0)?.id}
+              >
+                {p.milestones
+                  ?.filter((m) => m.remaining > 0)
+                  .map((m) => (
+                    <Option key={m.id} value={m.id}>
+                      {m.label} · {price(m.remaining)}
+                    </Option>
+                  ))}
+              </Select>
+            </Field>
+            <Field label="Approved collection date">
+              <DatePicker name="due" required />
+            </Field>
+          </>
+        )}
+        {type === 'collect' && client && !p && eligible.length > 0 && (
+          <Field label="Apply payment to">
+            <Combobox
+              value={selected?.id ?? selection}
+              required
+              onValueChange={(id) => {
+                selectProject(id);
+                setManual(false);
+                set({});
+              }}
+            >
+              <Option value="">Select a project</Option>
+              {eligible.map((x) => (
+                <Option key={x.id} value={x.id}>
+                  {x.name} · {price(x.remaining)} remaining
+                </Option>
+              ))}
+              <Option value="credit">Client credit</Option>
+            </Combobox>
+          </Field>
+        )}
         {type === 'collect' && (
           <div className="grid gap-3 sm:grid-cols-2">
             {input}
@@ -526,28 +588,68 @@ function Edit({
         )}
         {['collect', 'allocate'].includes(type) && client && (
           <>
-            <strong>Allocate to projects</strong>
-            {targets.map(({ x, m, key }) => (
-              <div
-                className="grid grid-cols-[1fr_110px] items-center gap-3 border-t border-line pt-2"
-                key={key}
-              >
-                <div>
-                  {x.name} {m.label} {m.basis} {m.due}
-                  <p className="text-xs text-muted">
-                    {x.number || 'Unbilled'} · {price(m.remaining)} remaining
-                  </p>
-                </div>
-                <NumberInput
-                  aria-label={'Allocate to ' + x.name + ' ' + m.label}
-                  decimals={2}
-                  placeholder="₹0"
-                  max={m.remaining / 100}
-                  value={values[key] || ''}
-                  onChange={(e) => set({ ...values, [key]: e.target.value })}
-                />
+            {type === 'collect' && targets.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm text-muted">
+                  {manual
+                    ? 'Manual allocation'
+                    : selected
+                      ? 'Applied in schedule order'
+                      : 'Client credit'}
+                </span>
+                <Button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    set(manual ? {} : amounts);
+                    setManual(!manual);
+                  }}
+                >
+                  {manual ? 'Use automatic allocation' : 'Allocate manually'}
+                </Button>
               </div>
-            ))}
+            )}
+            {automatic && allocations.length > 0 && (
+              <div className="grid gap-1 text-sm">
+                {targets
+                  .filter((t) => amounts[t.key])
+                  .map(({ key, x, m }) => (
+                    <div key={key} className="flex justify-between gap-2">
+                      <span>{m.label || x.name}</span>
+                      <strong>{price(toPaise(Number(amounts[key])))}</strong>
+                    </div>
+                  ))}
+              </div>
+            )}
+            {(type === 'allocate' || manual) && (
+              <>
+                <strong>Allocate to projects</strong>
+                {targets.map(({ x, m, key }) => (
+                  <div
+                    className="grid grid-cols-[1fr_110px] items-center gap-3 border-t border-line pt-2"
+                    key={key}
+                  >
+                    <div>
+                      {x.name} {m.label} {m.basis} {m.due}
+                      <p className="text-xs text-muted">
+                        {x.number || 'Unbilled'} · {price(m.remaining)}{' '}
+                        remaining
+                      </p>
+                    </div>
+                    <NumberInput
+                      aria-label={'Allocate to ' + x.name + ' ' + m.label}
+                      decimals={2}
+                      placeholder="₹0"
+                      max={m.remaining / 100}
+                      value={values[key] || ''}
+                      onChange={(e) =>
+                        set({ ...values, [key]: e.target.value })
+                      }
+                    />
+                  </div>
+                ))}
+              </>
+            )}
             <p
               role="status"
               className={
@@ -555,8 +657,13 @@ function Edit({
                 (remainder < 0 ? 'text-danger' : '')
               }
             >
-              Available {price(balance)} ·{' '}
-              {remainder < 0 ? 'Overallocated' : 'Keep as client advance'}{' '}
+              {automatic && (
+                <>
+                  Balance after payment{' '}
+                  {price(Math.max(0, automatic.remaining - balance))} ·{' '}
+                </>
+              )}
+              {remainder < 0 ? 'Overallocated' : 'Client credit'}{' '}
               {price(Math.abs(remainder))}
             </p>
           </>
@@ -633,6 +740,7 @@ function Edit({
           'void',
           'reverse',
           'release',
+          'timing',
         ].includes(type) && (
           <Field
             label={
@@ -670,7 +778,12 @@ function Edit({
             disabled={
               busy ||
               !client ||
-              (type === 'collect' && remainder < 0) ||
+              (type === 'collect' &&
+                (remainder < 0 ||
+                  (!manual &&
+                    !selected &&
+                    eligible.length > 0 &&
+                    selection !== 'credit'))) ||
               (type === 'allocate' && (!allocations.length || remainder < 0))
             }
           >
@@ -686,18 +799,22 @@ export function Billing({
   job,
   clientId,
   booking,
+  timing,
   close,
 }: {
   job?: string;
   clientId?: string;
   booking?: string;
+  timing?: boolean;
   close?: () => void;
 }) {
   const { data, refresh, role } = useStudio(),
     nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const [action, open] = useState<Action | undefined>(() =>
-    params.has('new') && !job && !clientId ? { type: 'collect' } : undefined,
+    params.has('new') && !job && !clientId
+      ? { type: 'collect', client: params.get('client') || undefined }
+      : undefined,
   );
   const [tab, view] = useState('All payments'),
     [q, search] = useState(''),
@@ -727,7 +844,7 @@ export function Billing({
       <Edit
         key={action?.type || booking}
         ledger={l}
-        action={action || { type: 'collect', p }}
+        action={action || { type: timing ? 'timing' : 'collect', p }}
         close={dismiss}
         done={(id) => {
           dismiss();
@@ -768,7 +885,7 @@ export function Billing({
             x.number,
             x.reference,
             x.note,
-            ...x.splits.map((s) => lookup(s.project)?.name),
+            ...x.splits.flatMap((s) => [lookup(s.project)?.name, lookup(s.project)?.reference]),
           ].join(' '),
         ),
     )
@@ -778,7 +895,7 @@ export function Billing({
       (b) =>
         relevant(b.project) &&
         match(b.date) &&
-        filter([name(b.client), b.number, lookup(b.project)?.name].join(' ')),
+        filter([name(b.client), b.number, lookup(b.project)?.name, lookup(b.project)?.reference].join(' ')),
     )
     .reverse();
   const invoices = invoiced.filter((b) =>
@@ -814,7 +931,7 @@ export function Billing({
   const slice = <T,>(xs: T[]) =>
     main ? xs.slice((page - 1) * 15, page * 15) : xs;
   const filteredProjects = projects.filter((x) =>
-    filter(x.name + ' ' + name(x.client)),
+    filter([x.name, name(x.client), x.reference, x.number].filter(Boolean).join(' ')),
   );
   const count = listInvoices
     ? invoices.length

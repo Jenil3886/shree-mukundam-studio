@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react';
 import type { EstimateDraft } from './estimateDraft';
 import type {
   Client,
+  DeliverableSelection,
   Delivery,
   Payment,
   QuoteVersion,
@@ -26,6 +27,7 @@ export type Command =
   | { type: 'lead.followup'; id: string; followup: string; note: string }
   | {
       type: 'quote.save';
+      baseVersion?: number;
       id?: string;
       clientId?: string;
       leadId?: string;
@@ -36,9 +38,12 @@ export type Command =
       type: 'quote.accept';
       id: string;
       version: number;
-      milestoneLabels?: string[];
+      clientAccepted?: true;
+      recordOnly?: true;
+      advancePayments?: string[];
+      advanceException?: string;
     }
-  | { type: 'quote.issue'; id: string; version: number }
+  | { type: 'quote.issue'; id: string; version: number; separateBookingConfirmation?: true }
   | {
       type: 'booking.change';
       id: string;
@@ -81,8 +86,15 @@ export type Command =
 
 export type CommandResult = { id?: string; clientId?: string };
 export type WorkspaceRecords = { revision: number; data: StudioData };
+export type LegacyEstimateDraft = {
+  client: Client;
+  version: QuoteVersion;
+  pricing: Record<'price' | 'extras' | 'discount', string>;
+  selections: DeliverableSelection[];
+};
 export const StudioContext = createContext<{
   data: StudioData;
+  legacyEstimateDrafts: Map<string, LegacyEstimateDraft>;
   estimateDrafts: Map<string, EstimateDraft>;
   draftOwner?: string;
   verified: boolean;

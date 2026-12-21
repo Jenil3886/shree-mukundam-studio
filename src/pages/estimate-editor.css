@@ -287,7 +287,7 @@
   @apply grid grid-cols-2 gap-2.5;
 }
 .booking-confirm-metrics > div {
-  @apply grid content-center gap-2 rounded-lg bg-black p-3;
+  @apply grid content-center gap-2 rounded-lg bg-surface-muted p-3;
 }
 .booking-confirm-metrics > div + div {
   @apply border-0 pl-3;
@@ -333,21 +333,18 @@
 .booking-confirm-role {
   @apply inline-flex min-w-0 items-center gap-2;
 }
-.booking-confirm-milestone-icon {
-  @apply flex items-center justify-end text-muted;
-}
 .booking-confirm-helper {
   @apply text-xs text-muted;
 }
 .booking-confirm-milestone {
-  @apply grid min-w-0 items-center gap-3;
-  grid-template-columns: 1.5rem minmax(0, 1fr);
+  @apply grid min-w-0 items-baseline gap-2 px-3 py-2 text-sm;
+  grid-template-columns: minmax(0, 1fr) auto auto;
 }
-.booking-confirm-milestone > span {
-  @apply text-right text-xs tabular-nums text-muted;
+.booking-confirm-milestone > :first-child {
+  overflow-wrap: anywhere;
 }
-.booking-confirm-milestone input {
-  @apply w-full rounded-full;
+.booking-confirm-milestone > :not(:first-child) {
+  white-space: nowrap;
 }
 
 @media (max-width: 420px) {
@@ -359,5 +356,52 @@
   }
   .booking-confirm-event li {
     @apply text-xs;
+  }
+}
+
+.builder-steps {
+  @apply mt-5 grid grid-cols-5 gap-1.5;
+}
+.builder-steps .btn {
+  @apply min-w-0 justify-start gap-2 whitespace-normal text-left text-xs sm:text-sm;
+}
+.builder-steps .btn span {
+  @apply grid size-6 shrink-0 place-content-center rounded-full border border-line text-xs tabular-nums;
+}
+.builder-steps .btn[aria-current='step'] {
+  @apply border-focus bg-surface-muted text-ink;
+}
+.builder-steps .btn[aria-current='step'] span {
+  @apply border-focus text-accent;
+}
+.builder-form {
+  @apply grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.builder-event-card,
+.builder-footer {
+  @apply flex flex-wrap items-center justify-between gap-3;
+}
+.builder-event-actions {
+  @apply flex flex-wrap items-center gap-1.5;
+}
+.builder-footer {
+  @apply rounded-lg border border-line bg-surface p-3 sm:px-[18px];
+}
+.builder-review {
+  @apply grid grid-cols-2 gap-3 lg:grid-cols-4;
+}
+.builder-review div {
+  @apply min-w-0 rounded-md border border-line bg-workspace p-3;
+}
+.builder-review dt {
+  @apply text-xs text-muted;
+}
+.builder-review dd {
+  @apply mt-1 font-semibold [overflow-wrap:anywhere];
+}
+@media (max-width: 639px) {
+  .builder-steps .btn {
+    @apply flex-col items-center justify-start gap-1 px-1 py-2 text-center text-[10px] leading-tight;
   }
 }

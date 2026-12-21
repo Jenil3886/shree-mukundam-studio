@@ -1,3 +1,4 @@
+import type { DefaultPaymentTerm } from './model';
 import { studioRequest } from './api';
 import { today, uid, type Client, type Shoot } from './model';
 
@@ -46,7 +47,7 @@ export const costKinds = [
 ] as const;
 export type Ref = { id: string; revision: number };
 type Named = { id: string; name: string };
-export type Unit = (typeof units)[number];
+export type Unit = string;
 export type Due = {
   anchor:
     | 'fixed'
@@ -180,10 +181,16 @@ export type CatalogMeta = {
   archived: boolean;
 };
 type Catalogs = {
-  proposal: { proposal: Proposal; preset: (typeof presets)[number] };
+  proposal: {
+    approvedStandard?: boolean;
+    paymentTerms?: DefaultPaymentTerm[];
+    proposal: Proposal;
+    preset: (typeof presets)[number];
+  };
   service: {
     clientDescription?: string;
     includeByDefault?: boolean;
+    hideRateUnit?: boolean;
     displayOrder?: number;
     onRequest?: boolean;
     duration?: string;
@@ -279,30 +286,14 @@ export const emptyOutput = (): OutputFields => ({
   dependencies: '',
   notes: '',
 });
-export function proposedPayments(): Milestone[] {
-  return [
-    {
-      id: uid(),
-      name: 'Booking advance',
-      mode: 'percentage',
-      value: 5000,
-      due: { anchor: 'booking' },
-    },
-    {
-      id: uid(),
-      name: 'First event day',
-      mode: 'percentage',
-      value: 3000,
-      due: { anchor: 'event-start' },
-    },
-    {
-      id: uid(),
-      name: 'Final delivery',
-      mode: 'percentage',
-      value: 2000,
-      due: { anchor: 'delivery' },
-    },
-  ];
+export function defaultMilestones(terms: DefaultPaymentTerm[] = []): Milestone[] {
+  return terms.map(({ name, value, paymentTrigger }) => ({
+    id: uid(),
+    name,
+    mode: 'percentage',
+    value,
+    due: { anchor: paymentTrigger },
+  }));
 }
 export function copyScope(scope: Scope) {
   const mapping = new Map<string, string>();
@@ -354,38 +345,6 @@ export function serviceLine(
     photo: service.photo,
   };
 }
-export function proposalDefaults(catalog: CatalogEntry[]) {
-  const enabled = catalog.filter((e) => !e.value.archived);
-  const preset = enabled.find(
-    (e) => e.value.kind === 'proposal' && e.value.preset === 'Studio default',
-  )?.value;
-  const lines: Line[] = enabled
-    .flatMap(({ value, id, revision }) => {
-      if (value.kind !== 'service' || !value.includeByDefault) return [];
-      return (value.variants.length ? value.variants : [undefined]).map(
-        (v) => ({
-          order: value.displayOrder ?? 0,
-          line: {
-            ...serviceLine(value, v),
-            id: uid(),
-            state: 'optional' as const,
-            quantity: 1,
-            master: { id, revision },
-          },
-        }),
-      );
-    })
-    .sort((a, b) => a.order - b.order)
-    .map((x) => x.line);
-  return {
-    lines,
-    proposal:
-      preset?.kind === 'proposal'
-        ? structuredClone(preset.proposal)
-        : undefined,
-  };
-}
-
 export const starters = [
   ...[
     'Cinematic wedding teaser',

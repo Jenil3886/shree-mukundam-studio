@@ -1092,3 +1092,126 @@
     padding-bottom: max(16px, env(safe-area-inset-bottom));
   }
 }
+
+.quotation-setup-warning {
+  display: flex;
+  gap: .65rem;
+  padding: .75rem;
+  margin-bottom: .75rem;
+  border: 1px solid rgb(var(--warning) / .23);
+  border-radius: .5rem;
+  background: rgb(var(--warning-surface));
+  color: rgb(var(--warning));
+}
+.quotation-setup-warning a { color: inherit; }
+
+.quotation-setup-progress {
+  display: block;
+  width: 100%;
+  height: .35rem;
+  margin-top: .5rem;
+  accent-color: rgb(var(--accent));
+}
+
+.rate-card-table{ width:100%; border-collapse:collapse; font-size:.875rem; }
+.rate-card-table :is(th,td){ text-align:left; padding:.55rem .45rem; border-bottom:1px solid rgb(var(--line)); vertical-align:top; overflow-wrap:anywhere; }
+.rate-card-table thead{ background:rgb(var(--surface-muted)); color:rgb(var(--muted)); }
+.rate-card-table tbody th{ font-weight:600; }
+.rate-card-table td[data-label="Status"]{ white-space:nowrap; }
+@media(max-width: 1150px){
+  .rate-card-table,.rate-card-table tbody{ display:block; }
+  .rate-card-table thead{ position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .rate-card-table tbody tr{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:.55rem; border-bottom:1px solid rgb(var(--line)); padding:.7rem 0; }
+  .rate-card-table tbody :is(th,td){ border:0; padding:0; }
+  .rate-card-table tbody th,.rate-card-table td:last-child{ grid-column:1 / -1; }
+  .rate-card-table td[data-label]::before{ content:attr(data-label); display:block; color:rgb(var(--muted)); font-size:.75rem; }
+}
+
+@media print {
+  .document-a4-flex:has(.quotation-standard-pages) { display: block; }
+  .quotation-standard-pages { break-before: page; }
+}
+.rate-card-table td[data-label="Include in quotation"] { white-space: nowrap; }
+
+@media print {
+  .quotation-standard-pages.quotation-formatted-terms > section { margin-top: .42rem; }
+  .quotation-formatted-terms [class*="py-2"] { padding-block: .25rem; }
+  .quotation-standard-pages.quotation-formatted-terms + .quotation-footer { margin-top: .75rem; padding-top: .55rem; }
+  .quotation-standard-pages.quotation-formatted-terms + .quotation-footer > p { margin-block: .25rem; }
+}
+
+@page quotation-client {
+  size: A4;
+  margin: 10mm 0 12mm;
+}
+@media print {
+  .quotation-client-layout {
+    page: quotation-client;
+    padding-top: 0;
+    padding-bottom: 0;
+    min-height: 0;
+  }
+  .quotation-client-layout .document-event {
+    padding-block: .19rem;
+    margin-bottom: .17rem;
+  }
+  .quotation-client-layout .document-coverage-team {
+    margin-top: .25rem;
+    padding-top: .18rem;
+  }
+  .quotation-client-layout .document-coverage-team ul {
+    margin-top: 0;
+    row-gap: 0;
+  }
+  .quotation-client-layout .quotation-deliverables {
+    row-gap: .24rem;
+  }
+  .quotation-client-layout .quotation-pricing :is(th, td) {
+    padding-block: .26rem;
+  }
+  .quotation-client-layout > section {
+    margin-top: .65rem;
+  }
+  .quotation-client-layout .quotation-standard-pages {
+    margin-top: 0;
+  }
+}
+@media print {
+  .quotation-client-layout .quotation-closing {
+    break-inside: avoid;
+  }
+  .quotation-client-layout .quotation-closing .quotation-footer {
+    margin-top: .65rem;
+    padding-top: .5rem;
+  }
+  .quotation-client-layout .quotation-closing .quotation-footer p {
+    margin-block: .15rem;
+  }
+  .quotation-client-layout .quotation-footer > div {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media print {
+  .document-a4-flex.numbered-booking-order {
+    display: block;
+    min-height: 0;
+    padding-block: 6mm 6mm;
+  }
+  .numbered-booking-order > section {
+    margin-top: .65rem;
+  }
+  .numbered-booking-order .booking-order-signatures {
+    margin-top: .8rem;
+  }
+  .numbered-booking-order .booking-order-signatures p {
+    margin-top: .22rem;
+  }
+  .numbered-booking-order .quotation-footer {
+    margin-top: .65rem;
+    padding-top: .6rem;
+  }
+  .numbered-booking-order .quotation-footer > p {
+    margin-block: .2rem;
+  }
+}
