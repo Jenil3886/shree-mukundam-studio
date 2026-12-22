@@ -49,11 +49,15 @@ function StandardEditor({
   defaults,
   finish,
   section,
+  onBusyChange,
+  onDirtyChange,
 }: {
   entry?: CatalogEntry;
   defaults: Defaults;
   finish: () => void;
   section: string;
+  onBusyChange?: (busy: boolean) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const prior = entry?.value.kind === 'proposal' ? entry.value : undefined;
   const [draft, setDraft] = useState(() => ({
@@ -73,6 +77,11 @@ function StandardEditor({
       ? suggestedSchedule()
       : (prior?.paymentTerms ?? []),
   );
+  const [initial] = useState(() => JSON.stringify([draft, paymentTerms]));
+  const dirty = JSON.stringify([draft, paymentTerms]) !== initial;
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
   const paymentTotal = paymentTerms.reduce(
     (total, term) => total + term.value,
     0,
@@ -94,8 +103,14 @@ function StandardEditor({
       className="stack"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (busy || (showPaymentTerms && !schedulesValid)) return;
+        if (
+          busy ||
+          (showPaymentTerms && !schedulesValid) ||
+          (prior?.approvedStandard && !dirty)
+        )
+          return;
         setBusy(true);
+        onBusyChange?.(true);
         setError('');
         try {
           await structuredRequest<Result>(
@@ -121,6 +136,7 @@ function StandardEditor({
           setError((e as Error).message);
         } finally {
           setBusy(false);
+          onBusyChange?.(false);
         }
       }}
     >
@@ -275,7 +291,10 @@ function StandardEditor({
         )}
         <Button
           className="btn primary"
-          disabled={showPaymentTerms && !schedulesValid}
+          disabled={
+            (showPaymentTerms && !schedulesValid) ||
+            (prior?.approvedStandard && !dirty)
+          }
         >
           {busy
             ? 'Saving…'
@@ -288,7 +307,17 @@ function StandardEditor({
   );
 }
 
-export function EstimateDefaults({ direct = false }: { direct?: boolean }) {
+export function EstimateDefaults({
+  direct = false,
+  onApproved,
+  onBusyChange,
+  onDirtyChange,
+}: {
+  direct?: boolean;
+  onApproved?: () => void;
+  onBusyChange?: (busy: boolean) => void;
+  onDirtyChange?: (dirty: boolean) => void;
+}) {
   const [data, setData] = useState<{
     items: CatalogEntry[];
     defaults: Defaults;
@@ -398,6 +427,7 @@ export function EstimateDefaults({ direct = false }: { direct?: boolean }) {
     )
       return;
     setApproving(true);
+    onBusyChange?.(true);
     setApprovalError('');
     try {
       await structuredRequest<Result>('defaults', {
@@ -407,19 +437,23 @@ export function EstimateDefaults({ direct = false }: { direct?: boolean }) {
         value: { ...entry.value, approvedStandard: true },
       });
       finish('Estimate Defaults approved.');
+      onApproved?.();
     } catch (e) {
       setApprovalError((e as Error).message);
     } finally {
       setApproving(false);
+      onBusyChange?.(false);
     }
   }
   function finish(message = 'Estimate defaults saved.') {
+    onDirtyChange?.(false);
     setData(undefined);
     setMessage(message);
     setEdit('');
     reload((v) => v + 1);
   }
   function start(value: string) {
+    onDirtyChange?.(false);
     setMessage('');
     setEdit(value);
     if (value) requestAnimationFrame(() => setupRef.current?.focus());
@@ -438,9 +472,8 @@ export function EstimateDefaults({ direct = false }: { direct?: boolean }) {
   return (
     <div className="stack min-w-0" ref={setupRef} tabIndex={-1}>
       <p className="text-sm text-muted">
-        Every new quotation includes these pages. Rates are informational and
-        never change the total. Use Quotation Policies for verified contacts and
-        Studio Details for legacy documents.
+        New quotations use these terms and rates. Optional services are priced
+        separately.
       </p>
       {approvalError && <p role="alert">{approvalError}</p>}
       {message && <p role="status">{message}</p>}
@@ -461,6 +494,8 @@ export function EstimateDefaults({ direct = false }: { direct?: boolean }) {
             entry={entry}
             defaults={defaults}
             finish={finish}
+            onBusyChange={onBusyChange}
+            onDirtyChange={onDirtyChange}
           />
         </>
       ) : (

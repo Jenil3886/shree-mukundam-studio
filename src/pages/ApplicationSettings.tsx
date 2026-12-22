@@ -2,7 +2,7 @@ import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import { lazy, useState, useSyncExternalStore } from 'react';
 import { version } from '../../package.json';
 import { Avatar } from '../components/ProfileMenu';
-import { useAccount, canLeaveAccount, displayName } from '../data/account';
+import { useAccount, useLeaveAccount, displayName } from '../data/account';
 import { Radio } from '../components/controls/Fields';
 import { appearances, setAppearance } from '../data/appearance';
 import { Dialog } from '../components/ui';
@@ -110,6 +110,7 @@ export function ApplicationPanel() {
 
 function Security() {
   const { session, signOutAll, pending } = useAccount();
+  const leaveAccount = useLeaveAccount(pending);
   const standalone = useStandalone();
   // Use only the browser's low-entropy hints. No UA parsing or inferred hardware.
   const hints = (
@@ -182,7 +183,7 @@ function Security() {
           className="btn security-danger"
           type="button"
           onClick={() => {
-            if (canLeaveAccount(pending)) signOutAll();
+            leaveAccount(signOutAll);
           }}
         >
           Sign out all devices

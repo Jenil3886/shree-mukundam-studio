@@ -1,4 +1,4 @@
-import { EstimateDefaults } from './EstimateDefaults';
+import { QuotationSetup, type SetupSection } from './QuotationSetup';
 import { Equipment } from './BookingOperations';
 import {
   QuotationConfiguration,
@@ -43,28 +43,45 @@ function Tool({
 }
 export default function SettingsTools({ category }: { category: string }) {
   const { search, state } = useLocation();
-  const direct =
-    new URLSearchParams(search).get('tool') === 'estimate-defaults';
+  const tool = new URLSearchParams(search).get('tool');
+  const direct = tool === 'estimate-defaults' || tool === 'quotation-policies';
+  const [selected, setSelected] = useState<{
+    tool: string | null;
+    section: SetupSection;
+  }>();
+  const setup =
+    selected?.tool === tool
+      ? selected.section
+      : tool === 'quotation-policies'
+        ? 'policies'
+        : 'defaults';
   const returnTo =
     typeof state?.returnTo === 'string' &&
     state.returnTo.startsWith('/estimates/')
       ? state.returnTo
       : undefined;
+  const backLabel = returnTo?.startsWith('/estimates/packages')
+    ? 'Return to package'
+    : 'Return to estimate';
   const quotations = useQuotationsEnabled();
   const structured = useStructuredEnabled();
   return (
     <>
       {category === 'documents' && (
-        <Tool title="Estimate Defaults" direct={direct}>
+        <Tool title="Quotation setup" direct={direct}>
           {returnTo && (
             <Link
               to={returnTo}
               className="mb-3 inline-flex min-h-9 items-center text-sm font-semibold text-accent underline"
             >
-              Return to estimate
+              {backLabel}
             </Link>
           )}
-          <EstimateDefaults direct={direct} />
+          <QuotationSetup
+            section={setup}
+            onSection={(section) => setSelected({ tool, section })}
+            catalogue={structured}
+          />
         </Tool>
       )}
       {category === 'quotations' &&
@@ -73,8 +90,16 @@ export default function SettingsTools({ category }: { category: string }) {
         ) : (
           <p>Structured estimates are disabled in this workspace.</p>
         ))}
-      {['documents', 'quotations'].includes(category) && quotations && (
-        <Tool title="Quotation Policies">
+      {category === 'quotations' && quotations && (
+        <Tool title="Quotation Policies" direct={tool === 'quotation-policies'}>
+          {returnTo && tool === 'quotation-policies' && (
+            <Link
+              to={returnTo}
+              className="mb-3 inline-flex min-h-9 items-center text-sm font-semibold text-accent underline"
+            >
+              {backLabel}
+            </Link>
+          )}
           <QuotationConfiguration />
         </Tool>
       )}

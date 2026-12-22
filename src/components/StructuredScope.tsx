@@ -1,3 +1,12 @@
+import {
+  availableService,
+  catalogueDeadline,
+} from '../data/structuredEstimate';
+import {
+  replacePaymentConfirmation,
+  useConfirmation,
+  type Confirmation,
+} from '../data/confirmation';
 import type { DefaultPaymentTerm } from '../data/model';
 import { Combobox, Option } from './controls';
 import { ProposalFields } from './ProposalFields';
@@ -144,15 +153,18 @@ export function Paise({
   label,
   value,
   change,
+  optional = false,
 }: {
   label: string;
   value: number;
   change: (value: number) => void;
+  optional?: boolean;
 }) {
   return (
     <Num
       label={label + ' (₹)'}
-      value={value}
+      value={optional && value === 0 ? undefined : value}
+      optional={optional}
       change={(n) => change(n ?? 0)}
       scale={100}
       max={100_000_000}
@@ -244,7 +256,7 @@ export function CatalogPicker({
   const options = useMemo(
     () =>
       catalog.filter(
-        (item) => item.value.kind === kind && !item.value.archived,
+        (item) => item.value.kind === kind && availableService(item),
       ),
     [catalog, kind],
   );
@@ -262,6 +274,7 @@ export function CatalogPicker({
         {options.map((e) => (
           <Option key={e.id} value={e.id}>
             {e.value.name}
+            {e.capabilityApproved ? ' · Approved' : ''}
           </Option>
         ))}
       </Combobox>
@@ -309,12 +322,14 @@ function DueFields({
   events,
   outputs,
   deliverable = false,
+  friendly = false,
 }: {
   due?: Due;
   change: (due?: Due) => void;
   events: Event[];
   outputs: Delivery[];
   deliverable?: boolean;
+  friendly?: boolean;
 }) {
   const anchor = due?.anchor ?? '';
   const anchors = (Object.keys(dueLabels) as Due['anchor'][]).filter(
@@ -324,7 +339,7 @@ function DueFields({
   return (
     <div className="structured-grid">
       <Choice
-        label="Deadline trigger"
+        label={friendly ? 'Delivery timing' : 'Deadline trigger'}
         value={anchor}
         choices={[
           ...(deliverable ? [['', 'To be agreed'] as const] : []),
@@ -344,7 +359,7 @@ function DueFields({
         <>
           {['event-start', 'event-end', 'delivery'].includes(anchor) && (
             <Choice
-              label="Trigger scope"
+              label={friendly ? 'Which event?' : 'Trigger scope'}
               value={due.sourceId ?? ''}
               choices={[
                 [
@@ -363,7 +378,9 @@ function DueFields({
             />
           )}
           <Num
-            label="Offset days"
+            label={
+              friendly ? 'Days after (negative for before)' : 'Offset days'
+            }
             value={due.days}
             min={-365}
             max={365}
@@ -502,21 +519,47 @@ export function EventsFields({
   scope,
   set,
   catalog,
+  sample = false,
+  summarize = false,
+  initialEvent,
+  openFirst = false,
 }: {
   scope: Scope;
   set: (patch: Partial<Scope>) => void;
   catalog: CatalogEntry[];
+  sample?: boolean;
+  summarize?: boolean;
+  initialEvent?: string;
+  openFirst?: boolean;
 }) {
   const items = scope.events;
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(
+      sample || summarize
+        ? items
+            .filter(
+              (item, index) =>
+                !(openFirst && index === 0) &&
+                item.id !== initialEvent &&
+                item.name.trim() &&
+                (sample || item.date) &&
+                item.coverage.length,
+            )
+            .map((item) => [item.id, true])
+        : [],
+    ),
+  );
   return (
-    <Section title="Events and coverage" expanded>
+    <Section
+      title={sample ? 'Events and photography team' : 'Events and coverage'}
+      expanded
+    >
       {items.map((item, index) => {
         const edit = (patch: Partial<Event>) =>
           set({ events: changeRow(items, item.id, patch) });
         const canCollapse = !!(
           item.name.trim() &&
-          item.date &&
+          (sample || item.date) &&
           item.coverage.length
         );
         const duplicate = () => {
@@ -550,7 +593,8 @@ export function EventsFields({
               <div>
                 <strong>{item.name}</strong>
                 <p className="text-muted">
-                  {item.date} · {item.coverage.join(', ')} ·{' '}
+                  {item.date && item.date + ' · '}
+                  {item.coverage.join(', ')} ·{' '}
                   {item.crewRequirements.reduce(
                     (total, row) => total + row.quantity,
                     0,
@@ -595,41 +639,50 @@ export function EventsFields({
                 required
                 change={(name) => edit({ name })}
               />
-              <DateField
-                label="Event date"
-                value={item.date}
-                required
-                change={(date) => edit({ date })}
-              />
-              <DateField
-                label="End date"
-                value={item.endDate ?? ''}
-                change={(endDate) => edit({ endDate: endDate || undefined })}
-              />
-              <Text
-                label="Venue"
-                value={item.venue}
-                change={(venue) => edit({ venue })}
-              />
-              <DateField
-                label="Start time"
-                value={item.start}
-                time
-                change={(start) => edit({ start })}
-              />
-              <DateField
-                label="End time"
-                value={item.end}
-                time
-                change={(end) => edit({ end })}
-              />
+              {!sample && (
+                <>
+                  <DateField
+                    label="Event date"
+                    value={item.date}
+                    required
+                    change={(date) => edit({ date })}
+                  />
+                  <DateField
+                    label="End date"
+                    value={item.endDate ?? ''}
+                    change={(endDate) =>
+                      edit({ endDate: endDate || undefined })
+                    }
+                  />
+                  <Text
+                    label="Venue"
+                    value={item.venue}
+                    change={(venue) => edit({ venue })}
+                  />
+                  <DateField
+                    label="Start time"
+                    value={item.start}
+                    time
+                    change={(start) => edit({ start })}
+                  />
+                  <DateField
+                    label="End time"
+                    value={item.end}
+                    time
+                    change={(end) => edit({ end })}
+                  />
+                </>
+              )}
             </div>
             <div
               className="structured-actions"
               aria-label="Coverage"
               role="group"
             >
-              {['Photography', 'Video', 'Drone'].map((coverage) => (
+              {(sample
+                ? ['Photography', 'Video']
+                : ['Photography', 'Video', 'Drone']
+              ).map((coverage) => (
                 <label key={coverage}>
                   <input
                     type="checkbox"
@@ -646,19 +699,57 @@ export function EventsFields({
                 </label>
               ))}
             </div>
-            <Section title="Crew requirements">
+            {sample ? (
               <EventCrew
                 index={index}
                 event={{ ...item, clientId: '', crew: [] }}
                 submitted={false}
+                compact
+                packageCoverage
                 onChange={(crewRequirements) => edit({ crewRequirements })}
               />
-            </Section>
-            <Requirements
-              items={item.requirements}
-              catalog={catalog}
-              change={(requirements) => edit({ requirements })}
-            />
+            ) : (
+              <Section title="Crew requirements">
+                <EventCrew
+                  index={index}
+                  event={{ ...item, clientId: '', crew: [] }}
+                  submitted={false}
+                  onChange={(crewRequirements) => edit({ crewRequirements })}
+                />
+              </Section>
+            )}
+            {sample ? (
+              <Section
+                title="Additional coverage and equipment"
+                expanded={item.id === initialEvent}
+              >
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={item.coverage.includes('Drone')}
+                    onChange={(event) =>
+                      edit({
+                        coverage: event.target.checked
+                          ? [...item.coverage, 'Drone']
+                          : item.coverage.filter((value) => value !== 'Drone'),
+                      })
+                    }
+                  />{' '}
+                  Drone
+                </label>
+                <Requirements
+                  items={item.requirements}
+                  catalog={catalog}
+                  change={(requirements) => edit({ requirements })}
+                />
+              </Section>
+            ) : (
+              <Requirements
+                items={item.requirements}
+                catalog={catalog}
+                change={(requirements) => edit({ requirements })}
+              />
+            )}
             <SmallButton
               action={() =>
                 set({
@@ -693,7 +784,22 @@ export function EventsFields({
           </fieldset>
         );
       })}
-      <SmallButton action={() => set({ events: [...items, emptyEvent()] })}>
+      <SmallButton
+        action={() =>
+          set({
+            events: [
+              ...items,
+              sample
+                ? {
+                    ...emptyEvent(),
+                    name: 'Day ' + String(items.length + 1).padStart(2, '0'),
+                    date: '',
+                  }
+                : emptyEvent(),
+            ],
+          })
+        }
+      >
         Add event
       </SmallButton>
     </Section>
@@ -750,11 +856,35 @@ export function OutputFieldsEditor({
   item,
   edit,
   fields,
+  compact = false,
 }: {
   item: Delivery | ReturnType<typeof emptyOutput>;
   edit: (patch: Partial<Delivery>) => void;
   fields: readonly (typeof specKeys)[number][];
+  compact?: boolean;
 }) {
+  const deliverySettings = (
+    <>
+      <Num
+        label="Studio retention days after delivery"
+        value={item.retentionDays}
+        min={1}
+        max={3650}
+        optional
+        change={(retentionDays) => edit({ retentionDays })}
+      />
+      <Text
+        label="Client dependencies"
+        value={item.dependencies}
+        change={(dependencies) => edit({ dependencies })}
+      />
+      <Text
+        label="Private deliverable notes"
+        value={item.notes}
+        change={(notes) => edit({ notes })}
+      />
+    </>
+  );
   return (
     <>
       <div className="structured-grid">
@@ -860,37 +990,93 @@ export function OutputFieldsEditor({
             change={(galleryAccessDays) => edit({ galleryAccessDays })}
           />
         )}
-        <Num
-          label="Studio retention days after delivery"
-          value={item.retentionDays}
-          min={1}
-          max={3650}
-          optional
-          change={(retentionDays) => edit({ retentionDays })}
-        />
       </div>
-      <Text
-        label="Client dependencies"
-        value={item.dependencies}
-        change={(dependencies) => edit({ dependencies })}
-      />
-      <Text
-        label="Private deliverable notes"
-        value={item.notes}
-        change={(notes) => edit({ notes })}
-      />
+      {compact ? (
+        <Section title="Delivery details and private notes">
+          {deliverySettings}
+        </Section>
+      ) : (
+        deliverySettings
+      )}
     </>
   );
 }
+function inferredDeliverableCategory(item: Delivery) {
+  const example = [item.category, item.name, item.unit]
+    .filter(Boolean)
+    .join(' ');
+  if (/\braw\b|handoff/i.test(example)) return 'Raw media';
+  if (/galler(?:y|ies)/i.test(example)) return 'Gallery';
+  if (/album|photobook/i.test(example)) return 'Album';
+  if (/film|video|reel|cinematic/i.test(example)) return 'Film';
+  if (/usb|physical media/i.test(example)) return 'Physical media';
+  if (/photo|portrait/i.test(example)) return 'Photography';
+  return item.category;
+}
+
+export function QuotationDelivery({
+  scope,
+  set,
+}: {
+  scope: Scope;
+  set: (patch: Partial<Scope>) => void;
+}) {
+  const media = scope.deliverables.filter(
+    (item) =>
+      /video|film|reel|photograph|photos?|highlight|teaser/i.test(
+        [item.name, item.unit, item.category].join(' '),
+      ) && !/raw|gallery|album|print|social|instagram post/i.test(item.name),
+  );
+  const defaultNote =
+    media.length &&
+    media.every((item) => item.deliveryMethod === 'Client-provided hard drive')
+      ? 'All final photographs and videos included in the selected package will be delivered on a hard drive provided by the client. The client is responsible for providing a compatible hard drive with sufficient storage capacity.'
+      : '';
+  return (
+    <div className="stack">
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={!!scope.showDeliveryTimelines}
+          onChange={(event) =>
+            set({ showDeliveryTimelines: event.target.checked })
+          }
+        />{' '}
+        Show delivery timelines in quotation
+      </label>
+      {scope.showDeliveryTimelines && (
+        <p className="text-sm text-muted">
+          Confirm these delivery commitments before sharing.
+        </p>
+      )}
+      <Field label="Delivery notes for clients (optional)">
+        <Textarea
+          className="quotation-delivery-notes"
+          value={scope.deliveryNotes ?? defaultNote}
+          maxLength={4000}
+          onChange={(event) => set({ deliveryNotes: event.target.value })}
+        />
+      </Field>
+    </div>
+  );
+}
+
 export function DeliverableFields({
   scope,
   set,
   catalog,
+  compact = false,
+  heldIds,
 }: {
   scope: Scope;
   set: (patch: Partial<Scope>) => void;
   catalog: CatalogEntry[];
+  compact?: boolean;
+  heldIds?: string[];
 }) {
+  const [originalRows] = useState(
+    () => new Set(scope.deliverables.map(({ id }) => id)),
+  );
   function add(entry?: CatalogEntry) {
     const master =
       entry?.value.kind === 'deliverable' ? entry.value : undefined;
@@ -899,6 +1085,7 @@ export function DeliverableFields({
         ...scope.deliverables,
         {
           ...(master?.defaults ?? emptyOutput()),
+          deadline: catalogueDeadline(entry),
           category: master?.category,
           description: master?.defaults.description,
           id: uid(),
@@ -909,7 +1096,11 @@ export function DeliverableFields({
     });
   }
   return (
-    <Section title="Structured deliverables">
+    <Section
+      title={compact ? 'Deliverables' : 'Structured deliverables'}
+      expanded={compact}
+    >
+      <QuotationDelivery scope={scope} set={set} />
       <datalist id="video-resolutions">
         <option value="4K UHD" />
         <option value="Full HD" />
@@ -922,7 +1113,12 @@ export function DeliverableFields({
             record.id === item.master?.id &&
             record.revision === item.master?.revision,
         )?.value;
-        return (
+        const category =
+          compact && master?.kind !== 'deliverable'
+            ? inferredDeliverableCategory(item)
+            : item.category;
+        const suggested = suggestedFields(category);
+        const fields = (
           <fieldset className="structured-row" key={item.id}>
             <legend>Deliverable {index + 1}</legend>
             <div className="structured-grid">
@@ -985,27 +1181,35 @@ export function DeliverableFields({
               )}
             </div>
             <OutputFieldsEditor
-              item={item}
+              item={category === item.category ? item : { ...item, category }}
               edit={edit}
+              compact={compact}
               fields={
                 master?.kind === 'deliverable'
                   ? master.fields
-                  : suggestedFields(item.category).concat(
-                      specKeys.filter(
-                        (k) =>
-                          item.specifications[k] !== undefined &&
-                          !suggestedFields(item.category).includes(k),
-                      ),
-                    )
+                  : compact
+                    ? suggested
+                    : suggested.concat(
+                        specKeys.filter(
+                          (key) =>
+                            item.specifications[key] !== undefined &&
+                            !suggested.includes(key),
+                        ),
+                      )
               }
             />
-            <DueFields
-              due={item.deadline}
-              events={scope.events}
-              outputs={[]}
-              deliverable
-              change={(deadline) => edit({ deadline })}
-            />
+            <Section title="Advanced settings · Delivery timeline">
+              <DueFields
+                due={item.deadline}
+                events={scope.events}
+                outputs={[]}
+                deliverable
+                friendly={compact}
+                change={(deadline) =>
+                  edit({ deadline, timelineOverride: true })
+                }
+              />
+            </Section>
             <SmallButton
               action={() =>
                 set({
@@ -1021,6 +1225,31 @@ export function DeliverableFields({
               Remove deliverable
             </SmallButton>
           </fieldset>
+        );
+        return compact ? (
+          <details
+            className="package-deliverable"
+            key={item.id}
+            open={!originalRows.has(item.id) || undefined}
+          >
+            <summary>
+              {item.name || 'New deliverable'}
+              {item.name && ' · ' + item.quantity + ' ' + item.unit}
+              {scope.showDeliveryTimelines && (
+                <span className="structured-output-timing">
+                  {dueText(item.deadline, scope.events, [])}
+                </span>
+              )}
+              {heldIds?.includes(item.id) && (
+                <span className="status-chip status-alert ml-2">
+                  Review required
+                </span>
+              )}
+            </summary>
+            {fields}
+          </details>
+        ) : (
+          fields
         );
       })}
       <CatalogPicker
@@ -1054,11 +1283,17 @@ export function PriceFields({
   set,
   catalog,
   owner,
+  sample = false,
+  inheritTax = false,
+  expanded = false,
 }: {
   scope: Scope;
   set: (patch: Partial<Scope>) => void;
   catalog: CatalogEntry[];
   owner: boolean;
+  sample?: boolean;
+  inheritTax?: boolean;
+  expanded?: boolean;
 }) {
   function add(entry?: CatalogEntry) {
     const service = entry?.value.kind === 'service' ? entry.value : undefined;
@@ -1082,12 +1317,17 @@ export function PriceFields({
     event.requirements.map((r) => [r.id, event.name + ' · ' + r.name] as const),
   );
   return (
-    <Section title="Pricing and add-ons" expanded>
-      <Paise
-        label="Base package"
-        value={scope.basePaise}
-        change={(basePaise) => set({ basePaise })}
-      />
+    <Section
+      title={sample ? 'Price adjustments' : 'Pricing and add-ons'}
+      expanded={!sample || expanded}
+    >
+      {!sample && (
+        <Paise
+          label="Base package"
+          value={scope.basePaise}
+          change={(basePaise) => set({ basePaise })}
+        />
+      )}
       {scope.lines.map((line, index) => {
         const edit = (patch: Partial<Line>) =>
           set({ lines: changeRow(scope.lines, line.id, patch) });
@@ -1235,35 +1475,42 @@ export function PriceFields({
           choices={['fixed', 'percentage']}
           change={(mode) => set({ discount: { mode, value: 0 } })}
         />
-        {scope.discount.mode === 'fixed' ? (
-          <Paise
-            label="Fixed discount"
-            value={scope.discount.value}
-            change={(value) => set({ discount: { mode: 'fixed', value } })}
-          />
-        ) : (
-          <Num
-            label="Discount (%)"
-            value={scope.discount.value}
-            scale={100}
-            max={100}
-            change={(value) =>
-              set({ discount: { mode: 'percentage', value: value ?? 0 } })
-            }
+        {!sample &&
+          (scope.discount.mode === 'fixed' ? (
+            <Paise
+              label="Fixed discount"
+              value={scope.discount.value}
+              change={(value) => set({ discount: { mode: 'fixed', value } })}
+            />
+          ) : (
+            <Num
+              label="Discount (%)"
+              value={scope.discount.value}
+              scale={100}
+              max={100}
+              change={(value) =>
+                set({ discount: { mode: 'percentage', value: value ?? 0 } })
+              }
+            />
+          ))}
+        {!inheritTax && (
+          <Choice
+            label="Tax treatment"
+            value={scope.tax.treatment}
+            choices={[
+              ['inactive', 'Inactive'],
+              ['pending', 'Pending approval'],
+            ]}
+            change={(treatment) => set({ tax: { ...scope.tax, treatment } })}
           />
         )}
-        <Choice
-          label="Tax treatment"
-          value={scope.tax.treatment}
-          choices={[
-            ['inactive', 'Inactive'],
-            ['pending', 'Pending approval'],
-          ]}
-          change={(treatment) => set({ tax: { ...scope.tax, treatment } })}
-        />
-        {scope.tax.treatment === 'pending' && (
+        {!inheritTax && (sample || scope.tax.treatment === 'pending') && (
           <Text
-            label="Tax review note"
+            label={
+              scope.tax.treatment === 'pending'
+                ? 'Tax review note'
+                : 'Tax wording (optional)'
+            }
             value={scope.tax.note}
             change={(note) => set({ tax: { ...scope.tax, note } })}
           />
@@ -1424,18 +1671,54 @@ export function ScopeFields({
   catalog,
   owner,
   approvedPaymentTerms,
+  sample,
+  inheritTax,
+  customPayment,
+  authoring = false,
+  expandPricing = false,
 }: {
   scope: Scope;
   set: (patch: Partial<Scope>) => void;
   catalog: CatalogEntry[];
   owner: boolean;
+  sample?: boolean;
+  inheritTax?: boolean;
+  customPayment?: boolean;
+  authoring?: boolean;
+  expandPricing?: boolean;
   approvedPaymentTerms?: DefaultPaymentTerm[];
 }) {
+  const confirm = useConfirmation();
+  function apply(
+    hasEdits: boolean,
+    options: Confirmation,
+    replace: () => void,
+  ) {
+    if (hasEdits) confirm({ ...options, onConfirm: replace });
+    else replace();
+  }
+
   return (
     <>
-      <EventsFields {...{ scope, set, catalog }} />
-      <DeliverableFields {...{ scope, set, catalog }} />
-      <PriceFields {...{ scope, set, catalog, owner }} />
+      {!sample && (
+        <>
+          <div id={authoring ? 'structured-coverage' : undefined}>
+            <EventsFields summarize={authoring} {...{ scope, set, catalog }} />
+          </div>
+          <div id={authoring ? 'structured-outputs' : undefined}>
+            <DeliverableFields
+              compact={authoring}
+              {...{ scope, set, catalog }}
+            />
+          </div>
+        </>
+      )}
+      <div id={authoring ? 'structured-pricing' : undefined}>
+        <PriceFields
+          expanded={expandPricing}
+          {...{ scope, set, catalog, owner, sample, inheritTax }}
+        />
+      </div>
       <Section title="Additional proposal content">
         <CatalogPicker
           label="Apply proposal preset"
@@ -1446,14 +1729,18 @@ export function ScopeFields({
               e.value.preset !== 'Studio default',
           )}
           choose={({ value }) => {
-            if (
-              value.kind === 'proposal' &&
-              (!scope.proposal ||
-                window.confirm(
-                  'Replace the additional text and portfolio selection?',
-                ))
-            )
-              set({ proposal: structuredClone(value.proposal) });
+            if (value.kind !== 'proposal') return;
+            apply(
+              Boolean(scope.proposal),
+              {
+                title: 'Replace proposal content?',
+                description:
+                  'The selected preset will replace the additional text and portfolio selection in this draft.',
+                confirmLabel: 'Apply preset',
+                icon: 'estimate',
+              },
+              () => set({ proposal: structuredClone(value.proposal) }),
+            );
           }}
         />
         <ProposalFields
@@ -1462,63 +1749,84 @@ export function ScopeFields({
           change={(proposal) => set({ proposal })}
         />
       </Section>
-      <Section title="Payment schedule">
-        {!!approvedPaymentTerms?.length && (
-          <SmallButton action={() => {
-            if (!scope.milestones.length || window.confirm('Replace this draft’s payment schedule?'))
-              set({ paymentTemplate: undefined, milestones: defaultMilestones(approvedPaymentTerms) });
-          }}>
-            Use approved studio schedule
-          </SmallButton>
-        )}
-        <CatalogPicker
-          label="Apply payment template"
-          catalog={catalog}
-          kind="payment"
-          choose={(entry) => {
-            if (
-              entry.value.kind === 'payment' &&
-              (!scope.milestones.length ||
-                window.confirm('Replace the current payment schedule?'))
-            )
-              set({
-                paymentTemplate: reference(entry),
-                milestones: entry.value.milestones.map((row) => ({
-                  ...row,
-                  id: uid(),
-                })),
-              });
-          }}
-        />
-        <MilestoneFields
-          items={scope.milestones}
-          events={scope.events}
-          outputs={scope.deliverables}
-          change={(milestones) => set({ milestones })}
-        />
-      </Section>
+      {(!sample || customPayment) && (
+        <Section
+          title={sample ? 'Custom payment schedule' : 'Payment schedule'}
+        >
+          {!!approvedPaymentTerms?.length && (
+            <SmallButton
+              action={() =>
+                apply(
+                  Boolean(scope.milestones.length),
+                  replacePaymentConfirmation,
+                  () =>
+                    set({
+                      paymentTemplate: undefined,
+                      milestones: defaultMilestones(approvedPaymentTerms),
+                    }),
+                )
+              }
+            >
+              Use approved studio schedule
+            </SmallButton>
+          )}
+          <CatalogPicker
+            label="Apply payment template"
+            catalog={catalog}
+            kind="payment"
+            choose={(entry) => {
+              const { value } = entry;
+              if (value.kind !== 'payment') return;
+              apply(
+                Boolean(scope.milestones.length),
+                replacePaymentConfirmation,
+                () =>
+                  set({
+                    paymentTemplate: reference(entry),
+                    milestones: value.milestones.map((row) => ({
+                      ...row,
+                      id: uid(),
+                    })),
+                  }),
+              );
+            }}
+          />
+          <MilestoneFields
+            items={scope.milestones}
+            events={scope.events}
+            outputs={scope.deliverables}
+            change={(milestones) => set({ milestones })}
+          />
+        </Section>
+      )}
       <Section title="Event-specific terms">
         <p className="text-sm text-muted">
-          Standard terms are appended automatically. Add any extra conditions
-          for this estimate here.
+          {sample
+            ? 'Studio terms are added automatically. Use this section for package-specific terms.'
+            : 'Standard terms are appended automatically. Add any extra conditions for this estimate here.'}
         </p>
         <CatalogPicker
           label="Apply terms template"
           catalog={catalog}
           kind="terms"
           choose={(entry) => {
-            if (
-              entry.value.kind === 'terms' &&
-              (!scope.clauses.length ||
-                window.confirm('Replace the current policy clauses?'))
-            )
-              set({
-                termsTemplate: reference(entry),
-                clauses: entry.value.clauses.map((row) => ({
-                  ...row,
-                  id: uid(),
-                })),
-              });
+            const { value } = entry;
+            if (value.kind !== 'terms') return;
+            apply(
+              Boolean(scope.clauses.length),
+              {
+                title: 'Replace policy clauses?',
+                description:
+                  'The selected template will replace the current policy clauses in this draft.',
+                confirmLabel: 'Apply terms',
+                icon: 'estimate',
+              },
+              () =>
+                set({
+                  termsTemplate: reference(entry),
+                  clauses: value.clauses.map((row) => ({ ...row, id: uid() })),
+                }),
+            );
           }}
         />
         <ClauseFields

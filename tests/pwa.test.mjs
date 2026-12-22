@@ -704,12 +704,15 @@ test(
     assert.equal(await field.inputValue(), 'Unsubmitted');
     await capture('update');
     await page.getByRole('button', { name: /Profile for/ }).click();
-    page.once('dialog', (dialog) => dialog.dismiss());
     await page.getByRole('button', { name: 'Logout', exact: true }).click();
+    const discard = page.getByRole('dialog', {
+      name: 'Discard unsaved changes?',
+    });
+    await discard.getByRole('button', { name: 'Keep editing' }).click();
     assert.equal(await field.inputValue(), 'Unsubmitted');
     await page.getByRole('button', { name: /Profile for/ }).click();
-    page.once('dialog', (dialog) => dialog.accept());
     await page.getByRole('button', { name: 'Logout', exact: true }).click();
+    await discard.getByRole('button', { name: 'Discard changes' }).click();
     await Promise.all([
       page.waitForEvent('load'),
       page.getByText('Update and reload').click(),

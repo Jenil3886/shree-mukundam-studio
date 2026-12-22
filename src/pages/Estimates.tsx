@@ -1,3 +1,9 @@
+import { useAccount } from '../data/account';
+import {
+  replacePaymentConfirmation,
+  useConfirmation,
+} from '../data/confirmation';
+import { EstimateNavigation } from '../components/EstimateNavigation';
 import {
   DefaultsSummary,
   useEstimateDefaults,
@@ -169,7 +175,7 @@ export function Bookings() {
 export function Estimates() {
   const structured = useStructuredEnabled();
   const states = useQuotationStates();
-  const { data } = useStudio();
+  const { data, role } = useStudio();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All Estimates');
   const rows = data.quotes
@@ -263,6 +269,7 @@ export function Estimates() {
           </div>
         }
       />
+      {(role === 'owner' || role === 'manager') && <EstimateNavigation />}
       <Panel>
         <SearchBox
           label="Search estimates"
@@ -1422,13 +1429,21 @@ function EstimateForm({
           )}
           {step === 4 && (
             <Panel id="estimate-review" title="Review & Preview">
-              <dl className="builder-review">
+              <div className="estimate-review-header">
                 <div>
-                  <dt>Client</dt>
-                  <dd>{c.name || 'Client pending'}</dd>
+                  <p className="text-sm text-muted">Client</p>
+                  <strong>{c.name || 'Client pending'}</strong>
                 </div>
                 <div>
-                  <dt>Events</dt>
+                  <p className="text-sm text-muted">Total payable</p>
+                  <strong className="tabular-nums">
+                    {money(quoteTotal(pricedVersion))}
+                  </strong>
+                </div>
+              </div>
+              <dl className="builder-review">
+                <div>
+                  <dt>Coverage</dt>
                   <dd>
                     {v.events.length} events · {totalCrew} crew positions
                   </dd>
@@ -1436,10 +1451,6 @@ function EstimateForm({
                 <div>
                   <dt>Deliverables</dt>
                   <dd>{summaryItems.length} included</dd>
-                </div>
-                <div>
-                  <dt>Total payable</dt>
-                  <dd>{money(quoteTotal(pricedVersion))}</dd>
                 </div>
               </dl>
               <div className="actions mt-4">
@@ -1528,6 +1539,7 @@ function EstimatePaymentTerms({
   defaults?: EstimatePaymentTerm[];
   onChange: (value: EstimatePaymentTerm[]) => void;
 }) {
+  const confirm = useConfirmation();
   function update(id: string, patch: Partial<EstimatePaymentTerm>) {
     onChange(
       terms.map((term) => (term.id === id ? { ...term, ...patch } : term)),
@@ -1562,11 +1574,10 @@ function EstimatePaymentTerms({
           className="btn justify-self-start"
           type="button"
           onClick={() => {
-            if (
-              !terms.length ||
-              window.confirm('Replace this draft’s payment schedule?')
-            )
-              onChange(defaults);
+            const replace = () => onChange(defaults);
+            if (terms.length)
+              confirm({ ...replacePaymentConfirmation, onConfirm: replace });
+            else replace();
           }}
         >
           Use approved studio schedule
@@ -1741,6 +1752,7 @@ function DraftEstimatePreview({
 }
 
 export function EstimateDetails() {
+  const { notify } = useAccount();
   const { id } = useParams();
   const { data, run, saving, error, clearError, role } = useStudio();
   const navigate = useNavigate();
@@ -1949,7 +1961,9 @@ export function EstimateDetails() {
           title={
             confirmingBooking ? 'Confirm Booking' : 'Record Client Acceptance'
           }
-          subtitle={estimateNumber(data, q) + ' · Version ' + v.number}
+          subtitle={[estimateNumber(data, q), 'Version ' + v.number, c?.name]
+            .filter(Boolean)
+            .join(' · ')}
           onClose={() => setConfirm(false)}
         >
           <div className="booking-confirm-summary">
@@ -2168,6 +2182,12 @@ export function EstimateDetails() {
                 });
                 if (result?.id) {
                   setConfirm(false);
+                  notify({
+                    kind: 'success',
+                    text: confirmingBooking
+                      ? 'Booking confirmed.'
+                      : 'Client acceptance recorded.',
+                  });
                   if (confirmingBooking) navigate('/bookings/' + result.id);
                 }
               }}

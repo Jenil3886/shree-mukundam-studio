@@ -1,3 +1,5 @@
+import { discardConfirmation, useConfirmation } from '../data/confirmation';
+import { sampleRequest } from '../data/samplePackages';
 import { DefaultsSummary, type Defaults } from '../components/EstimateStandard';
 import { QuotationManagement } from './QuotationManagement';
 import type { EstimateRecovery, EstimateSnapshot } from '../data/estimateDraft';
@@ -13,6 +15,7 @@ import {
   useState,
 } from 'react';
 import {
+  Link,
   useLocation,
   useNavigate,
   useParams,
@@ -72,7 +75,7 @@ export function useStructuredEnabled() {
   return enabled;
 }
 
-function useRead<T>(path?: string, attempt = 0) {
+function useRead<T>(path?: string, attempt = 0, fromPackage = false) {
   const [result, setResult] = useState<{
     path: string;
     attempt: number;
@@ -82,7 +85,10 @@ function useRead<T>(path?: string, attempt = 0) {
   useEffect(() => {
     if (!path) return;
     const abort = new AbortController();
-    void structuredRequest<T>(path, undefined, abort.signal)
+    const read = fromPackage
+      ? sampleRequest<T>(path, abort.signal)
+      : structuredRequest<T>(path, undefined, abort.signal);
+    void read
       .then((data) => {
         if (!abort.signal.aborted) setResult({ path, attempt, data });
       })
@@ -91,7 +97,7 @@ function useRead<T>(path?: string, attempt = 0) {
           setResult({ path, attempt, error: error.message });
       });
     return () => abort.abort();
-  }, [path, attempt]);
+  }, [path, attempt, fromPackage]);
   return result?.path === path && result?.attempt === attempt
     ? result
     : undefined;
@@ -172,7 +178,11 @@ function DeliverableOutline({ scope }: { scope: Scope }) {
             ([key, value]) => ' · ' + key + ' ' + value,
           )}
           {item.deliveryMethod && ' · ' + item.deliveryMethod}
-          <div>{dueText(item.deadline, scope.events, scope.deliverables)}</div>
+          {scope.showDeliveryTimelines && item.deadline && (
+            <div>
+              {dueText(item.deadline, scope.events, scope.deliverables)}
+            </div>
+          )}
           {item.dependencies && (
             <div>Client dependencies · {item.dependencies}</div>
           )}
@@ -226,9 +236,11 @@ const DraftSummary = memo(function DraftSummary({
         )}{' '}
         requirements · {scope.deliverables.length} deliverables
       </p>
-      <Outline scope={scope} />
-      <DeliverableOutline scope={scope} />
       <CommercialSummary scope={scope} totals={totals} />
+      <Section title="Coverage and deliverable summary">
+        <Outline scope={scope} />
+        <DeliverableOutline scope={scope} />
+      </Section>
       {!scope.milestones.length && (
         <p className="text-muted">Payment schedule to be agreed.</p>
       )}
@@ -238,6 +250,7 @@ const DraftSummary = memo(function DraftSummary({
 
 function EstimateForm({
   saved,
+  sample,
   expectedRevision,
   draftKey,
   resetDraft,
@@ -246,6 +259,7 @@ function EstimateForm({
   catalog,
 }: {
   saved?: Version;
+  sample?: { estimate: Estimate; source: { id: string; version: number } };
   expectedRevision?: number;
   draftKey: string;
   resetDraft: (reload?: boolean) => void;
@@ -253,6 +267,7 @@ function EstimateForm({
   defaults: Defaults;
   catalog: CatalogEntry[];
 }) {
+  const confirm = useConfirmation();
   const { data, role, refresh, estimateDrafts, draftOwner, verified } =
     useStudio();
   const [local] = useState(() => estimateDrafts.get(draftKey));
@@ -300,6 +315,7 @@ function EstimateForm({
   const [estimate, setEstimate] = useState<Estimate>(
     () =>
       recovered?.estimate ??
+      sample?.estimate ??
       (saved
         ? { ...saved.estimate, change: '' }
         : {
@@ -449,6 +465,7 @@ function EstimateForm({
           id: saved?.quoteId,
           revision: headRevision,
           basedOn: sourceVersion,
+          sourcePackage: sample?.source,
           clientId: useClient || undefined,
           leadId: saved ? undefined : lead?.id,
           client,
@@ -597,16 +614,19 @@ function EstimateForm({
             <Button
               type="button"
               className="btn"
-              onClick={() => {
-                if (
-                  window.confirm(
-                    'Discard edits in this tab and load the saved draft?',
-                  )
-                ) {
-                  estimateDrafts.delete(draftKey);
-                  resetDraft(true);
-                }
-              }}
+              onClick={() =>
+                confirm({
+                  ...discardConfirmation,
+                  title: 'Load the saved draft?',
+                  description:
+                    'This replaces unsaved edits in this tab with the saved draft.',
+                  confirmLabel: 'Load saved draft',
+                  onConfirm: () => {
+                    estimateDrafts.delete(draftKey);
+                    resetDraft(true);
+                  },
+                })
+              }
             >
               Load saved draft
             </Button>
@@ -639,9 +659,29 @@ function EstimateForm({
           </Action>
         </p>
       )}
+      <nav
+        className="structured-quick-nav estimate-view-navigation"
+        aria-label="Estimate sections"
+      >
+        <a className="btn" href="#structured-client">
+          Client
+        </a>
+        <a className="btn" href="#structured-coverage">
+          Events
+        </a>
+        <a className="btn" href="#structured-outputs">
+          Deliverables
+        </a>
+        <a className="btn" href="#structured-pricing">
+          Pricing
+        </a>
+        <a className="btn" href="#structured-review">
+          Review
+        </a>
+      </nav>
       <form
         aria-busy={busy}
-        className="structured-layout"
+        className="structured-layout structured-editor"
         onInvalidCapture={(event) => {
           let details = (event.target as HTMLElement).closest('details');
           while (details) {
@@ -655,66 +695,68 @@ function EstimateForm({
         }}
       >
         <fieldset disabled={busy} className="stack min-w-0">
-          <Section title="Client information" expanded>
-            {!saved && !lead && data.clients.length > 50 && (
+          <div id="structured-client">
+            <Section title="Client information" expanded>
+              {!saved && !lead && data.clients.length > 50 && (
+                <Text
+                  label="Find a client"
+                  value={clientSearch}
+                  change={setClientSearch}
+                />
+              )}
+              {!saved && !lead && (
+                <Choice
+                  label="Existing client"
+                  value={useClient}
+                  choices={[
+                    ['', 'New client'],
+                    ...matchingClients.map(
+                      (item) => [item.id, item.name] as const,
+                    ),
+                  ]}
+                  change={(id) => {
+                    setUseClient(id);
+                    const found = data.clients.find((item) => item.id === id);
+                    setClient({
+                      name: found?.name ?? '',
+                      phone: found?.phone ?? '',
+                      couple: found?.couple ?? '',
+                      address: found?.address ?? '',
+                    });
+                  }}
+                />
+              )}
+              <div className="structured-grid">
+                <Text
+                  label="Estimate title"
+                  value={estimate.title}
+                  change={(title) => patch({ title })}
+                  required
+                />
+                <Text
+                  label="Client name"
+                  value={client.name}
+                  change={(name) => setClient({ ...client, name })}
+                  required
+                />
+                <Text
+                  label="Client phone"
+                  value={client.phone}
+                  change={(phone) => setClient({ ...client, phone })}
+                />
+                <Text
+                  label="Couple or organization"
+                  value={client.couple}
+                  change={(couple) => setClient({ ...client, couple })}
+                />
+              </div>
               <Text
-                label="Find a client"
-                value={clientSearch}
-                change={setClientSearch}
+                label="Billing address"
+                value={client.address}
+                change={(address) => setClient({ ...client, address })}
               />
-            )}
-            {!saved && !lead && (
-              <Choice
-                label="Existing client"
-                value={useClient}
-                choices={[
-                  ['', 'New client'],
-                  ...matchingClients.map(
-                    (item) => [item.id, item.name] as const,
-                  ),
-                ]}
-                change={(id) => {
-                  setUseClient(id);
-                  const found = data.clients.find((item) => item.id === id);
-                  setClient({
-                    name: found?.name ?? '',
-                    phone: found?.phone ?? '',
-                    couple: found?.couple ?? '',
-                    address: found?.address ?? '',
-                  });
-                }}
-              />
-            )}
-            <div className="structured-grid">
-              <Text
-                label="Estimate title"
-                value={estimate.title}
-                change={(title) => patch({ title })}
-                required
-              />
-              <Text
-                label="Client name"
-                value={client.name}
-                change={(name) => setClient({ ...client, name })}
-                required
-              />
-              <Text
-                label="Client phone"
-                value={client.phone}
-                change={(phone) => setClient({ ...client, phone })}
-              />
-              <Text
-                label="Couple or organization"
-                value={client.couple}
-                change={(couple) => setClient({ ...client, couple })}
-              />
-            </div>
-            <Text
-              label="Billing address"
-              value={client.address}
-              change={(address) => setClient({ ...client, address })}
-            />
-          </Section>
+            </Section>
+          </div>
           <Section title="Package selection">
             <CatalogPicker
               label="Preview package defaults"
@@ -778,6 +820,7 @@ function EstimateForm({
           </Section>
           <DefaultsSummary initial={defaults} />
           <DraftScopeFields
+            authoring
             scope={estimate}
             approvedPaymentTerms={defaults.approvedPaymentTerms}
             set={patch}
@@ -794,8 +837,8 @@ function EstimateForm({
             />
           )}
         </fieldset>
-        <aside>
-          <Panel title="Draft Estimate Preview">
+        <aside className="structured-review" id="structured-review">
+          <Panel title="Review estimate">
             <div className="stack">
               <DraftSummary
                 scope={previewScope}
@@ -811,29 +854,29 @@ function EstimateForm({
                   {error}
                 </p>
               )}
-              <div className="structured-actions">
-                <Button
-                  type="button"
-                  className="btn"
-                  disabled={busy}
-                  onClick={(event) => {
-                    if (event.currentTarget.form?.reportValidity())
-                      void submit(false);
-                  }}
-                >
-                  Calculate estimate
-                </Button>
-                <Button type="submit" className="btn primary" disabled={busy}>
-                  {busy
-                    ? 'Working…'
-                    : saved
-                      ? 'Save structured revision'
-                      : 'Save structured estimate'}
-                </Button>
-              </div>
             </div>
           </Panel>
         </aside>
+        <div className="structured-actions structured-editor-footer">
+          <Button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={(event) => {
+              if (event.currentTarget.form?.reportValidity())
+                void submit(false);
+            }}
+          >
+            Calculate estimate
+          </Button>
+          <Button type="submit" className="btn primary" disabled={busy}>
+            {busy
+              ? 'Working…'
+              : saved
+                ? 'Save structured revision'
+                : 'Save structured estimate'}
+          </Button>
+        </div>
       </form>
     </>
   );
@@ -997,7 +1040,9 @@ function StaffPreview({
       <Heading
         title={scope.title}
         eyebrow={
-          (quote?.number || saved.number || 'Draft estimate') + ' · V' + saved.version
+          (quote?.number || saved.number || 'Draft estimate') +
+          ' · V' +
+          saved.version
         }
         actions={
           <div className="structured-actions">
@@ -1100,9 +1145,22 @@ export function StructuredEstimates() {
   const clientId = data.clients.find(
     (client) => client.id === params.get('client'),
   )?.id;
+  const packageId = !id ? params.get('package') : null;
+  const packageVersion = Number(params.get('packageVersion'));
+  const sample = useRead<{ estimate: Estimate }>(
+    packageId
+      ? '/' + encodeURIComponent(packageId) + '/' + packageVersion + '/source'
+      : undefined,
+    attempt,
+    true,
+  );
   const draftKey = id
     ? 'quote:' + id
-    : 'new:' + (leadId ?? '_') + ':' + (clientId ?? '_');
+    : 'new:' +
+      (leadId ?? '_') +
+      ':' +
+      (clientId ?? '_') +
+      (packageId ? ':' + packageId + '.' + packageVersion : '');
   const catalogQuery = new URLSearchParams({
     authoring: '1',
     ...(draftOwner && { draftOwner, draftScope: draftKey }),
@@ -1130,7 +1188,7 @@ export function StructuredEstimates() {
   const current = history[0]?.version;
   const saved = log?.data?.record;
   const quote = data.quotes.find((item) => item.id === id);
-  const problem = catalogue?.error || log?.error;
+  const problem = catalogue?.error || log?.error || sample?.error;
   if (problem)
     return (
       <Panel title="Structured estimate">
@@ -1147,7 +1205,7 @@ export function StructuredEstimates() {
         <Action to="/estimates">All estimates</Action>
       </Panel>
     );
-  if (edit && catalogue?.data && (!id || saved))
+  if (edit && catalogue?.data && (!id || saved) && (!packageId || sample?.data))
     return (
       <EstimateForm
         key={draftKey + ':' + reset}
@@ -1159,6 +1217,14 @@ export function StructuredEstimates() {
         defaults={catalogue.data.defaults}
         recovery={catalogue.data.recovery}
         saved={saved}
+        sample={
+          packageId && sample?.data
+            ? {
+                ...sample.data,
+                source: { id: packageId, version: packageVersion },
+              }
+            : undefined
+        }
         expectedRevision={current}
         catalog={catalogue.data.items}
       />
@@ -1166,6 +1232,21 @@ export function StructuredEstimates() {
   if (!edit && saved)
     return (
       <div className="stack">
+        {saved.sourcePackage && (
+          <p className="text-muted">
+            Source package{' '}
+            <Link
+              to={
+                '/estimates/packages?id=' +
+                saved.sourcePackage.id +
+                '&version=' +
+                saved.sourcePackage.version
+              }
+            >
+              version {saved.sourcePackage.version}
+            </Link>
+          </p>
+        )}
         <StaffPreview
           saved={saved}
           quote={quote}

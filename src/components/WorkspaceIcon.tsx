@@ -35,6 +35,7 @@ const paths = {
   photos: 'M4 4h16v16H4z M4 16l5-5 4 4 3-3 4 4 M15 8h.01',
   website: 'M4 5h16v14H4z M4 9h16 M7 7h.01 M10 7h.01',
   arrow: 'M5 12h14 M13 6l6 6-6 6',
+  share: 'M8 11l8-5 M8 13l8 5 M8 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M22 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M22 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   external: 'M7 17L17 7 M7 7h10v10',
   success: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M8 12l3 3 5-6',
   check: 'M5 12l4 4L19 6',
@@ -46,6 +47,7 @@ const paths = {
   download: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5 M12 15V3',
   save: 'M5 3h12l4 4v14H3V3z M7 3v6h10V3 M7 21v-7h10v7',
   menu: 'M4 6h16 M4 12h16 M4 18h16',
+  more: 'M5 12h1 M11.5 12h1 M18 12h1',
   failure: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 7v6 M12 16v.1',
   logout: 'M10 4H4v16h6 M9 12h12 M17 8l4 4-4 4',
   auth: 'M10 5V3h10v18H10v-2 M3 12h12 M11 8l4 4-4 4',
@@ -61,6 +63,7 @@ const paths = {
 export type WorkspaceIconName = keyof typeof paths;
 
 export function iconForLabel(label?: string): WorkspaceIconName | undefined {
+  if (label === 'Share Package') return 'share';
   const value = label?.toLowerCase() ?? '';
   if (/^est[-–]?\d/.test(value.trim())) return 'estimate';
   if (/start time|end time|time|duration/.test(value)) return 'clock';

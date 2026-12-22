@@ -7,13 +7,7 @@ import { portfolioUrl } from './SignIn';
 import { Link } from 'react-router-dom';
 import { Action, Heading } from '../components/ui';
 import { useStudio } from '../data/store';
-import {
-  allShoots,
-  dateLabel,
-  money,
-  outstanding,
-  today,
-} from '../data/model';
+import { allShoots, dateLabel, money, outstanding, today } from '../data/model';
 
 export function Dashboard() {
   const { data, role } = useStudio();
@@ -99,8 +93,6 @@ export function Dashboard() {
           Open public website
         </a>
       </nav>
-      {role === 'owner' && <DashboardFinance />}
-      <Operations />
       <section className="crm-metrics" aria-label="Business metrics">
         {metrics.map(({ title, value, icon, to }) => (
           <Link to={to} key={title} className={'crm-metric crm-metric-' + icon}>
@@ -115,6 +107,8 @@ export function Dashboard() {
           </Link>
         ))}
       </section>
+      {role === 'owner' && <DashboardFinance />}
+      <Operations />
       <div className="crm-work">
         <section className="crm-priority" aria-labelledby="crm-follow-ups">
           <header>

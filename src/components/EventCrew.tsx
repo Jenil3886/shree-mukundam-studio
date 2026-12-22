@@ -81,12 +81,14 @@ export function EventCrew({
   onChange,
   submitted,
   compact = false,
+  packageCoverage = false,
 }: {
   event: Shoot;
   index: number;
   onChange: (rows: CrewRequirement[]) => void;
   submitted: boolean;
   compact?: boolean;
+  packageCoverage?: boolean;
 }) {
   const rows = event.crewRequirements ?? [];
   const customs = rows.filter((r) => r.code === 'custom');
@@ -117,9 +119,9 @@ export function EventCrew({
   return (
     <section className="event-crew" aria-label={prefix + 'Crew Requirements'}>
       <div className="flex items-baseline gap-2">
-        <h3>Crew Requirements</h3>
+        <h3>{packageCoverage ? 'Photography team' : 'Crew Requirements'}</h3>
         <span className="text-xs tabular-nums text-muted" aria-live="polite">
-          {total} required
+          {total} {packageCoverage ? 'selected' : 'required'}
         </span>
       </div>
       {compact && !!available.length && (
@@ -210,8 +212,8 @@ export function EventCrew({
         <p role="status" className="text-xs text-muted">
           {!!missing.length && (
             <>
-              No matching crew selected for {missing.join(', ')}. You can still
-              save this estimate.
+              No matching crew selected for {missing.join(', ')}.
+              {!packageCoverage && ' You can still save this estimate.'}
             </>
           )}
         </p>

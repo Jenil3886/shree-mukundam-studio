@@ -1,3 +1,4 @@
+import ConfirmationProvider from './components/ConfirmationProvider';
 import { useAccountGuard } from './data/account';
 import { UpdateStudio } from './pwa';
 import PasswordConfirmation from './components/PasswordConfirmation';
@@ -103,6 +104,7 @@ const StructuredEstimates = lazy(() =>
     default: m.StructuredEstimates,
   })),
 );
+const SamplePackages = lazy(() => import('./pages/SamplePackages'));
 const BookingDetails = lazy(() => import('./pages/Booking'));
 const Media = lazy(() => import('./pages/Media'));
 const Documents = lazy(() => import('./pages/Documents'));
@@ -111,9 +113,15 @@ const TeamAccess = lazy(() => import('./pages/TeamAccess'));
 
 function RouteLoading() {
   return (
-    <p className="studio-route-loading" role="status">
-      Loading this page…
-    </p>
+    <div className="studio-route-loading" role="status">
+      <span className="sr-only">Loading this page…</span>
+      <div className="studio-skeleton-title" aria-hidden="true" />
+      <div className="studio-skeleton-panel" aria-hidden="true">
+        <div />
+        <div />
+        <div />
+      </div>
+    </div>
   );
 }
 
@@ -159,6 +167,7 @@ const screens = [
   { path: '/bookings', title: 'Bookings & Documents', Page: Bookings },
   { path: '/bookings/:id', title: 'Booking Details', Page: BookingDetails },
   { path: '/estimates', title: 'Estimates', Page: Estimates },
+  { path: '/estimates/packages', title: 'Packages', Page: SamplePackages },
   {
     path: '/estimates/structured/new',
     title: 'Structured Estimate',
@@ -655,6 +664,14 @@ function ProtectedStudio({
 }
 
 export default function App() {
+  return (
+    <ConfirmationProvider>
+      <StudioApp />
+    </ConfirmationProvider>
+  );
+}
+
+function StudioApp() {
   const location = useLocation();
   const navigate = useNavigate();
   const accessPath = location.pathname.replace(/\/$/, '');

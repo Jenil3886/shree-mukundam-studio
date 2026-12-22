@@ -1,3 +1,5 @@
+import ConfirmationDialog from './ConfirmationDialog';
+import { discardConfirmation } from '../data/confirmation';
 import WorkspaceIcon, { iconForAction, iconForLabel } from './WorkspaceIcon';
 import { snapshotFields, useBackdropDismiss } from './controls/overlay';
 import { Button } from './controls/Fields';
@@ -41,10 +43,11 @@ export function Heading({
         <div>
           {eyebrow && <p className="eyebrow mb-1">{eyebrow}</p>}
           <h1 className="studio-icon-heading">
-            <SemanticIcon
-              label={title + ' ' + (eyebrow ?? '')}
-              className="h-5 w-5 shrink-0 text-muted"
-            />
+            {iconForLabel(title) && (
+              <span className="page-heading-icon">
+                <SemanticIcon label={title} className="size-4" />
+              </span>
+            )}
             {title}
           </h1>
         </div>
@@ -87,15 +90,10 @@ export function Panel({
   return (
     <section id={id} className={'panel stack ' + className}>
       {(title || action) && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {title && (
-            <h2 className="studio-icon-heading">
-              <SemanticIcon label={title} className="h-[18px] w-[18px] shrink-0 text-muted" />
-              {title}
-            </h2>
-          )}
+        <header className="studio-panel-header">
+          {title && <h2>{title}</h2>}
           {action}
-        </div>
+        </header>
       )}
       {children}
     </section>
@@ -119,12 +117,10 @@ export function FormField({
 }) {
   const generated = useId();
   const id = children.props.id ?? generated;
-  const icon = iconForLabel(label);
   return (
-    <div className="grid gap-1 text-sm font-medium">
+    <div className="studio-field grid gap-1 text-sm font-medium">
       <div className="flex items-baseline">
         <label htmlFor={id} className="field-label-with-icon">
-          {icon && <WorkspaceIcon name={icon} className="h-3.5 w-3.5 shrink-0 text-muted" />}
           {label}
         </label>
         {children.props.required && (
@@ -204,12 +200,14 @@ export function Rows({
 
   return rows.length ? (
     <div className="record-list overflow-x-auto">
-      <table className="w-full border-collapse text-left">
-        <thead className="hidden bg-surface-muted text-xs md:table-header-group">
-          <tr>
+      <table className="w-full border-collapse text-left" role="table">
+        <thead className="hidden text-xs md:table-header-group" role="rowgroup">
+          <tr role="row">
             {head.map((h) => (
               <th
                 key={h}
+                role="columnheader"
+                scope="col"
                 className={'px-3 py-3 ' + (numeric(h) ? 'md:text-right' : '')}
               >
                 {h}
@@ -217,15 +215,26 @@ export function Rows({
             ))}
           </tr>
         </thead>
-        <tbody className="grid gap-3 md:table-row-group">
+        <tbody className="grid gap-3 md:table-row-group" role="rowgroup">
           {rows.map((row, i) => (
             <tr
               key={i}
+              role="row"
               className="grid gap-1 rounded-sm border border-line p-3 md:table-row md:border-x-0 md:border-t-0"
             >
               {row.map((cell, j) => (
                 <td
                   key={j}
+                  role="cell"
+                  data-record-column={
+                    j === 0
+                      ? 'primary'
+                      : numeric(head[j])
+                        ? 'numeric'
+                        : head[j] === 'Status'
+                          ? 'status'
+                          : undefined
+                  }
                   className={
                     'md:px-3 md:py-3 ' +
                     (numeric(head[j]) ? 'tabular-nums md:text-right' : '')
@@ -291,56 +300,6 @@ export function DialogActions({
   );
 }
 
-function DiscardChanges({
-  keep,
-  discard,
-}: {
-  keep: () => void;
-  discard: () => void;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const backdrop = useBackdropDismiss(keep);
-  useLayoutEffect(() => {
-    const dialog = ref.current;
-    dialog?.showModal();
-    dialog?.querySelector('button')?.focus();
-    return () => dialog?.close();
-  }, []);
-
-  return (
-    <dialog
-      ref={ref}
-      aria-label="Discard changes?"
-      className="studio-dialog studio-dialog-small"
-      {...backdrop}
-      onCancel={(event) => {
-        event.preventDefault();
-        keep();
-      }}
-    >
-      <div className="dialog-header">
-        <h2>Discard changes?</h2>
-      </div>
-      <p className="dialog-description">Your edits haven’t been saved.</p>
-      <div className="dialog-actions">
-        <Button type="button" onClick={keep}>
-          Keep editing
-        </Button>
-        <Button
-          type="button"
-          className="btn primary"
-          onClick={() => {
-            ref.current?.close();
-            discard();
-          }}
-        >
-          Discard
-        </Button>
-      </div>
-    </dialog>
-  );
-}
-
 export function Dialog({
   title,
   subtitle,
@@ -349,6 +308,7 @@ export function Dialog({
   size = 'short',
   busy = false,
   busyLabel = 'Saving…',
+  dirty,
 }: {
   title: string;
   subtitle?: string;
@@ -357,6 +317,7 @@ export function Dialog({
   size?: 'short' | 'default' | 'wide';
   busy?: boolean;
   busyLabel?: string;
+  dirty?: boolean;
 }) {
   const studio = useStudioFeedback();
   const saving = busy || Boolean(studio?.saving);
@@ -398,7 +359,7 @@ export function Dialog({
     const dialog = ref.current;
     if (!dialog || saving || confirm || dialog.querySelector(':popover-open'))
       return;
-    if (snapshotFields(dialog) !== initial.current) setConfirm(true);
+    if (dirty ?? snapshotFields(dialog) !== initial.current) setConfirm(true);
     else finish();
   }
 
@@ -472,13 +433,18 @@ export function Dialog({
         </DismissDialog.Provider>
       </dialog>
       {confirm && (
-        <DiscardChanges
-          keep={() => {
+        <ConfirmationDialog
+          onClose={() => {
             setConfirm(false);
             const focus = lastFocused.current;
             requestAnimationFrame(() => focus?.focus({ preventScroll: true }));
           }}
-          discard={finish}
+          options={{
+            ...discardConfirmation,
+            title: 'Discard changes?',
+            confirmLabel: 'Discard',
+            onConfirm: finish,
+          }}
         />
       )}
     </>

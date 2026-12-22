@@ -16,6 +16,7 @@ type PopupProps = Pick<
   children: (close: () => void) => ReactNode;
   kind?: 'dialog' | 'listbox';
   className?: string;
+  align?: 'start' | 'end';
   onOpen?: () => void;
 };
 
@@ -25,6 +26,7 @@ export function Popup({
   onOpen,
   kind = 'dialog',
   className = '',
+  align = 'start',
   ...button
 }: PopupProps) {
   const uid = useId();
@@ -68,8 +70,9 @@ export function Popup({
         Math.max(0, Math.min(Math.max(80, room), bottom - top - 16)) + 'px';
       const width = element.getBoundingClientRect().width;
       const height = element.getBoundingClientRect().height;
+      const alignedLeft = align === 'end' ? rect.right - width : rect.left;
       element.style.left =
-        Math.max(left + 8, Math.min(rect.left, right - width - 8)) + 'px';
+        Math.max(left + 8, Math.min(alignedLeft, right - width - 8)) + 'px';
       element.style.top =
         Math.max(
           top + 8,
@@ -118,7 +121,7 @@ export function Popup({
       window.visualViewport?.removeEventListener('scroll', position);
       if (element.matches(':popover-open')) element.hidePopover();
     };
-  }, [open]);
+  }, [align, open]);
 
   function close() {
     setOpen(false);
