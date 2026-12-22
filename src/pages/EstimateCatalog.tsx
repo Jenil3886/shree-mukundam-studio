@@ -1,6 +1,11 @@
 import './structured-estimate.css';
 import { PhotoPicker, ProposalFields } from '../components/ProposalFields';
-import { emptyProposal, presets } from '../data/structuredEstimate';
+import {
+  emptyProposal,
+  presets,
+  galleryService,
+  isGalleryService,
+} from '../data/structuredEstimate';
 import { useEffect, useState } from 'react';
 import { Button } from '../components/controls/Fields';
 import { Panel } from '../components/ui';
@@ -70,8 +75,10 @@ export function CatalogEditor({
   kind,
   catalog,
   onSaved,
+  galleryStarter = false,
   rateCard = false,
 }: {
+  galleryStarter?: boolean;
   rateCard?: boolean;
   entry?: CatalogEntry;
   kind: Kind;
@@ -83,7 +90,21 @@ export function CatalogEditor({
       entry?.value ??
         (rateCard
           ? { ...blank('service'), includeByDefault: true, onRequest: true }
-          : blank(kind)),
+          : galleryStarter
+            ? {
+                ...blank('deliverable'),
+                kind: 'deliverable',
+                fields: [],
+                name: galleryService,
+                category: 'gallery',
+                availability: 'coming-soon',
+                defaults: {
+                  ...emptyOutput(),
+                  unit: 'gallery',
+                  deliveryMethod: 'Photo gallery',
+                },
+              }
+            : blank(kind)),
     ),
   );
   const [cost, setCost] = useState<string | undefined>(
@@ -91,6 +112,31 @@ export function CatalogEditor({
   );
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [timelineApproval, setTimelineApproval] = useState<Catalog>();
+  const [privacyReference, setPrivacyReference] = useState('');
+  const [operational, setOperational] = useState<Catalog>();
+  const gallery = isGalleryService(item.name);
+  const availability =
+    item.availability ?? (gallery ? 'coming-soon' : 'available');
+  const privacyRequired =
+    gallery &&
+    availability === 'available' &&
+    !item.archived &&
+    !(
+      entry?.privacyApproved &&
+      JSON.stringify(entry.value) === JSON.stringify(item)
+    );
+  const [attested, setAttested] = useState<Catalog>();
+  const eligibleCapability =
+    item.kind === 'deliverable' &&
+    !item.archived &&
+    !/face[ -]*recognition|facial recognition|biometric|client consent|privacy|publication|publish(?:ing)?|posting|(?:instagram|social media)[ -]*(?:story|stories|post)\b/i.test(
+      JSON.stringify(item),
+    );
+  const originalCapability =
+    entry?.capabilityApproved &&
+    eligibleCapability &&
+    JSON.stringify(entry.value) === JSON.stringify(item);
   const withKey = useWriteKey();
   useEffect(() => {
     if (rateCard || !entry || kind !== 'service') return;
@@ -136,7 +182,15 @@ export function CatalogEditor({
           id: entry?.id,
           revision: entry?.revision ?? 0,
           value: item,
+          ...(timelineApproval === item && { approveTimeline: true }),
+          ...(privacyRequired &&
+            operational === item && {
+              privacyReference,
+              confirmOperation: true,
+            }),
           costReference: item.kind === 'service' ? cost : undefined,
+          ...(eligibleCapability &&
+            attested === item && { approveCapability: true }),
         }),
       );
       onSaved();
@@ -179,6 +233,41 @@ export function CatalogEditor({
             />
           )}
         </div>
+        {(item.kind === 'deliverable' || item.kind === 'service') &&
+          !item.archived && (
+            <Choice
+              label="Service availability"
+              value={availability}
+              choices={[
+                ['available', 'Available'],
+                ['coming-soon', 'Coming Soon'],
+                ['disabled', 'Disabled'],
+              ]}
+              change={(availability) => setItem({ ...item, availability })}
+            />
+          )}
+        {privacyRequired && (
+          <>
+            <label>
+              <input
+                required
+                type="checkbox"
+                checked={operational === item}
+                onChange={(event) =>
+                  setOperational(event.target.checked ? item : undefined)
+                }
+              />{' '}
+              I verified gallery operation and privacy safeguards. Client
+              consent is still required.
+            </label>
+            <Text
+              label="Privacy review reference (private)"
+              value={privacyReference}
+              required
+              change={setPrivacyReference}
+            />
+          </>
+        )}
         {!rateCard && (
           <Text
             label="Catalogue description"
@@ -658,21 +747,83 @@ export function CatalogEditor({
                       })
                     }
                   />
-                  <DateField
-                    label="Fixed delivery date default"
-                    value={item.defaults.deadline?.date ?? ''}
-                    change={(date) =>
+                  <Choice
+                    label="Standard delivery timeline"
+                    value={item.defaults.deadline?.anchor ?? ''}
+                    choices={[
+                      ['', 'Agree per package'],
+                      ['event-end', 'After the last event'],
+                      ['selections', 'After photo selection'],
+                      ['approval', 'After client approval'],
+                      ['fixed', 'Specific date'],
+                    ]}
+                    change={(anchor) =>
                       setItem({
                         ...item,
                         defaults: {
                           ...item.defaults,
-                          deadline: date
-                            ? { anchor: 'fixed', date }
-                            : undefined,
+                          deadline: anchor ? { anchor } : undefined,
                         },
                       })
                     }
                   />
+                  {item.defaults.deadline?.anchor === 'fixed' ? (
+                    <DateField
+                      label="Fixed delivery date default"
+                      required
+                      value={item.defaults.deadline.date ?? ''}
+                      change={(date) =>
+                        setItem({
+                          ...item,
+                          defaults: {
+                            ...item.defaults,
+                            deadline: { anchor: 'fixed', date },
+                          },
+                        })
+                      }
+                    />
+                  ) : (
+                    item.defaults.deadline && (
+                      <>
+                        <Num
+                          label="Delivery within (days)"
+                          min={0}
+                          max={365}
+                          value={item.defaults.deadline.days}
+                          change={(days) =>
+                            setItem({
+                              ...item,
+                              defaults: {
+                                ...item.defaults,
+                                deadline: { ...item.defaults.deadline!, days },
+                              },
+                            })
+                          }
+                        />
+                        {entry?.timelineApproved &&
+                        entry.value.kind === 'deliverable' &&
+                        entry.value.name === item.name &&
+                        JSON.stringify(entry.value.defaults.deadline) ===
+                          JSON.stringify(item.defaults.deadline) ? (
+                          <p>Approved delivery timeline</p>
+                        ) : (
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={timelineApproval === item}
+                              onChange={(event) =>
+                                setTimelineApproval(
+                                  event.target.checked ? item : undefined,
+                                )
+                              }
+                            />{' '}
+                            Approve this delivery timeline for packages and
+                            estimates
+                          </label>
+                        )}
+                      </>
+                    )
+                  )}
                 </Section>
               )}
             </>
@@ -710,6 +861,22 @@ export function CatalogEditor({
             catalog={catalog}
           />
         )}
+        {eligibleCapability &&
+          (originalCapability ? (
+            <p className="text-sm text-muted">Approved for use in packages.</p>
+          ) : (
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={attested === item}
+                onChange={(event) =>
+                  setAttested(event.target.checked ? item : undefined)
+                }
+              />
+              I confirm Studio can deliver this service as described in
+              packages.
+            </label>
+          ))}
         {error && (
           <p className="text-danger" role="alert">
             {error}
@@ -780,6 +947,15 @@ export function EstimateCatalog({ initial = 'service' }: { initial?: Kind }) {
               value={selection}
               choices={[
                 ['', 'Create a new record'],
+                ...(kind === 'deliverable' &&
+                !catalog.some((row) => isGalleryService(row.value.name))
+                  ? [
+                      [
+                        'gallery-starter',
+                        galleryService + ' · Coming Soon',
+                      ] as const,
+                    ]
+                  : []),
                 ...catalog
                   .filter(
                     (item) =>
@@ -796,7 +972,15 @@ export function EstimateCatalog({ initial = 'service' }: { initial?: Kind }) {
                         item.value.name +
                           ' · V' +
                           item.revision +
-                          (item.value.archived ? ' · Archived' : ''),
+                          (item.value.archived ? ' · Archived' : '') +
+                          (item.value.availability === 'disabled'
+                            ? ' · Disabled'
+                            : item.value.availability === 'coming-soon' ||
+                                (isGalleryService(item.value.name) &&
+                                  !item.privacyApproved)
+                              ? ' · Coming Soon'
+                              : '') +
+                          (item.capabilityApproved ? ' · Approved' : ''),
                       ] as const,
                   ),
               ]}
@@ -807,6 +991,7 @@ export function EstimateCatalog({ initial = 'service' }: { initial?: Kind }) {
             />
             <CatalogEditor
               key={kind + ':' + selection + ':' + generation}
+              galleryStarter={selection === 'gallery-starter'}
               entry={entry}
               kind={kind}
               catalog={catalog}

@@ -1,3 +1,5 @@
+import { useAccount } from '../data/account';
+import { useConfirmation } from '../data/confirmation';
 import { BookingOperations } from './BookingOperations';
 import { eventTimingError } from '../data/timeInput';
 import { ProjectProfit } from './Reports';
@@ -50,14 +52,17 @@ import {
 type Change = 'Reschedule' | 'Revise Coverage' | 'Cancel Booking';
 function ChangeDialog({
   booking,
+  clientName,
   change,
   onClose,
 }: {
   booking: Booking;
+  clientName: string;
   change: Change;
   onClose: () => void;
 }) {
-  const { run } = useStudio();
+  const { run, saving } = useStudio();
+  const { notify } = useAccount();
   const [eventId, setEventId] = useState(booking.events[0]?.id ?? '');
   const original = booking.events.find((e) => e.id === eventId);
   const [draft, setDraft] = useState<Partial<Shoot>>({});
@@ -72,6 +77,12 @@ function ChangeDialog({
     <Dialog
       size={change === 'Reschedule' ? 'wide' : 'default'}
       title={change}
+      subtitle={clientName}
+      busyLabel={
+        change === 'Cancel Booking'
+          ? 'Cancelling booking…'
+          : 'Saving booking change…'
+      }
       onClose={onClose}
     >
       <form
@@ -104,8 +115,16 @@ function ChangeDialog({
               change: payload,
               reason,
             })
-          )
+          ) {
+            notify({
+              kind: 'success',
+              text:
+                change === 'Cancel Booking'
+                  ? 'Booking cancelled.'
+                  : 'Booking updated.',
+            });
             onClose();
+          }
         }}
       >
         {change !== 'Cancel Booking' && original && updated && (
@@ -268,9 +287,17 @@ function ChangeDialog({
               (change !== 'Revise Coverage' &&
                 (preview.loading || !!preview.error))
             }
-            className="btn primary"
+            className={
+              change === 'Cancel Booking'
+                ? 'btn security-danger'
+                : 'btn primary'
+            }
           >
-            Confirm Change
+            {saving
+              ? 'Saving…'
+              : change === 'Cancel Booking'
+                ? 'Cancel booking'
+                : 'Confirm Change'}
           </Button>
         </DialogActions>
       </form>
@@ -278,6 +305,8 @@ function ChangeDialog({
   );
 }
 export default function BookingDetails() {
+  const confirm = useConfirmation();
+  const { notify } = useAccount();
   const { id } = useParams();
   const [params, setParams] = useSearchParams();
   const { data, run, role } = useStudio();
@@ -373,7 +402,12 @@ export default function BookingDetails() {
         <Metric
           title="Next event"
           value={nextEvent ? scheduleDateLabel(nextEvent) : 'No upcoming event'}
-          detail={nextEvent && [nextEvent.name, scheduleTimeLabel(nextEvent)].filter(Boolean).join(' · ')}
+          detail={
+            nextEvent &&
+            [nextEvent.name, scheduleTimeLabel(nextEvent)]
+              .filter(Boolean)
+              .join(' · ')
+          }
         />
         <Metric
           title={
@@ -512,7 +546,28 @@ export default function BookingDetails() {
             b.deliverables.every((d) => d.stage === 'Delivered') && (
               <Button
                 className="btn"
-                onClick={() => void run({ type: 'booking.complete', id: b.id })}
+                onClick={() =>
+                  confirm({
+                    title: 'Mark booking complete?',
+                    description:
+                      'All deliverables are marked delivered. This action changes the booking status to Completed.',
+                    confirmLabel: 'Complete booking',
+                    busyLabel: 'Completing booking…',
+                    icon: 'check',
+                    details: [
+                      { label: 'Client', value: client.name },
+                      { label: 'Deliverables', value: b.deliverables.length },
+                    ],
+                    onConfirm: async () => {
+                      if (await run({ type: 'booking.complete', id: b.id }))
+                        notify({ kind: 'success', text: 'Booking completed.' });
+                      else
+                        throw new Error(
+                          'The booking could not be completed. Check the booking status and try again.',
+                        );
+                    },
+                  })
+                }
               >
                 Mark Booking Completed
               </Button>
@@ -681,6 +736,7 @@ export default function BookingDetails() {
       {change && (
         <ChangeDialog
           booking={b}
+          clientName={client.name}
           change={change}
           onClose={() => setChange(undefined)}
         />

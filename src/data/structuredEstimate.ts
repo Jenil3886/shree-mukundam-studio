@@ -126,6 +126,8 @@ export type OutputFields = {
 };
 export type Delivery = Named &
   OutputFields & {
+    timelineOverride?: boolean;
+    deliveryOverride?: boolean;
     coverageMode?: 'all' | 'combined' | 'selected';
     eventIds?: string[];
     eventId?: string;
@@ -160,6 +162,8 @@ export type Clause = {
 };
 export type Adjustment = { mode: 'fixed' | 'percentage'; value: number };
 export type Scope = {
+  showDeliveryTimelines?: boolean;
+  deliveryNotes?: string;
   proposal?: Proposal;
   events: Event[];
   deliverables: Delivery[];
@@ -175,6 +179,7 @@ export type Scope = {
 };
 export type Estimate = Scope & { title: string; change: string };
 export type CatalogMeta = {
+  availability?: 'available' | 'coming-soon' | 'disabled';
   name: string;
   category: string;
   description: string;
@@ -216,7 +221,12 @@ export type Kind = keyof Catalogs;
 export type Catalog = {
   [K in Kind]: CatalogMeta & { kind: K } & Catalogs[K];
 }[Kind];
-export type CatalogEntry = Ref & { value: Catalog };
+export type CatalogEntry = Ref & {
+  value: Catalog;
+  capabilityApproved?: boolean;
+  timelineApproved?: boolean;
+  privacyApproved?: boolean;
+};
 export type Cost = Named & {
   category: (typeof costKinds)[number];
   amountPaise: number | null;
@@ -230,6 +240,7 @@ export type Totals = {
   totalPaise: number;
 };
 export type Version = {
+  sourcePackage?: { id: string; version: number };
   quoteId: string;
   version: number;
   number?: string;
@@ -286,7 +297,9 @@ export const emptyOutput = (): OutputFields => ({
   dependencies: '',
   notes: '',
 });
-export function defaultMilestones(terms: DefaultPaymentTerm[] = []): Milestone[] {
+export function defaultMilestones(
+  terms: DefaultPaymentTerm[] = [],
+): Milestone[] {
   return terms.map(({ name, value, paymentTrigger }) => ({
     id: uid(),
     name,
@@ -388,4 +401,20 @@ export function suggestedFields(
     default:
       return [...specKeys];
   }
+}
+
+export const galleryService = 'AI Face Recognition Photo Gallery';
+export const isGalleryService = (name: string) =>
+  /(?:face|facial)[\s-]*recognition|biometric/i.test(name);
+export function availableService(entry: CatalogEntry) {
+  return (
+    !entry.value.archived &&
+    (!entry.value.availability || entry.value.availability === 'available') &&
+    (!isGalleryService(entry.value.name) || entry.privacyApproved)
+  );
+}
+export function catalogueDeadline(entry?: CatalogEntry) {
+  if (entry?.value.kind !== 'deliverable') return undefined;
+  const deadline = entry.value.defaults.deadline;
+  return entry.timelineApproved ? deadline : undefined;
 }

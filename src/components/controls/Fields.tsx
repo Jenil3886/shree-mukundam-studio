@@ -92,7 +92,7 @@ export function Tabs({
 }) {
   return (
     <div
-      className={'actions ' + className}
+      className={'actions studio-segmented ' + className}
       role="group"
       aria-label={label}
       onKeyDown={(event) => {

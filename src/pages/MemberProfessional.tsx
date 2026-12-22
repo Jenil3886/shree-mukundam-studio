@@ -1,3 +1,5 @@
+import { useAccount } from '../data/account';
+import { useConfirmation } from '../data/confirmation';
 import { useId, useRef, useState } from 'react';
 import { Popup } from '../components/controls/Popup';
 import { studioRequest } from '../data/api';
@@ -37,6 +39,8 @@ function Picker({
   busy: boolean;
   disabled: boolean;
 }) {
+  const confirm = useConfirmation();
+  const { notify } = useAccount();
   const id = useId();
   const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
@@ -67,9 +71,9 @@ function Picker({
       fail('');
     }
   }
-  async function submit(close: () => void, existing?: Entry) {
+  async function submit(close: () => void) {
     if (busy) return;
-    if (!existing && (!clean(query) || duplicate)) {
+    if (!clean(query) || duplicate) {
       fail(
         !duplicate
           ? 'Enter a name in the search field.'
@@ -81,11 +85,9 @@ function Picker({
       return;
     }
     try {
-      await mutate(existing || { kind, label: clean(query) }, !!existing);
-      if (!existing) {
-        reset();
-        close();
-      } else fail('');
+      await mutate({ kind, label: clean(query) }, false);
+      reset();
+      close();
     } catch (e) {
       fail(e instanceof Error ? e.message : 'Could not update the catalogue.');
     }
@@ -184,7 +186,31 @@ function Picker({
                         aria-label={
                           (o.archived ? 'Restore ' : 'Archive ') + o.label
                         }
-                        onClick={() => submit(close, o)}
+                        onClick={() =>
+                          confirm({
+                            title: o.archived
+                              ? 'Restore catalogue option?'
+                              : 'Archive catalogue option?',
+                            description: o.archived
+                              ? 'Make this option available for future selections.'
+                              : 'Remove this option from future selections. Existing team profiles retain their saved values.',
+                            details: [{ label, value: o.label }],
+                            danger: !o.archived,
+                            confirmLabel: o.archived
+                              ? 'Restore option'
+                              : 'Archive option',
+                            onConfirm: async () => {
+                              await mutate(o, true);
+                              fail('');
+                              notify({
+                                kind: 'success',
+                                text: o.archived
+                                  ? 'Catalogue option restored.'
+                                  : 'Catalogue option archived.',
+                              });
+                            },
+                          })
+                        }
                       >
                         {o.archived ? 'Restore' : 'Archive'}
                       </button>

@@ -8,6 +8,7 @@ const base =
   configuredBase === 'http://localhost:3001/api'
     ? '/api'
     : configuredBase;
+export const apiUrl = (path: string) => base + path;
 export const sessionChangeKey = 'shree-session-change';
 export const sessionCheckEvent = 'shree-session-check';
 

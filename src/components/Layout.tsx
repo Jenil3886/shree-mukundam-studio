@@ -1,7 +1,7 @@
 import type { SavedIdentity } from '../data/account';
 import {
   AccountContext,
-  canLeaveAccount,
+  useLeaveAccount,
   type SettingsNotice,
   type LeaveHandler,
 } from '../data/account';
@@ -197,6 +197,8 @@ export default function Layout({
     return () => window.clearTimeout(timer);
   }, [notice]);
   const [pending] = useState(() => new Set<() => boolean>());
+  const leaveAccount = useLeaveAccount(pending);
+  const resumingLink = useRef(false);
   const [appearance, updateAppearance] = useState(currentAppearance);
   useEffect(() => {
     const sync = (event: StorageEvent) => {
@@ -269,18 +271,34 @@ export default function Layout({
       <div
         className="studio-shell"
         onClickCapture={(event) => {
+          const link =
+            event.target instanceof Element
+              ? event.target.closest<HTMLAnchorElement>(
+                  'a[href$="/profile"], a[href$="/settings"], a[href*="/settings/"], a[href$="?switch=1"]',
+                )
+              : null;
           if (
-            event.target instanceof Element &&
-            event.target.closest(
-              'a[href$="/profile"], a[href$="/settings"], a[href*="/settings/"], a[href$="?switch=1"]',
-            ) &&
-            // This link checkpoints the estimate and keeps the same authenticated workspace.
-            !event.target.closest('a[data-estimate-setup]') &&
-            !canLeaveAccount(pending)
-          ) {
-            event.preventDefault();
-            event.stopPropagation();
-          }
+            !link ||
+            resumingLink.current ||
+            link.hasAttribute('data-estimate-setup') ||
+            event.button !== 0 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey ||
+            !Array.from(pending).some((check) => check())
+          )
+            return;
+          event.preventDefault();
+          event.stopPropagation();
+          leaveAccount(() => {
+            resumingLink.current = true;
+            try {
+              link.click();
+            } finally {
+              resumingLink.current = false;
+            }
+          });
         }}
       >
         {notice && (
@@ -330,39 +348,40 @@ export default function Layout({
             <div className="studio-mobile-brand">
               <StudioBrand home={home} />
             </div>
-            <div className="studio-breadcrumb">
+            <nav className="studio-breadcrumb" aria-label="Breadcrumb">
               <Link to={home}>Workspace</Link>
               <span aria-hidden="true">/</span>
-              <span>
-                {location.pathname === '/profile'
-                  ? 'My Profile'
-                  : (section?.label ?? 'Records')}
-              </span>
-              {section && section.links.length > 1 && (
-                <>
-                  <span aria-hidden="true">/</span>
-                  <span>
-                    {
-                      section.links.find(
+              {section &&
+                section.label !== 'Overview' &&
+                section.links.length > 1 && (
+                  <>
+                    <span>{section.label}</span>
+                    <span aria-hidden="true">/</span>
+                  </>
+                )}
+              <span aria-current="page">
+                {location.pathname.startsWith('/estimates/packages')
+                  ? 'Photography Packages'
+                  : location.pathname === '/profile'
+                    ? 'My Profile'
+                    : (section?.links.find(
                         ([, path]) =>
                           location.pathname === path ||
                           location.pathname.startsWith(path + '/'),
-                      )?.[0]
-                    }
-                  </span>
-                </>
-              )}
-            </div>
+                      )?.[0] ?? 'Settings')}
+              </span>
+            </nav>
             <div className="studio-header-actions">
               <a className="btn studio-site-link" href={portfolioUrl}>
                 View website <span aria-hidden="true">↗</span>
               </a>
               <ProfileMenu
                 onSignOut={() => {
-                  if (!canLeaveAccount(pending)) return;
-                  if (settingsLeaveRef.current)
-                    settingsLeaveRef.current(onSignOut);
-                  else onSignOut();
+                  leaveAccount(() => {
+                    if (settingsLeaveRef.current)
+                      settingsLeaveRef.current(onSignOut);
+                    else onSignOut();
+                  });
                 }}
               />
               <Button

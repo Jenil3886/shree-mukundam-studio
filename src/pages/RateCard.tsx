@@ -1,3 +1,5 @@
+import { useAccount } from '../data/account';
+import { discardConfirmation, useConfirmation } from '../data/confirmation';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Input } from '../components/controls/Fields';
 import { Dialog, DialogActions, Field } from '../components/ui';
@@ -222,7 +224,7 @@ export function RateCard({
     window.addEventListener('beforeunload', protect);
     return () => window.removeEventListener('beforeunload', protect);
   }, [dirty]);
-  const [remove, setRemove] = useState<ServiceEntry>();
+  const { notify } = useAccount();
   const [busy, setBusy] = useState(false);
   useAccountGuard(() => dirty || busy);
   const [error, setError] = useState('');
@@ -247,12 +249,42 @@ export function RateCard({
     group.push(row);
     groups.set(category, group);
   }
-  function cancelPrices() {
-    if (dirty && !window.confirm('Discard unsaved rate card changes?'))
-      return false;
-    setEdits(undefined);
-    setOriginal(undefined);
-    return true;
+  const confirm = useConfirmation();
+  function archiveService(entry: ServiceEntry) {
+    const requestId = uid();
+    confirm({
+      title: 'Archive service?',
+      description:
+        'Remove this service from the active rate card. It can be restored from the archive. Issued quotations keep their original rates.',
+      confirmLabel: 'Archive service',
+      busyLabel: 'Archiving service…',
+      danger: true,
+      details: [{ label: 'Service', value: entry.value.name }],
+      onConfirm: async () => {
+        await structuredRequest<Result>('defaults', {
+          requestId,
+          id: entry.id,
+          revision: entry.revision,
+          value: { ...entry.value, archived: true },
+        });
+        notify({ kind: 'success', text: 'Service archived.' });
+        onChanged();
+      },
+    });
+  }
+  function cancelPrices(after?: () => void) {
+    const discard = () => {
+      setEdits(undefined);
+      setOriginal(undefined);
+      after?.();
+    };
+    if (dirty)
+      confirm({
+        ...discardConfirmation,
+        title: 'Discard rate card changes?',
+        onConfirm: discard,
+      });
+    else discard();
   }
   async function savePrices(rows: Change[], text: string) {
     await structuredRequest<Result>('defaults/rate-card/prices', {
@@ -280,7 +312,6 @@ export function RateCard({
   function saved(text: string) {
     setEditor(undefined);
     setPreview(undefined);
-    setRemove(undefined);
     setMessage(text);
     onChanged();
   }
@@ -296,9 +327,7 @@ export function RateCard({
         </h3>
         <Button
           type="button"
-          onClick={() => {
-            if (cancelPrices()) onClose();
-          }}
+          onClick={() => cancelPrices(onClose)}
           disabled={busy}
         >
           Back to Estimate Defaults
@@ -309,7 +338,7 @@ export function RateCard({
         approval. They are excluded from the quotation total.
       </p>
       {message && <p role="status">{message}</p>}
-      {error && !preview && !remove && (
+      {error && !preview && (
         <p role="alert" className="text-danger">
           {error}
         </p>
@@ -350,7 +379,7 @@ export function RateCard({
                 >
                   {busy ? 'Saving…' : 'Save Changes'}
                 </Button>
-                <Button disabled={busy} onClick={cancelPrices}>
+                <Button disabled={busy} onClick={() => cancelPrices()}>
                   Cancel
                 </Button>
                 {dirty && (
@@ -435,9 +464,7 @@ export function RateCard({
                     })
                   }
                 >
-                  {busy && !preview && !remove
-                    ? 'Loading…'
-                    : 'Import Starter Rates'}
+                  {busy && !preview ? 'Loading…' : 'Import Starter Rates'}
                 </Button>
               </>
             )}
@@ -491,11 +518,11 @@ export function RateCard({
                         {!entry.value.archived && (
                           <Button
                             className="btn text-danger"
-                            aria-label={'Delete ' + entry.value.name}
+                            aria-label={'Archive ' + entry.value.name}
                             disabled={!!edits || busy}
-                            onClick={() => setRemove(entry)}
+                            onClick={() => archiveService(entry)}
                           >
-                            Delete
+                            Archive
                           </Button>
                         )}
                       </div>
@@ -641,43 +668,6 @@ export function RateCard({
               )}
             </div>
           )}
-        </Dialog>
-      )}
-      {remove && (
-        <Dialog
-          title="Delete Service"
-          busy={busy}
-          onClose={() => setRemove(undefined)}
-        >
-          <p>
-            Remove {remove.value.name} from the active catalogue? You can
-            restore it from the archive. Issued quotations keep their original
-            rates.
-          </p>
-          {error && (
-            <p role="alert" className="text-danger">
-              {error}
-            </p>
-          )}
-          <DialogActions>
-            <Button
-              className="btn text-danger"
-              disabled={busy}
-              onClick={() =>
-                void request(async () => {
-                  await structuredRequest<Result>('defaults', {
-                    requestId: uid(),
-                    id: remove.id,
-                    revision: remove.revision,
-                    value: { ...remove.value, archived: true },
-                  });
-                  saved('Service archived.');
-                })
-              }
-            >
-              Delete Service
-            </Button>
-          </DialogActions>
         </Dialog>
       )}
     </section>

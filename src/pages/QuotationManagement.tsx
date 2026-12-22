@@ -1,3 +1,5 @@
+import { useAccount } from '../data/account';
+import { useConfirmation } from '../data/confirmation';
 import { useStudio } from '../data/store';
 import {
   DefaultsWarning,
@@ -10,7 +12,13 @@ import { money, uid } from '../data/model';
 import { topics, type Version } from '../data/structuredEstimate';
 import { Button, Checkbox, Input } from '../components/controls/Fields';
 import { Field, Panel } from '../components/ui';
-import { Choice, Num, Section, Text } from '../components/StructuredScope';
+import {
+  Choice,
+  Num,
+  Section,
+  Text,
+  dueText,
+} from '../components/StructuredScope';
 
 type Configuration = {
   legalName?: string;
@@ -139,7 +147,17 @@ function Toggle({
     </label>
   );
 }
-export function QuotationConfiguration() {
+export function QuotationConfiguration({
+  onApproved,
+  taxFirst = false,
+  onDirtyChange,
+  onBusyChange,
+}: {
+  onApproved?: () => void;
+  taxFirst?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
+  onBusyChange?: (busy: boolean) => void;
+} = {}) {
   const [config, setConfig] = useState<{
     revision: number;
     value: Configuration;
@@ -148,6 +166,8 @@ export function QuotationConfiguration() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [attempt, retry] = useState(0);
+  const [reviewed, setReviewed] = useState(false);
   useEffect(() => {
     const abort = new AbortController();
     void api<{ revision: number; value: Configuration; pending?: string[] }>(
@@ -162,14 +182,27 @@ export function QuotationConfiguration() {
         if (!abort.signal.aborted) setError(message(cause));
       });
     return () => abort.abort();
-  }, []);
+  }, [attempt]);
   if (!config)
     return (
-      <p role={error ? 'alert' : 'status'}>
-        {error || 'Loading quotation settings…'}
-      </p>
+      <div className="stack">
+        <p role={error ? 'alert' : 'status'}>
+          {error || 'Loading quotation settings…'}
+        </p>
+        {error && (
+          <Button
+            type="button"
+            onClick={() => {
+              setError('');
+              retry((n) => n + 1);
+            }}
+          >
+            Retry
+          </Button>
+        )}
+      </div>
     );
-  const { value } = config;
+  const { revision, value } = config;
   function set(patch: Partial<Configuration>) {
     setConfig(
       (current) =>
@@ -179,18 +212,154 @@ export function QuotationConfiguration() {
         },
     );
     setSaved(false);
+    setReviewed(false);
+    onDirtyChange?.(true);
   }
-  async function submit() {
+  async function submit(approve = value.approved) {
+    if (busy) return;
     setBusy(true);
+    onBusyChange?.(true);
     setError('');
     try {
-      setConfig(await api('settings', config));
+      setConfig(
+        await api('settings', {
+          revision,
+          value: { ...value, approved: approve },
+        }),
+      );
       setSaved(true);
+      onDirtyChange?.(false);
+      if (approve) onApproved?.();
     } catch (cause) {
       setError(message(cause));
     } finally {
       setBusy(false);
+      onBusyChange?.(false);
     }
+  }
+  if (onApproved) {
+    const contactFields = (
+      <section className="stack" aria-label="Business and contact details">
+        <h3 className="font-semibold">Business &amp; contact details</h3>
+        <div className="structured-grid">
+          <Text
+            label="Studio name"
+            required
+            value={value.studioName}
+            change={(studioName) => set({ studioName })}
+          />
+          <Text
+            label="Legal business name"
+            value={value.legalName ?? ''}
+            change={(legalName) => set({ legalName })}
+          />
+          <Text
+            label="Studio phone"
+            value={value.phone}
+            change={(phone) => set({ phone })}
+          />
+          <Text
+            label="Studio email"
+            value={value.email}
+            change={(email) => set({ email })}
+          />
+          <Text
+            label="Studio WhatsApp number"
+            value={value.whatsapp}
+            change={(whatsapp) => set({ whatsapp })}
+          />
+          <Text
+            label="Official website"
+            value={value.website}
+            change={(website) => set({ website })}
+          />
+        </div>
+        {!(
+          value.phone.trim() ||
+          value.email.trim() ||
+          value.whatsapp.trim()
+        ) && (
+          <p className="text-sm text-muted">
+            Add at least one verified contact clients can use.
+          </p>
+        )}
+      </section>
+    );
+    const taxFields = (
+      <section className="stack" aria-label="Tax policy">
+        <h3 className="font-semibold">Tax policy</h3>
+        <Text
+          label="Tax wording for clients"
+          value={value.taxStatement ?? ''}
+          multiline
+          change={(taxStatement) => set({ taxStatement, taxApproval: '' })}
+        />
+        <Text
+          label="Accountant approval reference (private)"
+          value={value.taxApproval ?? ''}
+          change={(taxApproval) => set({ taxApproval })}
+        />
+        <p className="text-sm text-muted">
+          Use the exact wording your accountant approved. This wording does not
+          calculate tax or change prices.
+        </p>
+      </section>
+    );
+    return (
+      <form
+        className="stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (reviewed) void submit(true);
+        }}
+      >
+        <fieldset className="stack" disabled={busy}>
+          {taxFirst ? (
+            <>
+              {taxFields}
+              {contactFields}
+            </>
+          ) : (
+            <>
+              {contactFields}
+              {taxFields}
+            </>
+          )}
+          <label className="package-check">
+            <input
+              type="checkbox"
+              checked={reviewed}
+              onChange={(event) => setReviewed(event.target.checked)}
+            />
+            I verified these business and contact details and any tax wording
+            entered.
+          </label>
+          <div>
+            <Button
+              className="btn primary"
+              disabled={
+                !reviewed ||
+                !(
+                  value.phone.trim() ||
+                  value.email.trim() ||
+                  value.whatsapp.trim()
+                ) ||
+                Boolean(value.taxStatement?.trim()) !==
+                  Boolean(value.taxApproval?.trim()) ||
+                (taxFirst && !value.taxStatement?.trim())
+              }
+            >
+              {busy ? 'Saving…' : 'Save & Approve'}
+            </Button>
+          </div>
+        </fieldset>
+        {error && (
+          <p role="alert" className="text-danger">
+            {error}
+          </p>
+        )}
+      </form>
+    );
   }
   return (
     <Panel title="Quotation policy and access">
@@ -252,7 +421,7 @@ export function QuotationConfiguration() {
             <Text
               label="Approved client-facing tax statement (no automatic tax calculation)"
               value={value.taxStatement || ''}
-              change={(taxStatement) => set({ taxStatement })}
+              change={(taxStatement) => set({ taxStatement, taxApproval: '' })}
             />
             <Text
               label="Private policy approval reference"
@@ -353,6 +522,8 @@ export function QuotationManagement({
   currentVersion?: number;
 }) {
   const enabled = useQuotationsEnabled();
+  const confirm = useConfirmation();
+  const { notify } = useAccount();
   const { refresh: refreshWorkspace } = useStudio();
   const defaults = useEstimateDefaults(undefined, enabled === true);
   const [detail, setDetail] = useState<Detail>();
@@ -373,6 +544,13 @@ export function QuotationManagement({
   const [disclosure, setDisclosure] = useState('');
   const [exclusions, setExclusions] = useState('');
   const [policiesReviewed, review] = useState(false);
+  const [confirmedVersion, confirmTimelines] = useState<string>();
+  const revisionKey = saved.quoteId + ':' + saved.version;
+  const deadlines = saved.estimate.showDeliveryTimelines
+    ? saved.estimate.deliverables.filter((item) => item.deadline)
+    : [];
+  const needsConfirmation =
+    deadlines.length > 0 && confirmedVersion !== revisionKey;
   const [supersede, setSupersede] = useState(false);
   const [offline, setOffline] = useState(false);
   const [offlineMethod, setOfflineMethod] = useState('in-person');
@@ -425,6 +603,8 @@ export function QuotationManagement({
     disclosure,
     exclusions,
     policiesReviewed,
+    ...(deadlines.length &&
+      !needsConfirmation && { deliveryTimelinesConfirmed: true }),
     supersede,
   };
   const fingerprint = JSON.stringify(input);
@@ -436,13 +616,14 @@ export function QuotationManagement({
     !selected &&
     saved.version === currentVersion;
   const scope = { quoteId: saved.quoteId, version: saved.version };
-  async function run(work: () => Promise<void>) {
+  async function run(work: () => Promise<void>, inConfirmation = false) {
     setError('');
     setNote('');
     setBusy(true);
     try {
       await work();
     } catch (cause) {
+      if (inConfirmation) throw cause;
       setError(message(cause));
     } finally {
       setBusy(false);
@@ -609,6 +790,27 @@ export function QuotationManagement({
                     change={setExclusions}
                     multiline
                   />
+                  {!!deadlines.length && (
+                    <div className="stack">
+                      {deadlines.map((item) => (
+                        <p key={item.id}>
+                          {item.name} ·{' '}
+                          {dueText(
+                            item.deadline,
+                            saved.estimate.events,
+                            saved.estimate.deliverables,
+                          )}
+                        </p>
+                      ))}
+                      <Toggle
+                        label="I confirm these delivery commitments for the client"
+                        value={!needsConfirmation}
+                        change={(checked) =>
+                          confirmTimelines(checked ? revisionKey : undefined)
+                        }
+                      />
+                    </div>
+                  )}
                   <Toggle
                     label="I reviewed and approve the exact terms and client-visible content for issuance"
                     value={policiesReviewed}
@@ -622,7 +824,10 @@ export function QuotationManagement({
                     />
                   )}
                   <div className="structured-actions">
-                    <Button className="btn" disabled={!policiesReviewed}>
+                    <Button
+                      className="btn"
+                      disabled={!policiesReviewed || needsConfirmation}
+                    >
                       Validate quotation
                     </Button>
                     {preview?.key === fingerprint && (
@@ -734,17 +939,37 @@ export function QuotationManagement({
                 <Button
                   className="btn"
                   disabled={busy}
-                  onClick={() => {
-                    if (
-                      !window.confirm('Revoke client access for this revision?')
-                    )
-                      return;
-                    void run(async () => {
-                      await api('action', { ...scope, action: 'revoke' });
-                      setLink('');
-                      setNote('Client access revoked.');
-                    });
-                  }}
+                  onClick={() =>
+                    confirm({
+                      title: 'Revoke quotation access?',
+                      description:
+                        'Existing client links for this quotation revision will stop working.',
+                      confirmLabel: 'Revoke access',
+                      busyLabel: 'Revoking access…',
+                      icon: 'lock',
+                      danger: true,
+                      details: [
+                        { label: 'Client', value: saved.client.name },
+                        {
+                          label: 'Quotation',
+                          value:
+                            selected.number ||
+                            saved.number ||
+                            'Revision ' + saved.version,
+                        },
+                        { label: 'Revision', value: saved.version },
+                      ],
+                      onConfirm: () =>
+                        run(async () => {
+                          await api('action', { ...scope, action: 'revoke' });
+                          setLink('');
+                          notify({
+                            kind: 'success',
+                            text: 'Client access revoked.',
+                          });
+                        }, true),
+                    })
+                  }
                 >
                   Revoke client access
                 </Button>
@@ -793,21 +1018,41 @@ export function QuotationManagement({
                 className="stack"
                 onSubmit={(event) => {
                   event.preventDefault();
-                  void run(async () => {
-                    await api('offline', {
-                      ...scope,
-                      requestId: uid(),
-                      identity,
-                      method: offlineMethod,
-                      acceptedAt: new Date(date).toISOString(),
-                      reference,
-                      reason,
-                      checksum: selected.checksum,
-                    });
-                    setOffline(false);
-                    setNote(
-                      'Offline acceptance recorded. Booking remains pending.',
-                    );
+                  const requestId = uid();
+                  confirm({
+                    title: 'Record offline acceptance?',
+                    description:
+                      'Save the acceptance evidence against this exact revision. Booking confirmation is a separate step.',
+                    confirmLabel: 'Record acceptance',
+                    busyLabel: 'Recording acceptance…',
+                    icon: 'check',
+                    details: [
+                      { label: 'Client identity', value: identity },
+                      { label: 'Revision', value: saved.version },
+                      { label: 'Method', value: offlineMethod },
+                      {
+                        label: 'Accepted at',
+                        value: time(new Date(date).toISOString()),
+                      },
+                    ],
+                    onConfirm: () =>
+                      run(async () => {
+                        await api('offline', {
+                          ...scope,
+                          requestId,
+                          identity,
+                          method: offlineMethod,
+                          acceptedAt: new Date(date).toISOString(),
+                          reference,
+                          reason,
+                          checksum: selected.checksum,
+                        });
+                        setOffline(false);
+                        notify({
+                          kind: 'success',
+                          text: 'Offline acceptance recorded.',
+                        });
+                      }, true),
                   });
                 }}
               >

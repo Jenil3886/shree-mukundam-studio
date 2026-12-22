@@ -26,9 +26,11 @@ export default function DocumentRegister() {
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
   const page = Math.max(1, Number(params.get('page')) || 1);
-  const { data, error, loading } = useQuery<{ items: Row[]; total: number; size: number }>(
-    'document-register?' + new URLSearchParams({ q, page: String(page) }),
-  );
+  const { data, error, loading } = useQuery<{
+    items: Row[];
+    total: number;
+    size: number;
+  }>('document-register?' + new URLSearchParams({ q, page: String(page) }));
   function move(next: number) {
     setParams({ q, page: String(next) });
   }
@@ -36,35 +38,80 @@ export default function DocumentRegister() {
     <>
       <Heading title="Document register" />
       <Panel>
-        <form className="actions" onSubmit={(event) => {
-          event.preventDefault();
-          const form = new FormData(event.currentTarget);
-          setParams({ q: String(form.get('search') ?? '').trim() });
-        }}>
-          <Input key={q} aria-label="Search documents" name="search" defaultValue={q} maxLength={160}
-            placeholder="Number, recipient or booking reference" className="min-w-0 flex-1" />
-          <Button className="btn primary">Search</Button>
+        <form
+          className="document-register-search actions"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            setParams({ q: String(form.get('search') ?? '').trim() });
+          }}
+        >
+          <Input
+            key={q}
+            aria-label="Search documents"
+            name="search"
+            defaultValue={q}
+            maxLength={160}
+            placeholder="Number, recipient or booking reference"
+            className="min-w-0 flex-1"
+          />
+          <Button className="btn">Search</Button>
         </form>
-        {error ? <p role="alert">{error}</p> : loading || !data ? (
+        {error ? (
+          <p role="alert">{error}</p>
+        ) : loading || !data ? (
           <p role="status">Loading documents…</p>
         ) : (
           <>
-            <Rows head={['Document', 'Recipient / reference', 'Issue date']} filtered={!!q}
+            <Rows
+              head={['Document', 'Recipient / reference', 'Issue date']}
+              filtered={!!q}
               rows={data.items.map((row) => [
                 <div>
-                  <Link className="font-semibold text-accent underline" to={recordPath(row)}>
-                    {row.number || 'Number unavailable'}{row.revision ? ' · V' + row.revision : ''}
+                  <Link
+                    className="font-semibold text-accent underline"
+                    to={recordPath(row)}
+                  >
+                    {row.number || 'Number unavailable'}
+                    {row.revision ? ' · V' + row.revision : ''}
                   </Link>
-                  <p className="text-xs text-muted">{row.kind}{row.status ? ' · ' + row.status : ''}</p>
+                  <p className="text-xs text-muted">
+                    {row.kind}
+                    {row.status ? ' · ' + row.status : ''}
+                  </p>
                 </div>,
-                <div>{row.name}{row.reference && <p className="text-xs text-muted">{row.reference}</p>}</div>,
+                <div>
+                  {row.name}
+                  {row.reference && (
+                    <p className="text-xs text-muted">{row.reference}</p>
+                  )}
+                </div>,
                 row.date && nextDay(row.date) ? dateLabel(row.date) : '—',
-              ])} emptyLabel="No issued documents." />
+              ])}
+              emptyLabel="No issued documents."
+            />
             {data.total > data.size && (
-              <div className="actions">
-                <Button type="button" disabled={page === 1} onClick={() => move(page - 1)}>Previous</Button>
-                <span>Page {page} of {Math.ceil(data.total / data.size)}</span>
-                <Button type="button" disabled={page * data.size >= data.total} onClick={() => move(page + 1)}>Next</Button>
+              <div
+                className="record-pagination actions"
+                aria-label="Document pagination"
+              >
+                <Button
+                  type="button"
+                  disabled={page === 1}
+                  onClick={() => move(page - 1)}
+                >
+                  Previous
+                </Button>
+                <span>
+                  Page {page} of {Math.ceil(data.total / data.size)}
+                </span>
+                <Button
+                  type="button"
+                  disabled={page * data.size >= data.total}
+                  onClick={() => move(page + 1)}
+                >
+                  Next
+                </Button>
               </div>
             )}
           </>

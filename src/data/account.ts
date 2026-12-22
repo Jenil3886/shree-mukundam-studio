@@ -1,3 +1,4 @@
+import { discardConfirmation, useConfirmation } from './confirmation';
 import type { Appearance } from './appearance';
 import { createContext, useContext, useLayoutEffect } from 'react';
 import type { OwnerSession } from './api';
@@ -36,13 +37,15 @@ export function useAccountGuard(check: () => boolean) {
   }, [pending, check]);
 }
 
-export function canLeaveAccount(pending: Set<() => boolean>) {
-  return (
-    !Array.from(pending).some((check) => check()) ||
-    window.confirm(
-      'Some changes are still unsaved. Leave and risk losing these changes?',
-    )
-  );
+export function useLeaveAccount(pending: Set<() => boolean>) {
+  const confirm = useConfirmation();
+  return (leave: () => void) => {
+    if (Array.from(pending).some((check) => check())) {
+      confirm({ ...discardConfirmation, onConfirm: leave });
+    } else {
+      leave();
+    }
+  };
 }
 
 export function displayName(session: OwnerSession) {
