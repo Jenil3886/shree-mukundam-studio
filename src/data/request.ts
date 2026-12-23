@@ -11,6 +11,7 @@ const base =
 export const apiUrl = (path: string) => base + path;
 export const sessionChangeKey = 'shree-session-change';
 export const sessionCheckEvent = 'shree-session-check';
+export const sessionUnavailableEvent = 'shree-session-unavailable';
 
 export function announceSessionChange() {
   try {
@@ -78,11 +79,10 @@ export async function requestJson<T>(
       credentials: anonymous ? 'omit' : 'include',
       signal,
     });
-    if (
-      (checkSession && response.status === 401) ||
-      (recheckOnFailure && [502, 503, 504].includes(response.status))
-    )
+    if (checkSession && response.status === 401)
       window.dispatchEvent(new Event(sessionCheckEvent));
+    else if (recheckOnFailure && [502, 503, 504].includes(response.status))
+      window.dispatchEvent(new Event(sessionUnavailableEvent));
     if (response.status === 204) return undefined as T;
     const isJson = /^application\/(?:json|[\w.+-]+\+json)(?:\s*;|$)/i.test(
       response.headers.get('Content-Type') ?? '',
@@ -120,7 +120,8 @@ export async function requestJson<T>(
   } catch (error) {
     if (options?.signal?.aborted) throw options.signal.reason;
     if (deadline.aborted || error instanceof TypeError) {
-      if (recheckOnFailure) window.dispatchEvent(new Event(sessionCheckEvent));
+      if (recheckOnFailure)
+        window.dispatchEvent(new Event(sessionUnavailableEvent));
       if (deadline.aborted) throw new ApiConnectionError('timeout');
     }
     if (error instanceof TypeError && !(error instanceof ApiConnectionError))
@@ -168,52 +169,35 @@ export async function readWithRetry<T>(
   return read();
 }
 
-export function watchSession(path: string, recheck: () => void) {
-  let events: EventSource;
-  let retry: number | undefined;
-  let openedAt = 0;
+export function watchSession(
+  path: string,
+  interrupted: () => void,
+  changed: () => void,
+) {
+  const events = new EventSource(base + path, { withCredentials: true });
   let silence: number | undefined;
-  let attempts = 0;
-  const delays = [1000, 3000, 9000];
-
-  function disconnect() {
+  let closed = false;
+  function close() {
+    if (closed) return false;
+    closed = true;
     events.close();
     window.clearTimeout(silence);
+    return true;
   }
-
-  function interrupted() {
-    disconnect();
-    recheck();
-    if (attempts < delays.length)
-      retry = window.setTimeout(connect, delays[attempts++]);
+  function lost() {
+    if (close()) interrupted();
   }
-
   function expectHeartbeat() {
     window.clearTimeout(silence);
-    silence = window.setTimeout(interrupted, 40_000);
+    silence = window.setTimeout(lost, 40_000);
   }
-
-  function connect() {
-    events = new EventSource(base + path, { withCredentials: true });
-    expectHeartbeat();
-    events.onopen = () => {
-      if (attempts) recheck();
-      openedAt = Date.now();
-    };
-    events.addEventListener('heartbeat', () => {
-      expectHeartbeat();
-      if (Date.now() - openedAt >= 25_000) attempts = 0;
-    });
-    events.addEventListener('changed', () => {
-      disconnect();
-      recheck();
-    });
-    events.onerror = interrupted;
-  }
-
-  connect();
+  expectHeartbeat();
+  events.addEventListener('heartbeat', expectHeartbeat);
+  events.addEventListener('changed', () => {
+    if (close()) changed();
+  });
+  events.onerror = lost;
   return () => {
-    disconnect();
-    window.clearTimeout(retry);
+    close();
   };
 }

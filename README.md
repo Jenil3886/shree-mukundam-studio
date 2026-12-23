@@ -5,10 +5,13 @@ billing, and delivery.
 
 ## Run locally
 
-Use Node.js 22.18 or later. Run `npm ci`, copy `.env.example` to `.env.local`,
-and start the shared backend with `npm run dev` from its own repository.
-Set `STUDIO_ADMIN_EMAILS` and SMTP credentials in the backend. Then run
-`npm run dev` here and open `http://localhost:5181/studio/login`. Studio
+Use Node.js 24.24.0 for the combined stack. Run `npm ci` in all three
+repositories and run `npm run dev:stack` from the backend repository.
+Open `http://localhost:5181/studio/login`. Set the approved
+`SHREE_DEV_OWNER_EMAIL` in the backend's ignored `.env` for first-owner
+setup. The combined launcher captures setup and recovery links in the private
+local mailbox documented in the backend README. With separately
+configured authentication, Studio
 automatically shows the email-only setup form if the database has no users,
 or email/password sign-in if a user already exists. Use **Forgot password?**
 for an existing account. The setup email opens the password form and signs
@@ -18,10 +21,13 @@ Set `VITE_PORTFOLIO_URL` to the public site's URL for access links that return
 the Owner to the portfolio editor. Both frontends use the same Owner account.
 
 The Studio uses password sign-in with the backend's `/api/workspace` session
-endpoints. Set `VITE_API_BASE_URL` to the API URL including `/api`. Set the
-backend's `STUDIO_ORIGIN` to the exact Studio URL. Keep the frontend and API
-on the same hostname locally. For production, use HTTPS on same-site hosts
-or proxy `/api` to the backend from the Studio origin.
+endpoints. Leave `VITE_API_BASE_URL` unset or set it to `/api` for local
+development. Vite forwards those URLs unchanged to `http://127.0.0.1:3001`
+by default. Set `SHREE_DEV_API_TARGET` in the Vite process environment if
+the local backend listens elsewhere. The backend's `STUDIO_ORIGIN` must
+match the browser's Studio origin exactly. The production release builds
+Studio with relative `/api` and serves it on the same HTTPS origin as the
+backend. See the backend repository's `RENDER-SAME-ORIGIN.md` for details.
 
 Studio loads live workspace records from the shared API. Quotes, bookings,
 crew assignments, receipts, adjustments, vendor payments, deliverables, and

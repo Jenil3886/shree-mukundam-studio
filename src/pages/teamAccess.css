@@ -1,0 +1,71 @@
+.iam-tools {
+  display: grid;
+  grid-template-columns: 1fr 12rem 11rem;
+  gap: 0.65rem;
+  margin-bottom: 0.8rem;
+}
+.iam table {
+  width: 100%;
+  text-align: left;
+  font-size: 0.88rem;
+}
+.iam th {
+  color: rgb(var(--muted));
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+.iam :is(th, td) {
+  padding: 0.65rem 0.35rem;
+  overflow-wrap: anywhere;
+}
+.iam td {
+  border-top: 1px solid rgb(var(--line));
+}
+.iam :is(th, td):last-child {
+  text-align: right;
+}
+.iam td:last-child button.control-trigger {
+  width: 2.35rem;
+  min-height: 2.35rem;
+  justify-content: center;
+  padding: 0;
+}
+.iam-mobile {
+  display: none;
+}
+@media (max-width: 850px) {
+  .iam-tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .iam-tools > :first-child {
+    grid-column: 1/-1;
+  }
+  .iam :is(table, tbody) {
+    display: block;
+  }
+  .iam thead {
+    display: none;
+  }
+  .iam tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.35rem;
+    align-items: center;
+    padding: 0.9rem 0;
+    border-top: 1px solid rgb(var(--line));
+  }
+  .iam td {
+    border: 0;
+    padding: 0;
+  }
+  .iam td:last-child {
+    grid-area: 1/2;
+  }
+  .iam td:nth-child(4) {
+    grid-column: 1/-1;
+    font-size: 0.8rem;
+  }
+  .iam-mobile {
+    display: inline;
+  }
+}

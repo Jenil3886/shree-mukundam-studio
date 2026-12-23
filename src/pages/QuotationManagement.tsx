@@ -1,3 +1,4 @@
+import { quotationStateLabels } from '../data/structuredEstimate';
 import { useAccount } from '../data/account';
 import { useConfirmation } from '../data/confirmation';
 import { useStudio } from '../data/store';
@@ -70,23 +71,6 @@ type Detail = {
     method: string;
     actor: string;
   };
-};
-export const quotationStateLabels: Record<string, string> = {
-  pending: 'Issuance pending',
-  issued: 'Issued',
-  accepted: 'Accepted',
-  'revision-requested': 'Revision requested',
-  expired: 'Expired',
-  declined: 'Declined',
-  superseded: 'Superseded',
-  revoked: 'Revoked',
-  unavailable: 'Archived PDF unavailable',
-  'issuance-pending': 'Issue requested',
-  'pdf-ready': 'Authoritative PDF ready',
-  'access-revoked': 'Client access revoked',
-  'link-created': 'Link generated or rotated',
-  sent: 'Marked sent',
-  viewed: 'Viewed by client',
 };
 const api = <T,>(path: string, body?: object, signal?: AbortSignal) =>
   studioRequest<T>('quotations/' + path, body, signal);

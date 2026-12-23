@@ -5,6 +5,7 @@ import {
   range,
   updateQuery,
 } from '../components/FilterBar';
+import { ClientPicker } from '../data/sales';
 import { BookingOperations } from './BookingOperations';
 import { ProjectProfit } from './Reports';
 import TeamPayments from './TeamPayments';
@@ -87,6 +88,7 @@ type Output = {
 };
 type Task = Assignment & { editing: NonNullable<Assignment['editing']> };
 type Job = {
+  booking?: { status: string; estimateId?: string; version?: number };
   _id: string;
   revision: number;
   ref: string;
@@ -208,16 +210,24 @@ function Loading({ error, reload }: { error?: string; reload: () => void }) {
   );
 }
 export function JobLinks({
+  linked,
   bookingId,
   clientId,
 }: {
+  linked?: {
+    total: number;
+    items: Pick<Row, 'id' | 'ref' | 'name' | 'scope' | 'stage'>[];
+  };
   bookingId?: string;
   clientId?: string;
 }) {
   const base = bookingId ? 'bookingId=' + bookingId : 'clientId=' + clientId;
-  const { data, error, reload } = useQuery<List>(
-    'editing?' + base + '&sort=Newest',
-  );
+  const {
+    data: fetched,
+    error,
+    reload,
+  } = useQuery<List>(linked ? '' : 'editing?' + base + '&sort=Newest');
+  const data = linked ?? fetched;
   return (
     <Panel
       title={bookingId ? 'Editing & Delivery' : 'Editing jobs'}
@@ -378,7 +388,17 @@ export default function Editing() {
               : []),
             ...(!editor
               ? [
-                  namedChoice('clientId', 'Client', data.clients),
+                  {
+                    ...namedChoice('clientId', 'Client', data.clients),
+                    control: (value: string, change: (v: string) => void) => (
+                      <ClientPicker
+                        value={value}
+                        label="Client"
+                        empty="All"
+                        onChange={(c) => change(c?.id || '')}
+                      />
+                    ),
+                  },
                   namedChoice('member', 'Editor', data.settings.team),
                 ]
               : []),
@@ -685,7 +705,9 @@ function EditDialog({
   const [busy, save] = useState(false),
     [error, fail] = useState('');
   const [who, setWho] = useState(
-    client || job?.clientId || (!data.clients.length ? 'new' : ''),
+    client ||
+      job?.clientId ||
+      (!(data.hasClients ?? data.clients.length) ? 'new' : ''),
   );
   const [member, pick] = useState(''),
     [due, setDue] = useState(a?.editing.due || o?.due || job?.due || '');
@@ -888,15 +910,14 @@ function EditDialog({
           <>
             <div className="ed-fields">
               <Field label="Client or external studio">
-                <Combobox value={who} required onValueChange={setWho}>
-                  <Option value="">Select client</Option>
-                  <Option value="new">+ Create new client</Option>
-                  {data.clients.map((c) => (
-                    <Option key={c.id} value={c.id}>
-                      {c.name}
-                    </Option>
-                  ))}
-                </Combobox>
+                <ClientPicker
+                  required
+                  value={who}
+                  label="Client or external studio"
+                  empty="Select client"
+                  create={() => setWho('new')}
+                  onChange={(c) => setWho(c?.id || '')}
+                />
               </Field>
               <Field label="Job name">
                 <Input
@@ -1312,7 +1333,7 @@ export function EditingDetail() {
   const { state } = useLocation();
   const { id } = useParams(),
     nav = useNavigate(),
-    { role, data } = useStudio();
+    { role } = useStudio();
   const { data: j, error, reload, loading } = useQuery<Job>('editing/' + id);
   const [params, set] = useSearchParams();
   const [modal, open] = useState<Context>();
@@ -1320,13 +1341,12 @@ export function EditingDetail() {
   const tab = params.get('tab') || tabs[0];
   if (!j || j._id !== id || error)
     return <Loading error={error} reload={reload} />;
-  const agreement = data.bookings.find(
-    (b) => b.id === j.bookingId && b.acceptedOn,
-  );
+  const agreement =
+    j.booking?.estimateId && j.booking.version
+      ? { estimateId: j.booking.estimateId, version: j.booking.version }
+      : undefined;
   const active =
-    j.state === 'Active' &&
-    (!j.bookingId ||
-      data.bookings.find((b) => b.id === j.bookingId)?.status === 'Confirmed');
+    j.state === 'Active' && (!j.bookingId || j.booking?.status === 'Confirmed');
   const action = (
     mode: Mode,
     o?: Output,

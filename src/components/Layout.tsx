@@ -1,3 +1,4 @@
+import { hasTabDrafts } from '../data/privateSession';
 import type { SavedIdentity } from '../data/account';
 import {
   AccountContext,
@@ -12,7 +13,12 @@ import { Button, Drawer } from './controls/Fields';
 import type { OwnerSession } from '../data/api';
 import { studioBrand } from '../data/model';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import {
+  Link,
+  NavLink,
+  useLocation,
+  useNavigationType,
+} from 'react-router-dom';
 import ProfileMenu from './ProfileMenu';
 import { portfolioUrl } from '../pages/SignIn';
 import WorkspaceIcon, { type WorkspaceIconName } from './WorkspaceIcon';
@@ -88,11 +94,13 @@ const groups = [
 ];
 
 function Navigation({
+  linked,
   editor,
   owner,
   portfolioEditor,
   onNavigate,
 }: {
+  linked: boolean;
   editor: boolean;
   owner: boolean;
   portfolioEditor: boolean;
@@ -100,12 +108,26 @@ function Navigation({
 }) {
   const availableGroups = owner
     ? groups
-    : groups.filter(
-        (group) =>
-          group.label !== 'Administration' && group.label !== 'Website',
-      );
+    : groups
+        .filter((group) => group.label !== 'Website')
+        .map((group) =>
+          group.label === 'Administration'
+            ? {
+                ...group,
+                links: group.links.filter(([, to]) => to === '/team'),
+              }
+            : group,
+        );
   const sections = editor
-    ? [{ label: 'Shoot work', links: [['Editing & Delivery', '/delivery']] }]
+    ? [
+        {
+          label: 'Shoot work',
+          links: [
+            ...(linked ? [['My shoots', '/my-shoots']] : []),
+            ['Editing & Delivery', '/delivery'],
+          ],
+        },
+      ]
     : portfolioEditor
       ? groups.filter((group) => group.label === 'Website')
       : availableGroups;
@@ -226,10 +248,45 @@ export default function Layout({
         ];
   const drawer = useRef<HTMLDialogElement>(null);
   const location = useLocation();
+  const navigation = useNavigationType();
+  const scrollPositions = useRef(new Map<string, number>());
+  const lastPath = useRef('');
   useEffect(() => {
-    drawer.current?.close();
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-  }, [location.pathname]);
+    const changed = lastPath.current !== location.pathname;
+    lastPath.current = location.pathname;
+    if (changed) drawer.current?.close();
+    const entries = scrollPositions.current;
+    const restore =
+      navigation === 'POP' ? entries.get(location.key) : undefined;
+    const remember = () => {
+      entries.set(location.key, window.scrollY);
+    };
+    if (entries.size > 80) entries.delete(entries.keys().next().value!);
+    let watcher: ResizeObserver | undefined;
+    if (restore !== undefined || changed) {
+      const top = restore ?? 0;
+      const scroll = () => {
+        window.scrollTo({ top, left: 0, behavior: 'instant' });
+        if (window.scrollY >= top) watcher?.disconnect();
+      };
+      if (top > 0) {
+        watcher = new ResizeObserver(scroll);
+        watcher.observe(document.body);
+      }
+      scroll();
+    }
+    remember();
+    window.addEventListener('scroll', remember);
+    const stop = () => watcher?.disconnect();
+    window.addEventListener('wheel', stop);
+    window.addEventListener('touchstart', stop);
+    return () => {
+      stop();
+      window.removeEventListener('scroll', remember);
+      window.removeEventListener('wheel', stop);
+      window.removeEventListener('touchstart', stop);
+    };
+  }, [location.key, location.pathname, navigation]);
 
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 1024px)');
@@ -286,7 +343,8 @@ export default function Layout({
             event.ctrlKey ||
             event.shiftKey ||
             event.altKey ||
-            !Array.from(pending).some((check) => check())
+            (!Array.from(pending).some((check) => check()) &&
+              !(link.matches('[href*="?switch=1"]') && hasTabDrafts()))
           )
             return;
           event.preventDefault();
@@ -338,6 +396,7 @@ export default function Layout({
         <aside className="studio-sidebar print-hidden">
           <StudioBrand home={home} />
           <Navigation
+            linked={!!session.memberId}
             editor={editor}
             owner={owner}
             portfolioEditor={portfolioEditor}
@@ -433,6 +492,7 @@ export default function Layout({
           >
             <StudioBrand home={home} />
             <Navigation
+              linked={!!session.memberId}
               editor={editor}
               owner={owner}
               portfolioEditor={portfolioEditor}

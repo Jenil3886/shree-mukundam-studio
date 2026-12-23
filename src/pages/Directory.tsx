@@ -1,16 +1,12 @@
+import { EstimateNavigation } from '../components/EstimateNavigation';
+import { quotationStateLabels } from '../data/structuredEstimate';
+import { ClientPicker, useSalesList } from '../data/sales';
 import { SearchBox } from '../components/FilterBar';
-import { Billing } from './Billing';
-import { JobLinks } from './Editing';
 import { Tabs } from '../components/controls/Fields';
 import { Button, Input, Textarea } from '../components/controls/Fields';
-import { DatePicker, Combobox, Option, Select } from '../components/controls';
+import { DatePicker, Option, Select } from '../components/controls';
 import { useState } from 'react';
-import {
-  Link,
-  useNavigate,
-  useParams,
-  useSearchParams,
-} from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Action,
   Chip,
@@ -18,202 +14,24 @@ import {
   DialogActions,
   Field,
   Heading,
-  Missing,
   Panel,
   Rows,
 } from '../components/ui';
 import { useStudio } from '../data/store';
-import {
-  dateLabel,
-  money,
-  netReceived,
-  outstanding,
-  quoteTotal,
-  today,
-} from '../data/model';
-
-export function Clients() {
-  const { data, run } = useStudio();
-  const navigate = useNavigate();
-  const [add, setAdd] = useState(false);
-  const [query, setQuery] = useState('');
-  const clients = data.clients.filter((c) =>
-    [c.name, c.phone, c.address]
-      .join(' ')
-      .toLowerCase()
-      .includes(query.toLowerCase()),
-  );
-  return (
-    <>
-      <Heading
-        title="Clients"
-        eyebrow="Client Directory"
-        actions={
-          <Button className="btn primary" onClick={() => setAdd(true)}>
-            New Client
-          </Button>
-        }
-      />
-      <Panel>
-        <SearchBox
-          label="Search clients"
-          placeholder="Name, mobile or city"
-          value={query}
-          onChange={setQuery}
-        />
-        <Rows
-          head={[
-            'Client & Contact',
-            'Linked Bookings',
-            'Booking payments',
-            'Booking balance',
-          ]}
-          filtered={!!query.trim()}
-          emptyLabel="No clients yet."
-          rows={clients.map((c) => {
-            const bookings = data.bookings.filter((b) => b.clientId === c.id);
-            return [
-              <Link
-                className="font-semibold hover:underline"
-                to={'/clients/' + c.id}
-              >
-                {c.name}
-                <small className="quiet block">
-                  {c.phone} · {c.address}
-                </small>
-              </Link>,
-              bookings.length,
-              money(bookings.reduce((a, b) => a + netReceived(data, b.id), 0)),
-              money(bookings.reduce((a, b) => a + outstanding(data, b), 0)),
-            ];
-          })}
-        />
-      </Panel>
-      {add && (
-        <Dialog title="New Client" onClose={() => setAdd(false)}>
-          <form
-            className="stack"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const fields = new FormData(e.currentTarget);
-              const result = await run({
-                type: 'client.create',
-                client: {
-                  name: String(fields.get('name')),
-                  phone: String(fields.get('phone')),
-                  couple: String(fields.get('couple')),
-                  address: String(fields.get('address')),
-                },
-              });
-              if (result?.id) navigate('/clients/' + result.id);
-            }}
-          >
-            <Field label="Client name">
-              <Input name="name" required />
-            </Field>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Mobile number">
-                <Input name="phone" type="tel" />
-              </Field>
-              <Field label="Couple">
-                <Input name="couple" />
-              </Field>
-            </div>
-            <Field label="Address">
-              <Textarea name="address" />
-            </Field>
-            <DialogActions>
-              <Button className="btn primary">Save Client</Button>
-            </DialogActions>
-          </form>
-        </Dialog>
-      )}
-    </>
-  );
-}
-
-export function ClientProfile() {
-  const { id } = useParams();
-  const { data } = useStudio();
-  const c = data.clients.find((c) => c.id === id);
-  if (!c) return <Missing label="Client not found" />;
-  const bookings = data.bookings.filter((b) => b.clientId === id);
-  return (
-    <>
-      <Link to="/clients" className="text-accent">
-        ← Back to Clients
-      </Link>
-      <Heading
-        eyebrow="Client Record"
-        title={c.name}
-        actions={
-          <Action to={'/estimates/new?client=' + id} primary>
-            New Booking for Client
-          </Action>
-        }
-      />
-      <JobLinks clientId={c.id} />
-      {(c.phone || c.couple || c.address) && (
-        <p className="quiet">
-          {[c.phone, c.couple, c.address].filter(Boolean).join(' · ')}
-        </p>
-      )}
-      <Billing clientId={c.id} />
-      <Panel title="Linked Bookings">
-        <Rows
-          head={['Booking', 'Schedule', 'Balance due']}
-          rows={bookings.map((b) => [
-            <Action to={'/bookings/' + b.id}>
-              {b.status} · {b.events[0]?.name ?? 'Booking'}
-            </Action>,
-            b.events.map((e) => dateLabel(e.date)).join(' · '),
-            money(outstanding(data, b)),
-          ])}
-        />
-      </Panel>
-      <Panel title="Estimate History">
-        <Rows
-          head={['Estimate', 'Status', 'Total']}
-          rows={data.quotes
-            .filter((q) => q.clientId === id)
-            .map((q) => [
-              <Action to={'/estimates/' + q.id}>View Estimate</Action>,
-              q.accepted ? 'Accepted' : 'Draft',
-              money(quoteTotal(q.versions.at(-1)!)),
-            ])}
-        />
-      </Panel>
-    </>
-  );
-}
+import { dateLabel, today, studioBrand, money } from '../data/model';
 
 export function Enquiries() {
   const { data, run, refresh } = useStudio();
   const navigate = useNavigate();
-  const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('All Enquiries');
-  const [params, setParams] = useSearchParams();
+  const { query, setQuery, filter, setFilter, pager, update } =
+    useSalesList('All Enquiries');
+  const [params] = useSearchParams();
   const target = params.get('lead');
   const [linkedClient, setLinkedClient] = useState('');
   const [dialog, setDialog] = useState(false);
   const [followupId, setFollowupId] = useState<string>();
   const followup = data.leads.find((lead) => lead.id === followupId);
-  const leads = data.leads
-    .slice()
-    .reverse()
-    .filter((l) =>
-      target
-        ? l.id === target
-        : filter === 'All Enquiries' || l.source === filter,
-    )
-    .filter((lead) => {
-      if (target || !query.trim()) return true;
-      const client = data.clients.find((item) => item.id === lead.clientId);
-      return [client?.name, client?.phone, lead.source, lead.request]
-        .join(' ')
-        .toLowerCase()
-        .includes(query.trim().toLowerCase());
-    });
+  const leads = data.leads;
   return (
     <>
       <Heading
@@ -224,7 +42,13 @@ export function Enquiries() {
             <Button className="btn" onClick={refresh}>
               Refresh enquiries
             </Button>
-            <Button className="btn primary" onClick={() => setDialog(true)}>
+            <Button
+              className="btn primary"
+              onClick={() => {
+                setLinkedClient('');
+                setDialog(true);
+              }}
+            >
               + Log Manual Enquiry
             </Button>
           </>
@@ -236,10 +60,7 @@ export function Enquiries() {
             label="Search enquiries"
             placeholder="Client, phone, or shoot"
             value={query}
-            onChange={(q) => {
-              setQuery(q);
-              if (target) setParams({});
-            }}
+            onChange={setQuery}
           />
           <Tabs
             values={[
@@ -250,12 +71,30 @@ export function Enquiries() {
               'Walk-in',
             ]}
             value={target ? '' : filter}
-            onChange={(tab) => {
-              setFilter(tab);
-              if (target) setParams({});
-            }}
+            onChange={setFilter}
             label="Enquiry source"
           />
+        </div>
+        <div className="my-2 flex flex-wrap gap-2">
+          <Select
+            aria-label="Enquiry status"
+            value={params.get('status') ?? ''}
+            onValueChange={(status) => update({ status })}
+          >
+            <Option value="">All statuses</Option>
+            {['New', 'Follow-up Due', 'Quoted', 'Converted'].map((x) => (
+              <Option key={x} value={x}>
+                {x}
+              </Option>
+            ))}
+          </Select>
+          <Field label="Follow-up date">
+            <Input
+              type="date"
+              value={params.get('followup') ?? ''}
+              onChange={(e) => update({ followup: e.target.value })}
+            />
+          </Field>
         </div>
         <Rows
           head={[
@@ -265,7 +104,13 @@ export function Enquiries() {
             'Status',
             'Action',
           ]}
-          filtered={!!target || !!query.trim() || filter !== 'All Enquiries'}
+          filtered={
+            params.has('status') ||
+            params.has('followup') ||
+            !!target ||
+            !!query.trim() ||
+            filter !== 'All Enquiries'
+          }
           emptyLabel="No enquiries yet."
           rows={leads.map((lead) => {
             const c = data.clients.find((c) => c.id === lead.clientId);
@@ -336,6 +181,7 @@ export function Enquiries() {
             ];
           })}
         />
+        {pager}
       </Panel>
       {followup && (
         <Dialog
@@ -417,20 +263,13 @@ export function Enquiries() {
             }}
           >
             <Field label="Existing client">
-              <Combobox
+              <ClientPicker
                 name="clientId"
+                label="Existing client"
                 value={linkedClient}
-                onValueChange={(selectedValue) =>
-                  setLinkedClient(selectedValue)
-                }
-              >
-                <Option value="">Create new client</Option>
-                {data.clients.map((c) => (
-                  <Option key={c.id} value={c.id}>
-                    {c.name}
-                  </Option>
-                ))}
-              </Combobox>
+                empty="Create new client"
+                onChange={(item) => setLinkedClient(item?.id || '')}
+              />
             </Field>
             {!linkedClient && (
               <Field label="Client name">
@@ -473,6 +312,134 @@ export function Enquiries() {
           </form>
         </Dialog>
       )}
+    </>
+  );
+}
+
+export function Bookings() {
+  const { data } = useStudio();
+  const { query, setQuery, pager } = useSalesList('');
+  const bookings = data.bookingRows ?? [];
+  return (
+    <>
+      <Heading
+        title="Bookings"
+        eyebrow={studioBrand.name + ' · Bookings'}
+        actions={
+          <Action to="/estimates/new" primary>
+            New Estimate
+          </Action>
+        }
+      />
+      <Panel>
+        <SearchBox
+          label="Search records"
+          placeholder="Client, event or document number"
+          value={query}
+          onChange={setQuery}
+        />
+        {(bookings.length > 0 || query) && (
+          <Rows
+            head={[
+              'Client & Document',
+              'Next Event Date',
+              'Status',
+              'Amount / Balance Due',
+            ]}
+            filtered={!!query.trim()}
+            emptyLabel="No bookings yet."
+            rows={bookings.map((b) => [
+              <Link
+                className="font-semibold hover:underline"
+                to={'/bookings/' + b.id}
+              >
+                {b.name}
+                <small className="quiet block">{b.number}</small>
+              </Link>,
+              dateLabel(b.date ?? ''),
+              <Chip>{b.status}</Chip>,
+              money(b.duePaise / 100) + ' due',
+            ])}
+          />
+        )}
+        {pager}
+        {!bookings.length && !query && (
+          <div className="py-6 text-center">
+            <h2>No bookings yet</h2>
+            <p className="quiet mb-4">
+              Prepare an estimate for an upcoming shoot.
+            </p>
+            <Action to="/estimates">Open Estimates</Action>
+          </div>
+        )}
+      </Panel>
+    </>
+  );
+}
+
+export function Estimates() {
+  const { data, role } = useStudio();
+  const { query, setQuery, filter, setFilter, pager } =
+    useSalesList('All Estimates');
+  const rows = (data.estimateRows ?? []).map((x) => [
+    <Link
+      className="font-semibold hover:underline"
+      to={'/estimates/' + (x.structured ? 'structured/' : '') + x.id}
+    >
+      {x.number}
+    </Link>,
+    x.name,
+    dateLabel(x.date),
+    money(x.totalPaise / 100),
+    x.bookingId ? (
+      <Link className="text-accent" to={'/bookings/' + x.bookingId}>
+        Open booking
+      </Link>
+    ) : (
+      <Chip>
+        {x.structured ? (quotationStateLabels[x.status] ?? 'Draft') : x.status}
+      </Chip>
+    ),
+  ]);
+  return (
+    <>
+      <Heading
+        title="Estimates"
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Action to="/estimates/new" primary>
+              New Estimate
+            </Action>
+            {data.structuredEnabled && (
+              <Action to="/estimates/structured/new">
+                New Client Proposal
+              </Action>
+            )}
+          </div>
+        }
+      />
+      {(role === 'owner' || role === 'manager') && <EstimateNavigation />}
+      <Panel>
+        <SearchBox
+          label="Search estimates"
+          placeholder="Client or estimate number"
+          value={query}
+          onChange={setQuery}
+        />
+        <Tabs
+          values={['All Estimates', 'Drafts', 'Accepted']}
+          value={filter}
+          onChange={setFilter}
+          label="Estimate status"
+        />
+        <Rows
+          head={['Estimate', 'Client', 'Date', 'Amount', 'Status']}
+          filtered={!!query.trim() || filter !== 'All Estimates'}
+          emptyLabel="No estimates yet."
+          rows={rows}
+        />
+        {pager}
+      </Panel>
     </>
   );
 }

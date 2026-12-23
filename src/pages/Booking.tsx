@@ -318,12 +318,9 @@ export default function BookingDetails() {
   const [timing, setTiming] = useState(false);
   const tab = params.get('tab') ?? 'overview';
   const roster = useQuery<{ items: Assignment[] }>(
-    'assignments/project/' +
-      id +
-      '?tab=' +
-      tab +
-      '&version=' +
-      encodeURIComponent(booking?.activity.length || 0),
+    tab === 'overview' || tab === 'crew'
+      ? 'assignments/project/' + id + '?tab=' + tab
+      : '',
   );
   if (!booking || !client) return <Missing label="Booking not found" />;
   const b = booking;

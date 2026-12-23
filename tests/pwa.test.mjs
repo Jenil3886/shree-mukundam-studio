@@ -96,11 +96,48 @@ test(
                   );
                   return;
                 }
+                if (
+                  url.endsWith('/clients') ||
+                  url.includes('/clients/options')
+                ) {
+                  res.end(
+                    JSON.stringify({
+                      revision: records.revision,
+                      next: null,
+                      items: records.data.clients.map((client) => ({
+                        ...client,
+                        bookingCount: 0,
+                        receivedPaise: 0,
+                        outstandingPaise: 0,
+                      })),
+                    }),
+                  );
+                  return;
+                }
+                if (req.url.endsWith('/reports?view=overview'))
+                  return res.end(
+                    JSON.stringify({
+                      series: [],
+                      totals: {
+                        revenue: 0,
+                        collections: 0,
+                        vendor: 0,
+                        overhead: 0,
+                        team: 0,
+                        cash: 0,
+                        profit: 0,
+                      },
+                      balances: { due: 0, team: 0, vendor: 0 },
+                      review: 0,
+                    }),
+                  );
                 if (url.endsWith('/logout')) role = '';
                 else if (req.method !== 'GET') mutations++;
                 res.end(
                   JSON.stringify(
-                    url.endsWith('/records')
+                    url.endsWith('/records') ||
+                      url.includes('/operations/') ||
+                      url.includes('/sales/')
                       ? records
                       : {
                           backlog: [],
@@ -484,7 +521,10 @@ test(
         await account
           .getByRole('button', { name: 'Sign out all devices', exact: true })
           .click();
-        await account.getByLabel(/Current password/).waitFor();
+        await account
+          .getByRole('dialog', { name: 'Sign out all devices' })
+          .getByLabel(/Current password/)
+          .waitFor();
         await account.keyboard.press('Escape');
         await account.getByRole('dialog').waitFor({ state: 'hidden' });
         assert.equal(
@@ -510,7 +550,10 @@ test(
             json: { message: 'Password rejected' },
           }),
         );
-        await account.getByLabel(/Current password/).fill('wrong');
+        await account
+          .getByRole('dialog', { name: 'Sign out all devices' })
+          .getByLabel(/Current password/)
+          .fill('wrong');
         await account
           .getByRole('dialog')
           .getByRole('button', { name: 'Sign out all devices' })
@@ -538,21 +581,27 @@ test(
           quotationValidityDays: null,
         };
         let submitted;
-        await target.route('**/workspace/records', (route) =>
+        await target.route('**/workspace/operations/inventory', (route) =>
           route.fulfill({
-            json: { ...records, data: { ...records.data, settings } },
+            json: {
+              ...records,
+              data: { ...records.data, settings: submitted ?? settings },
+            },
           }),
         );
-        await target.route('**/workspace/commands', (route) => {
-          submitted = route.request().postDataJSON().command.settings;
-          return route.fulfill({
-            json: {
-              revision: 2,
-              data: { ...records.data, settings: submitted },
-              result: {},
-            },
-          });
-        });
+        await target.route(
+          '**/workspace/commands?response=receipt',
+          (route) => {
+            submitted = route.request().postDataJSON().command.settings;
+            return route.fulfill({
+              json: {
+                revision: 2,
+                data: { ...records.data, settings: submitted },
+                result: {},
+              },
+            });
+          },
+        );
         await target.goto(origin + scope + 'settings');
         const navigation = target.getByRole('navigation', {
           name: 'Settings categories',

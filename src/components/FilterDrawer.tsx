@@ -20,6 +20,11 @@ export type Filter = {
   parent?: string;
   date?: boolean;
   searchable?: boolean;
+  control?: (
+    value: string,
+    change: (value: string) => void,
+    draft: Values,
+  ) => React.ReactElement;
   hidden?: boolean;
   empty?: string;
   clears?: string[];
@@ -142,6 +147,7 @@ export function FilterDrawer({
                 parent,
                 date,
                 searchable,
+                control,
 
                 empty,
               }) => {
@@ -165,7 +171,9 @@ export function FilterDrawer({
                     }
                   >
                     <Field label={label}>
-                      {date ? (
+                      {control ? (
+                        control(props.value, props.onValueChange, draft)
+                      ) : date ? (
                         <DatePicker {...props} aria-invalid={invalid} />
                       ) : (
                         <Control {...props}>

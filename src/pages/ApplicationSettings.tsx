@@ -1,3 +1,5 @@
+import { clearPrivateSession } from '../data/privateSession';
+import { studioRequest, announceSessionChange } from '../data/api';
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import { lazy, useState, useSyncExternalStore } from 'react';
 import { version } from '../../package.json';
@@ -108,6 +110,75 @@ export function ApplicationPanel() {
   );
 }
 
+function ChangePassword() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  return (
+    <details className="security-section">
+      <summary className="cursor-pointer font-semibold">
+        Change password
+      </summary>
+      <form
+        className="stack mt-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (busy) return;
+          const data = new FormData(e.currentTarget);
+          setBusy(true);
+          setError('');
+          try {
+            await studioRequest('password/change', Object.fromEntries(data));
+            clearPrivateSession();
+            announceSessionChange();
+            window.location.replace('/studio/login');
+          } catch (cause) {
+            setError(
+              cause instanceof Error
+                ? cause.message
+                : 'Could not change password.',
+            );
+            setBusy(false);
+          }
+        }}
+      >
+        <label>
+          Current password
+          <input
+            className="input"
+            type="password"
+            name="currentPassword"
+            required
+            autoComplete="current-password"
+          />
+        </label>
+        <label>
+          New password (15 characters minimum)
+          <input
+            className="input"
+            type="password"
+            name="password"
+            required
+            autoComplete="new-password"
+          />
+        </label>
+        <label>
+          Confirm password
+          <input
+            className="input"
+            type="password"
+            name="confirmation"
+            required
+            autoComplete="new-password"
+          />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <button className="btn primary" disabled={busy}>
+          Change password and sign out
+        </button>
+      </form>
+    </details>
+  );
+}
 function Security() {
   const { session, signOutAll, pending } = useAccount();
   const leaveAccount = useLeaveAccount(pending);
@@ -168,6 +239,7 @@ function Security() {
           )}
         </dl>
       </section>
+      <ChangePassword />
       <section className="security-section security-revoke">
         <div>
           <h3>

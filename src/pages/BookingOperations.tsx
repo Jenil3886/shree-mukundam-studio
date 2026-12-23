@@ -22,6 +22,7 @@ type Gear = {
   proof?: string;
 };
 type Asset = {
+  reservations: number;
   free?: number;
   _id: string;
   name: string;
@@ -793,7 +794,12 @@ export function BookingOperations({
 }
 
 export function Equipment() {
-  const [data, set] = useState<{ assets: Asset[]; reservations: Gear[] }>(),
+  const [data, set] = useState<{
+      assets: Asset[];
+      reservations: Gear[];
+      more: boolean;
+    }>(),
+    [page, turn] = useState(1),
     [rev, reload] = useState(0),
     [error, report] = useState(''),
     [range, windowRange] = useState(''),
@@ -801,7 +807,7 @@ export function Equipment() {
   useEffect(() => {
     const abort = new AbortController();
     void studioRequest<NonNullable<typeof data>>(
-      url + '/equipment' + range,
+      url + '/equipment' + range + (range ? '&' : '?') + 'page=' + page,
       undefined,
       abort.signal,
     )
@@ -815,7 +821,7 @@ export function Equipment() {
         if (!abort.signal.aborted) report(err(e));
       });
     return () => abort.abort();
-  }, [rev, range]);
+  }, [rev, range, page]);
   return (
     <Panel title="Equipment inventory">
       <div className="op-panel">
@@ -932,6 +938,7 @@ export function Equipment() {
             ['end', 'Until', 'datetime-local'],
           ]}
           submit={async (x) => {
+            turn(1);
             windowRange('?' + new URLSearchParams(x));
             reload((n) => n + 1);
             return false;
@@ -946,14 +953,7 @@ export function Equipment() {
             <p>
               {a.free !== undefined && <strong>{a.free} available · </strong>}
               {a.condition} · {a.prep} min prep · {a.transport} min transport ·{' '}
-              {
-                data.reservations.filter(
-                  (r) =>
-                    r.asset === a._id &&
-                    ['Reserved', 'Prepared'].includes(r.state),
-                ).length
-              }{' '}
-              reservations
+              {a.reservations} reservations
             </p>
             {a.downtime.map((d, i) => (
               <p key={i}>
@@ -978,6 +978,24 @@ export function Equipment() {
               </p>
             </div>
           ))}
+        {(page > 1 || data?.more) && (
+          <div className="actions">
+            <button
+              className="btn"
+              disabled={page === 1}
+              onClick={() => turn(page - 1)}
+            >
+              Previous
+            </button>
+            <button
+              className="btn"
+              disabled={!data?.more}
+              onClick={() => turn(page + 1)}
+            >
+              Next
+            </button>
+          </div>
+        )}
       </div>
     </Panel>
   );

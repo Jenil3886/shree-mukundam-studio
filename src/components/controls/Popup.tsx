@@ -83,7 +83,13 @@ export function Popup({
         ) + 'px';
     }
     position();
-    const size = new ResizeObserver(position);
+    // Positioning changes the observed popup's max-height. Defer those writes
+    // until after the current ResizeObserver delivery cycle.
+    let frame = 0;
+    const size = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(position);
+    });
     size.observe(element);
     if (drawerCalendar) size.observe(drawerCalendar);
     (
@@ -114,6 +120,7 @@ export function Popup({
     window.visualViewport?.addEventListener('scroll', position);
     return () => {
       size.disconnect();
+      cancelAnimationFrame(frame);
       document.removeEventListener('pointerdown', outside, true);
       window.removeEventListener('resize', position);
       window.removeEventListener('scroll', position, true);

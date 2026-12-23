@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { businessDay, useQuery } from '../data/directory';
 import { Panel, Rows } from '../components/ui';
-type Work = {
+type Group = 'deadlines' | 'members' | 'backlog' | 'work';
+export type Work = {
+  counts?: Record<Group | 'overdue' | 'hold' | 'review' | 'today', number>;
+  deliveries?: { name: string; client: string; stage: string; id: string }[];
   active: number;
   backlog: { id: string; name: string; stage: string }[];
   work: {
@@ -18,11 +21,55 @@ type Work = {
   members: { id: string; name: string; status: string; count: number }[];
   deadlines: { id: string; name: string; due: string }[];
 };
-export function Operations() {
-  const { data, error } = useQuery<Work>('dashboard');
+export function useOperations() {
+  const [pages, set] = useState<Partial<Record<Group, number>>>({});
+  const params = new URLSearchParams();
+  for (const [key, page] of Object.entries(pages))
+    if (page) params.set(key, String(page));
+  const query = useQuery<Work>('dashboard?view=summary&' + params);
+  return {
+    data: query.data,
+    error: query.error,
+    loading: query.loading,
+    pages,
+    go: (group: Group, page: number) =>
+      set((old) => ({ ...old, [group]: page })),
+  };
+}
+export function Operations({
+  data,
+  error,
+  go,
+  pages,
+  loading,
+}: ReturnType<typeof useOperations>) {
   if (!data) return <p>{error || 'Loading schedule…'}</p>;
   const today = businessDay();
-  const overdue = data.deadlines.filter((d) => d.due < today);
+  const counts = data.counts;
+  const pager = (group: Group) => {
+    const page = pages[group] || 1;
+    const total = counts?.[group] || 0;
+    if (page === 1 && total <= 25) return null;
+    return (
+      <div className="actions">
+        <button
+          className="btn"
+          disabled={loading || page === 1}
+          onClick={() => go(group, page - 1)}
+        >
+          Previous
+        </button>
+        <span>{page}</span>
+        <button
+          className="btn"
+          disabled={loading || page * 25 >= total}
+          onClick={() => go(group, page + 1)}
+        >
+          Next
+        </button>
+      </div>
+    );
+  };
   return (
     <div className="report-pair">
       <Panel
@@ -34,8 +81,8 @@ export function Operations() {
         }
       >
         <p>
-          {overdue.length} overdue · {data.deadlines.length - overdue.length}{' '}
-          upcoming deadlines
+          {counts?.overdue} overdue ·{' '}
+          {(counts?.deadlines ?? 0) - (counts?.overdue ?? 0)} upcoming deadlines
         </p>
         <div className="max-h-56 overflow-auto">
           <Rows
@@ -49,11 +96,15 @@ export function Operations() {
             emptyLabel="No delivery deadlines."
           />
         </div>
-        <details>
+        {pager('deadlines')}
+        <details
+          onToggle={(e) => {
+            if (e.currentTarget.open && !pages['backlog']) go('backlog', 1);
+          }}
+        >
           <summary>
-            {data.backlog.filter((j) => j.stage === 'On hold').length} on hold ·{' '}
-            {data.backlog.filter((j) => /review/i.test(j.stage)).length} under
-            review · All open jobs
+            {counts?.hold} on hold · {counts?.review} under review · All open
+            jobs
           </summary>
           <div className="max-h-56 overflow-auto">
             <Rows
@@ -64,6 +115,7 @@ export function Operations() {
               ])}
             />
           </div>
+          {pager('backlog')}
         </details>
       </Panel>
       <Panel
@@ -87,11 +139,13 @@ export function Operations() {
             ])}
           />
         </div>
-        <details>
-          <summary>
-            {data.work.filter((w) => w.today).length} scheduled today · All open
-            work
-          </summary>
+        {pager('members')}
+        <details
+          onToggle={(e) => {
+            if (e.currentTarget.open && !pages['work']) go('work', 1);
+          }}
+        >
+          <summary>{counts?.today} scheduled today · All open work</summary>
           <div className="max-h-56 overflow-auto">
             <Rows
               head={['Project', 'Role', 'Member']}
@@ -105,6 +159,7 @@ export function Operations() {
               ])}
             />
           </div>
+          {pager('work')}
         </details>
       </Panel>
     </div>
@@ -188,7 +243,13 @@ export function BusinessActivity({ compact = false }: { compact?: boolean }) {
               <>
                 {e.action.replaceAll('.', ' · ')}
                 {e.documentNumber && (
-                  <Link className="block text-accent underline" to={'/documents?' + new URLSearchParams({ q: e.documentNumber })}>
+                  <Link
+                    className="block text-accent underline"
+                    to={
+                      '/documents?' +
+                      new URLSearchParams({ q: e.documentNumber })
+                    }
+                  >
                     {e.documentNumber}
                   </Link>
                 )}

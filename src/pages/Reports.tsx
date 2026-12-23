@@ -1,10 +1,15 @@
 import WorkspaceIcon from '../components/WorkspaceIcon';
 import { FilterBar, choice } from '../components/FilterBar';
-import { FinancialChart, expenses } from './FinancialChart';
-import { useRef, useState } from 'react';
+import { FinancialChart } from './FinancialChart';
+import { useRef, useState, type ComponentProps } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '../data/directory';
-import { type Report, type Project, summarize, sum } from '../data/reporting';
+import type {
+  Report,
+  Project,
+  FinancialOverview,
+  FinancialReport,
+} from '../data/reporting';
 import { money } from '../data/model';
 import { Panel, Rows, csv } from '../components/ui';
 import {
@@ -19,7 +24,7 @@ const margin = (p: Project) =>
     : '—';
 const details = (p: Project) =>
   p.reasons.join(' · ') || (p.date ? 'Closed' : 'In progress');
-type Summary = ReturnType<typeof summarize>;
+
 function Figures({ items }: { items: [string, number | null][] }) {
   return (
     <div className="report-figures">
@@ -34,7 +39,7 @@ function Figures({ items }: { items: [string, number | null][] }) {
     </div>
   );
 }
-function Trend({ series }: { series: Summary['series'] }) {
+function Trend({ series }: { series: FinancialOverview['series'] }) {
   const points = series.slice(-6);
   const max = Math.max(
     1,
@@ -68,7 +73,7 @@ function Trend({ series }: { series: Summary['series'] }) {
     </div>
   );
 }
-function Overview({ s }: { s: Summary }) {
+function Overview({ s }: { s: FinancialOverview }) {
   const t = s.totals;
   return (
     <>
@@ -168,7 +173,9 @@ function ProjectDetail({ p, data }: { p: Project; data: Report }) {
   );
 }
 export function ProjectProfit({ id }: { id: string }) {
-  const { data, error } = useQuery<Report>('reports');
+  const { data, error } = useQuery<Report>(
+    'reports?project=' + encodeURIComponent(id),
+  );
   const p = data?.projects.find((p) => p.id === id);
   return data && p ? (
     <ProjectDetail p={p} data={data} />
@@ -177,9 +184,10 @@ export function ProjectProfit({ id }: { id: string }) {
   );
 }
 export function DashboardFinance() {
-  const { data, error } = useQuery<Report>('reports');
-  if (!data) return <p>{error || 'Loading financial overview…'}</p>;
-  const s = summarize(data, 'Combined', '', '', false);
+  const { data: s, error } = useQuery<FinancialOverview>(
+    'reports?view=overview',
+  );
+  if (!s) return <p>{error || 'Loading financial overview…'}</p>;
   return (
     <Panel
       title="Studio finances · all dates"
@@ -213,15 +221,73 @@ const columns = [
   'Collections',
   'Cash flow',
 ];
+// Page the rendered rows only. The chart, totals and export share the
+// same immutable owner report response, including off-page entries.
+function ReportRows<T>({
+  items,
+  render,
+  ...props
+}: Omit<ComponentProps<typeof Rows>, 'rows'> & {
+  items: T[];
+  render: (item: T) => ComponentProps<typeof Rows>['rows'][number];
+}) {
+  const [page, turn] = useState(0);
+  const pages = Math.ceil(items.length / 25);
+  const current = Math.min(page, Math.max(0, pages - 1));
+  return (
+    <>
+      <Rows
+        {...props}
+        rows={items.slice(25 * current, 25 * (current + 1)).map(render)}
+      />
+      {pages > 1 && (
+        <div className="actions">
+          <button
+            className="btn"
+            disabled={!current}
+            onClick={() => turn(current - 1)}
+          >
+            Previous
+          </button>
+          <span>
+            {current + 1} / {pages}
+          </span>
+          <button
+            className="btn"
+            disabled={current + 1 >= pages}
+            onClick={() => turn(current + 1)}
+          >
+            Next
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
 export function Reports({ legacy }: { legacy: () => void }) {
-  const { data, error, reload } = useQuery<Report>('reports');
   const detail = useRef<HTMLDivElement>(null);
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [kind, setKind] = useState('Combined'),
     [range, setRange] = useState(allDates),
     [yearly, setYearly] = useState(false),
     [id, select] = useState('');
-  if (!data)
+  const query = new URLSearchParams({
+    view: 'summary',
+    kind,
+    start: range.start,
+    end: range.end,
+    period: yearly ? 'year' : 'month',
+  });
+  const {
+    data: response,
+    error,
+    loading,
+    reload,
+  } = useQuery<FinancialReport>('reports?' + query);
+  const data = response?.report;
+  const s = response?.summary;
+  const [openCash, showCash] = useState(false);
+  if (!response || !data || !s)
     return (
       <div>
         <p>{error || 'Loading financial report…'}</p>
@@ -230,13 +296,13 @@ export function Reports({ legacy }: { legacy: () => void }) {
         </button>
       </div>
     );
-  const s = summarize(data, kind, range.start, range.end, yearly);
+
   const b = s.balances;
-  const name = (id: string) => s.portfolio.find((p) => p.id === id)?.name || id;
+  const names = new Map(s.portfolio.map((p) => [p.id, p.name]));
+  const name = (id: string) => names.get(id) || id;
   const project = s.portfolio.find((p) => p.id === id);
-  const cohort = range.start || range.end ? s.closed : s.portfolio;
-  const groups = [...new Set(s.earned.map((c) => c.group))];
-  const categories = [...new Set(s.direct.map((e) => e.category))];
+  const scope = response.kind;
+  const cohort = response.start || response.end ? s.closed : s.portfolio;
   const series = s.series.map(
     (r) =>
       [
@@ -333,9 +399,9 @@ export function Reports({ legacy }: { legacy: () => void }) {
     ],
     [
       'Total Expenses',
-      expenses(t),
+      t.expenses,
       'receipt',
-      kind === 'Combined'
+      scope === 'Combined'
         ? 'Matched costs and overhead'
         : 'Matched project costs',
       'text-danger',
@@ -378,7 +444,7 @@ export function Reports({ legacy }: { legacy: () => void }) {
           >
             Legacy Photography
           </button>
-          <button className="btn primary" onClick={download}>
+          <button className="btn primary" onClick={download} disabled={loading}>
             <WorkspaceIcon name="download" className="size-4" />
             Export CSV
           </button>
@@ -420,7 +486,8 @@ export function Reports({ legacy }: { legacy: () => void }) {
           </button>
         </div>
       </div>
-      <div className="pl-kpis">
+      {loading && <p role="status">Updating report…</p>}
+      <div className="pl-kpis" aria-busy={loading}>
         {kpis.map(([title, value, icon, caption, color]) => (
           <section key={title} className="panel">
             <h2>
@@ -511,7 +578,7 @@ export function Reports({ legacy }: { legacy: () => void }) {
             settled cancellation. Late costs update the project’s closing
             period. Net collections reflect client payments. Cash follows
             payment dates with current allocations.{' '}
-            {kind === 'Combined'
+            {scope === 'Combined'
               ? 'Overview includes overhead by expense date and unallocated cash.'
               : 'Project contribution excludes overhead and unapplied cash.'}
           </p>
@@ -526,22 +593,15 @@ export function Reports({ legacy }: { legacy: () => void }) {
       <div className="pl-pair">
         <Panel title="Revenue Breakdown">
           <dl>
-            {(kind === 'Combined' ? ['Photography', 'Editing'] : [kind]).map(
-              (k) => {
-                const projects = s.closed.filter((p) => p.kind === k);
-                return (
-                  <div key={k}>
-                    <dt>
-                      {k}
-                      <small>
-                        Current invoices · {inr(sum(projects, (p) => p.billed))}
-                      </small>
-                    </dt>
-                    <dd>{inr(sum(projects, (p) => p.value ?? 0))}</dd>
-                  </div>
-                );
-              },
-            )}
+            {s.revenue.map(({ name, billed, value }) => (
+              <div key={name}>
+                <dt>
+                  {name}
+                  <small>Current invoices · {inr(billed)}</small>
+                </dt>
+                <dd>{inr(value)}</dd>
+              </div>
+            ))}
           </dl>
           <div className="pl-total">
             Total recognized revenue <strong>{inr(t.revenue)}</strong>
@@ -559,44 +619,30 @@ export function Reports({ legacy }: { legacy: () => void }) {
             </div>
             <div>
               <dt>Studio overhead</dt>
-              <dd>{kind === 'Combined' ? inr(t.overhead) : 'Excluded'}</dd>
+              <dd>{scope === 'Combined' ? inr(t.overhead) : 'Excluded'}</dd>
             </div>
           </dl>
-          {(groups.length > 0 || categories.length > 0) && (
+          {(s.teamCategories.length > 0 || s.vendorCategories.length > 0) && (
             <details>
               <summary>Cost categories</summary>
               <dl>
-                {groups.map((g) => (
-                  <div key={'team' + g}>
-                    <dt>{g} · team</dt>
-                    <dd>
-                      {inr(
-                        sum(
-                          s.earned.filter((c) => c.group === g),
-                          (c) => c.earned,
-                        ),
-                      )}
-                    </dd>
+                {s.teamCategories.map(({ name, total }) => (
+                  <div key={'team' + name}>
+                    <dt>{name} · team</dt>
+                    <dd>{inr(total)}</dd>
                   </div>
                 ))}
-                {categories.map((g) => (
-                  <div key={'vendor' + g}>
-                    <dt>{g} · vendor</dt>
-                    <dd>
-                      {inr(
-                        sum(
-                          s.direct.filter((e) => e.category === g),
-                          (e) => e.total,
-                        ),
-                      )}
-                    </dd>
+                {s.vendorCategories.map(({ name, total }) => (
+                  <div key={'vendor' + name}>
+                    <dt>{name} · vendor</dt>
+                    <dd>{inr(total)}</dd>
                   </div>
                 ))}
               </dl>
             </details>
           )}
           <div className="pl-total">
-            Total matched expenses <strong>{inr(expenses(t))}</strong>
+            Total matched expenses <strong>{inr(t.expenses)}</strong>
           </div>
         </Panel>
       </div>
@@ -612,7 +658,7 @@ export function Reports({ legacy }: { legacy: () => void }) {
             'Vendor payable': b.vendor,
             'Team payable': b.team,
             'Awaiting approval': b.pending,
-            ...(kind === 'Combined'
+            ...(scope === 'Combined'
               ? {
                   'Client advances': b.clientAdvance,
                   'Team advances': b.teamAdvance,
@@ -651,7 +697,8 @@ export function Reports({ legacy }: { legacy: () => void }) {
             : 'All dates includes ongoing work.'}{' '}
           Filters affect this table only.
         </p>
-        <Rows
+        <ReportRows
+          key={JSON.stringify([kind, range, filters])}
           head={[
             'Project',
             'Status',
@@ -663,7 +710,8 @@ export function Reports({ legacy }: { legacy: () => void }) {
           ]}
           filtered={!!(filters.status || filters.review)}
           emptyLabel="No projects for this period."
-          rows={visible.map((p) => [
+          items={visible}
+          render={(p) => [
             <div>
               <strong>{p.name}</strong>
               <small className="block text-muted">
@@ -691,7 +739,7 @@ export function Reports({ legacy }: { legacy: () => void }) {
             >
               View details →
             </button>,
-          ])}
+          ]}
         />
       </Panel>
       {project && (
@@ -699,17 +747,19 @@ export function Reports({ legacy }: { legacy: () => void }) {
           <ProjectDetail p={project} data={data} />
         </div>
       )}
-      <details className="panel">
+      <details
+        className="panel"
+        onToggle={(event) => showCash(event.currentTarget.open)}
+      >
         <summary>Cash movements · {s.cash.length}</summary>
-        <Rows
-          head={['Date', 'Project', 'Source', 'Amount']}
-          rows={s.cash.map((c) => [
-            c.date,
-            name(c.project),
-            c.label,
-            inr(c.amount),
-          ])}
-        />
+        {openCash && (
+          <ReportRows
+            key={JSON.stringify([kind, range])}
+            head={['Date', 'Project', 'Source', 'Amount']}
+            items={s.cash}
+            render={(c) => [c.date, name(c.project), c.label, inr(c.amount)]}
+          />
+        )}
       </details>
     </div>
   );

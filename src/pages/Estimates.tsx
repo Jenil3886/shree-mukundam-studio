@@ -1,24 +1,19 @@
+import { studioRequest } from '../data/api';
+import { useLayoutEffect } from 'react';
+import { ClientPicker } from '../data/sales';
+import { privateStorage } from '../data/privateSession';
 import { useAccount } from '../data/account';
 import {
   replacePaymentConfirmation,
   useConfirmation,
 } from '../data/confirmation';
-import { EstimateNavigation } from '../components/EstimateNavigation';
 import {
   DefaultsSummary,
   useEstimateDefaults,
 } from '../components/EstimateStandard';
-import { SearchBox } from '../components/FilterBar';
 import { useQuery } from '../data/directory';
 import { useAccountGuard } from '../data/account';
-import {
-  quotationStateLabels,
-  useQuotationStates,
-} from './QuotationManagement';
-import {
-  StructuredEstimates,
-  useStructuredEnabled,
-} from './StructuredEstimates';
+import { StructuredEstimates } from './StructuredEstimates';
 import './estimate-editor.css';
 import { EventCrew, CrewSummary } from '../components/EventCrew';
 import {
@@ -31,7 +26,6 @@ import { NumberInput } from '../components/controls/NumberInput';
 import { draftAmount, numericDraftError } from '../data/numericInput';
 import { normalizeDeliverableQuantities } from '../data/deliverables';
 import { eventTimingError } from '../data/timeInput';
-import { Tabs } from '../components/controls/Fields';
 import {
   Input,
   Button,
@@ -44,7 +38,6 @@ import {
   DatePicker,
   TimePicker,
 } from '../components/controls';
-import { studioBrand } from '../data/model';
 import { DeliverablesEditor } from '../components/DeliverablesEditor';
 import WorkspaceIcon, { iconForLabel } from '../components/WorkspaceIcon';
 import { Num } from '../components/StructuredScope';
@@ -62,7 +55,6 @@ import {
 } from 'react-router-dom';
 import {
   Action,
-  Chip,
   Dialog,
   DialogActions,
   Field,
@@ -76,12 +68,10 @@ import { A4Document } from './Documents';
 import DocumentViewport from '../components/DocumentViewport';
 import { useStudio, type LegacyEstimateDraft } from '../data/store';
 import {
-  dateLabel,
   estimateNumber,
   nextDay,
   scheduleLabel,
   money,
-  outstanding,
   quoteTotal,
   today,
   uid,
@@ -96,203 +86,6 @@ import {
   type QuoteVersion,
   type Shoot,
 } from '../data/model';
-
-export function Bookings() {
-  const { data } = useStudio();
-  const [query, setQuery] = useState('');
-  return (
-    <>
-      <Heading
-        title="Bookings"
-        eyebrow={studioBrand.name + ' · Bookings'}
-        actions={
-          <Action to="/estimates/new" primary>
-            New Estimate
-          </Action>
-        }
-      />
-      <Panel>
-        <SearchBox
-          label="Search records"
-          placeholder="Client, event or document number"
-          value={query}
-          onChange={setQuery}
-        />
-        {data.bookings.length > 0 && (
-          <Rows
-            head={[
-              'Client & Document',
-              'Next Event Date',
-              'Status',
-              'Amount / Balance Due',
-            ]}
-            filtered={!!query.trim()}
-            emptyLabel="No bookings yet."
-            rows={data.bookings
-              .map((b) => {
-                const c = data.clients.find((c) => c.id === b.clientId);
-                const doc = data.documents.find((d) => d.id === b.orderId);
-                return {
-                  search: [
-                    c?.name,
-                    doc?.number,
-                    ...b.events.map((e) => e.name),
-                  ].join(' '),
-                  row: [
-                    <Link
-                      className="font-semibold hover:underline"
-                      to={'/bookings/' + b.id}
-                    >
-                      {c?.name}
-                      <small className="quiet block">{doc?.number}</small>
-                    </Link>,
-                    dateLabel(b.events[0]?.date ?? ''),
-                    <Chip>{b.status}</Chip>,
-                    money(outstanding(data, b)) + ' due',
-                  ],
-                };
-              })
-              .filter((o) =>
-                o.search.toLowerCase().includes(query.toLowerCase()),
-              )
-              .map((o) => o.row)}
-          />
-        )}
-        {!data.bookings.length && (
-          <div className="py-6 text-center">
-            <h2>No bookings yet</h2>
-            <p className="quiet mb-4">
-              Prepare an estimate for an upcoming shoot.
-            </p>
-            <Action to="/estimates">Open Estimates</Action>
-          </div>
-        )}
-      </Panel>
-    </>
-  );
-}
-
-export function Estimates() {
-  const structured = useStructuredEnabled();
-  const states = useQuotationStates();
-  const { data, role } = useStudio();
-  const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('All Estimates');
-  const rows = data.quotes
-    .slice()
-    .reverse()
-    .flatMap((quote) => {
-      if (quote.format === 'structured' && quote.structuredSummary) {
-        const summary = quote.structuredSummary;
-        const status = states[quote.id];
-        if (
-          (filter === 'Accepted' && status !== 'accepted') ||
-          (filter === 'Drafts' && !!status) ||
-          ![quote.number, summary.title, summary.clientName]
-            .join(' ')
-            .toLowerCase()
-            .includes(query.trim().toLowerCase())
-        )
-          return [];
-        return [
-          [
-            <Link
-              className="font-semibold hover:underline"
-              to={'/estimates/structured/' + quote.id}
-            >
-              {quote.number}
-            </Link>,
-            summary.clientName,
-            dateLabel(summary.date),
-            money(summary.totalPaise / 100),
-            quote.bookingId ? (
-              <Link className="text-accent" to={'/bookings/' + quote.bookingId}>
-                Open booking
-              </Link>
-            ) : (
-              <Chip>{quotationStateLabels[status] ?? 'Draft'}</Chip>
-            ),
-          ],
-        ];
-      }
-      const version =
-        quote.versions.find((item) => item.number === quote.accepted) ??
-        quote.versions.at(-1);
-      if (!version) return [];
-      const client =
-        data.clients.find((item) => item.id === quote.clientId)?.name ??
-        'Client unavailable';
-      const number = estimateNumber(data, quote);
-      const status = quote.bookingId
-        ? 'Booked'
-        : quote.accepted
-          ? 'Accepted'
-          : 'Draft';
-      if (
-        (filter !== 'All Estimates' &&
-          filter !== (quote.accepted ? 'Accepted' : 'Drafts')) ||
-        ![client, number, status, ...version.events.map((event) => event.name)]
-          .join(' ')
-          .toLowerCase()
-          .includes(query.trim().toLowerCase())
-      )
-        return [];
-      return [
-        [
-          <Link
-            className="font-semibold hover:underline"
-            to={'/estimates/' + quote.id}
-          >
-            {number}
-          </Link>,
-          client,
-          dateLabel(version.date),
-          money(quoteTotal(version)),
-          <Chip>{status}</Chip>,
-        ],
-      ];
-    });
-  return (
-    <>
-      <Heading
-        title="Estimates"
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Action to="/estimates/new" primary>
-              New Estimate
-            </Action>
-            {structured && (
-              <Action to="/estimates/structured/new">
-                New Client Proposal
-              </Action>
-            )}
-          </div>
-        }
-      />
-      {(role === 'owner' || role === 'manager') && <EstimateNavigation />}
-      <Panel>
-        <SearchBox
-          label="Search estimates"
-          placeholder="Client or estimate number"
-          value={query}
-          onChange={setQuery}
-        />
-        <Tabs
-          values={['All Estimates', 'Drafts', 'Accepted']}
-          value={filter}
-          onChange={setFilter}
-          label="Estimate status"
-        />
-        <Rows
-          head={['Estimate', 'Client', 'Date', 'Amount', 'Status']}
-          filtered={!!query.trim() || filter !== 'All Estimates'}
-          emptyLabel="No estimates yet."
-          rows={rows}
-        />
-      </Panel>
-    </>
-  );
-}
 
 function blankEvent(clientId: string): Shoot {
   return {
@@ -309,7 +102,6 @@ function blankEvent(clientId: string): Shoot {
   };
 }
 export function EstimateEditor() {
-  const structured = useStructuredEnabled();
   const { id } = useParams();
   const [params] = useSearchParams();
   const { data, run } = useStudio();
@@ -329,12 +121,11 @@ export function EstimateEditor() {
       lead={lead}
       client={data.clients.find((c) => c.id === clientId)}
       clientId={clientId}
-      onSave={async (client, v) => {
+      onSave={async (client, v, selectedId) => {
         const result = await run({
           type: 'quote.save',
           id: quote?.id,
-          clientId:
-            clientId ?? data.clients.find((item) => item.id === client.id)?.id,
+          clientId: clientId ?? selectedId,
           leadId: params.get('lead') ?? undefined,
           ...(quote && { baseVersion: v.number - 1 }),
           client,
@@ -348,7 +139,7 @@ export function EstimateEditor() {
       }}
     />
   );
-  if (id || !structured) return editor;
+  if (id || !data.structuredEnabled) return editor;
   return (
     <>
       <div className="mb-4">
@@ -382,7 +173,7 @@ type BuilderDraft = LegacyEstimateDraft & {
 
 function readBuilderDraft(key: string): BuilderDraft | undefined {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = privateStorage().getItem(key);
     if (raw) return JSON.parse(raw) as BuilderDraft;
   } catch {
     return undefined;
@@ -400,7 +191,7 @@ function EstimateForm({
   client?: Client;
   clientId?: string;
   lead?: Lead;
-  onSave: (c: Client, v: QuoteVersion) => Promise<boolean>;
+  onSave: (c: Client, v: QuoteVersion, selectedId?: string) => Promise<boolean>;
 }) {
   const { data, saving, draftOwner, legacyEstimateDrafts } = useStudio();
   const { pathname, search } = useLocation();
@@ -426,7 +217,7 @@ function EstimateForm({
   const [editingEvent, setEditingEvent] = useState(restored?.editingEvent);
   const [openEndDate, setOpenEndDate] = useState(restored?.openEndDate ?? {});
   const [draftStatus, setDraftStatus] = useState(
-    restored ? 'Draft recovered' : '',
+    restored ? 'Draft recovered' : 'Drafts stay in this tab until sign-out.',
   );
   const [params] = useSearchParams();
   const requestedVersion = Number(params.get('reconcile'));
@@ -451,11 +242,25 @@ function EstimateForm({
   const pack = data.settings.packages.find(
     (p) => p.id === params.get('package'),
   );
+  // Older private drafts stored only the client object. Resolve its ID before
+  // saving so recovery cannot accidentally create a second client.
+  const [selectedClientId, selectClient] = useState(
+    restored ? restored.selectedClientId : '',
+  );
+  const check = useRef<AbortController | null>(null);
+
   const [c, setClient] = useState<Client>(
     () =>
       restored?.client ??
       issuedSource?.client ??
       client ?? { id: uid(), name: '', phone: '', couple: '', address: '' },
+  );
+  useEffect(
+    () => () => {
+      check.current?.abort();
+      check.current = null;
+    },
+    [step, c, selectedClientId],
   );
   const [v, setVersion] = useState<QuoteVersion>(
     () =>
@@ -526,6 +331,7 @@ function EstimateForm({
   const writing = useRef(false);
   const draft = {
     client: c,
+    selectedClientId,
     version: v,
     pricing,
     selections,
@@ -540,9 +346,9 @@ function EstimateForm({
   function saveDraft(manual = false) {
     try {
       if (!storageKey) throw new Error('Draft storage unavailable');
-      localStorage.setItem(storageKey, serialized);
+      privateStorage().setItem(storageKey, serialized);
       persisted.current = serialized;
-      if (manual) setDraftStatus('Draft saved on this device');
+      if (manual) setDraftStatus('Draft saved for this tab until sign-out');
     } catch {
       legacyEstimateDrafts.set(draftKey, draft);
       setDraftStatus('Draft could only be kept in this session');
@@ -552,7 +358,7 @@ function EstimateForm({
     if (!changed || writing.current) return;
     try {
       if (!storageKey) throw new Error('Draft storage unavailable');
-      localStorage.setItem(storageKey, serialized);
+      privateStorage().setItem(storageKey, serialized);
       persisted.current = serialized;
     } catch {
       legacyEstimateDrafts.set(
@@ -572,10 +378,22 @@ function EstimateForm({
     return () => window.removeEventListener('beforeunload', warn);
   }, [changed, serialized]);
   const stepHeading = useRef<HTMLHeadingElement>(null);
+  const focusTarget = useRef<string>('');
+  useLayoutEffect(() => {
+    const target = focusTarget.current;
+    if (!target) return;
+    focusTarget.current = '';
+    if (target === 'heading') stepHeading.current?.focus();
+    else
+      (
+        document.getElementById(target) ??
+        document.getElementById('builder-validation')
+      )?.focus();
+  });
   function goTo(next: number) {
     setStep(next);
     setFurthest((current) => Math.max(current, next));
-    requestAnimationFrame(() => stepHeading.current?.focus());
+    focusTarget.current = 'heading';
   }
   const [errors, setErrors] = useState<Record<string, string>>({});
   const summaryItems = deliverableSummaries(selections);
@@ -606,17 +424,6 @@ function EstimateForm({
   }
   function validateClient(invalid: Record<string, string>) {
     if (!c.name.trim()) invalid['client-name'] = 'Enter the client name.';
-    const phone = c.phone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
-    if (
-      !data.clients.some((item) => item.id === c.id) &&
-      phone &&
-      data.clients.some(
-        (item) =>
-          item.phone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '') === phone,
-      )
-    )
-      invalid['client-phone'] =
-        'This mobile number belongs to an existing client. Select that client.';
   }
   function validateEvents(invalid: Record<string, string>, events = v.events) {
     for (const item of events) {
@@ -724,13 +531,7 @@ function EstimateForm({
     const first = Object.keys(invalid)[0];
     const item = v.events.find((entry) => first?.startsWith(entry.id + '-'));
     if (item) setEditingEvent(item.id);
-    if (first)
-      requestAnimationFrame(() =>
-        (
-          document.getElementById(first) ??
-          document.getElementById('builder-validation')
-        )?.focus(),
-      );
+    if (first) focusTarget.current = first;
     return !!first;
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -764,6 +565,48 @@ function EstimateForm({
       }
     }
     if (!e.currentTarget.reportValidity()) return;
+    let selected = selectedClientId;
+    if (
+      !clientId &&
+      !selected &&
+      (selected === undefined || (step === 0 && c.phone.trim()))
+    ) {
+      if (check.current) return;
+      const controller = new AbortController();
+      check.current = controller;
+      try {
+        const result = await studioRequest<{
+          selected?: string;
+          duplicate: boolean;
+        }>(
+          'clients/options',
+          {
+            phone: c.phone,
+            draftId: selected === undefined ? c.id : undefined,
+          },
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
+        if (result.duplicate) {
+          goTo(0);
+          showErrors({
+            'client-phone':
+              'This mobile number belongs to an existing client. Select that client.',
+          });
+          return;
+        }
+        selected = result.selected ?? '';
+        selectClient(selected);
+      } catch {
+        if (!controller.signal.aborted)
+          showErrors({
+            'client-phone': 'Could not check this client. Please retry.',
+          });
+        return;
+      } finally {
+        if (check.current === controller) check.current = null;
+      }
+    }
     setErrors({});
     if (step < 4) {
       setEditingEvent(undefined);
@@ -776,21 +619,25 @@ function EstimateForm({
     writing.current = true;
     try {
       if (
-        await onSave(c, {
-          ...pricedVersion,
-          events: v.events.map((item) => ({
-            ...item,
-            crewRequirements: item.crewRequirements ?? [],
-          })),
-          number: revision,
-          date: today(),
-          deliverables: deliverableSummaries(deliverableSelections),
-          deliverableSelections,
-        })
+        await onSave(
+          c,
+          {
+            ...pricedVersion,
+            events: v.events.map((item) => ({
+              ...item,
+              crewRequirements: item.crewRequirements ?? [],
+            })),
+            number: revision,
+            date: today(),
+            deliverables: deliverableSummaries(deliverableSelections),
+            deliverableSelections,
+          },
+          selected || undefined,
+        )
       ) {
         legacyEstimateDrafts.delete(draftKey);
         try {
-          if (storageKey) localStorage.removeItem(storageKey);
+          if (storageKey) privateStorage().removeItem(storageKey);
         } catch {
           /* Browser storage may be unavailable. */
         }
@@ -848,19 +695,16 @@ function EstimateForm({
         <div className="estimate-fields">
           {step === 0 && (
             <Panel id="estimate-client" title="Client Details">
-              {!clientId && data.clients.length > 0 && (
+              {!clientId && (
                 <Field label="Client record">
-                  <Combobox
-                    aria-label="Client record"
-                    value={
-                      data.clients.some((item) => item.id === c.id) ? c.id : ''
-                    }
-                    onValueChange={(id) => {
-                      const selected = data.clients.find(
-                        (item) => item.id === id,
-                      );
+                  <ClientPicker
+                    label="Client record"
+                    empty="Create new client"
+                    value={selectedClientId ?? ''}
+                    onChange={(item) => {
+                      selectClient(item?.id ?? '');
                       setClient(
-                        selected ?? {
+                        item ?? {
                           id: uid(),
                           name: '',
                           phone: '',
@@ -870,16 +714,7 @@ function EstimateForm({
                       );
                       setErrors({});
                     }}
-                  >
-                    <Option value="">Create new client</Option>
-                    {data.clients.map((client) => (
-                      <Option key={client.id} value={client.id}>
-                        {[client.name, client.phone]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </Option>
-                    ))}
-                  </Combobox>
+                  />
                 </Field>
               )}
               <div className="estimate-client-grid grid gap-3 sm:grid-cols-2">
@@ -1757,7 +1592,13 @@ export function EstimateDetails() {
   const { data, run, saving, error, clearError, role } = useStudio();
   const navigate = useNavigate();
   const q = data.quotes.find((q) => q.id === id);
-  const [selected, setSelected] = useState<number>();
+  const [params, setParams] = useSearchParams();
+  const selected = Number(params.get('version')) || undefined;
+  const setSelected = (n: number) => {
+    const next = new URLSearchParams(params);
+    next.set('version', String(n));
+    setParams(next);
+  };
   const [draftPreview, setDraftPreview] = useState(false);
   const defaults = useEstimateDefaults(undefined, q?.format !== 'structured');
   const [confirm, setConfirm] = useState(false);
@@ -1778,7 +1619,11 @@ export function EstimateDetails() {
       number?: string;
       available: number;
     }[];
-  }>(confirm && confirmingBooking ? 'billing' : '');
+  }>(
+    confirm && confirmingBooking && c
+      ? 'clients/' + encodeURIComponent(c.id) + '?credits=1'
+      : '',
+  );
   if (q?.format === 'structured') return <StructuredEstimates />;
   if (!q || !c || !v) return <Missing label="Estimate not found" />;
   const issued = data.documents.find(

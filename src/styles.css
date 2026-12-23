@@ -209,7 +209,8 @@
   }
   .document-a4-paper {
     box-sizing: border-box;
-    min-height: 287mm;
+    /* Leave room for rounding the A4 printable area to device pixels. */
+    min-height: calc(287mm - 2px);
     padding: 8mm 12mm 12mm;
   }
   .document-a4-flex {

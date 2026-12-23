@@ -1,9 +1,19 @@
-import { FilterBar, choice, namedChoice, range } from '../components/FilterBar';
+import { FinanceOptions, ExportPages } from './FinanceOptions';
+import { ClientPicker } from '../data/sales';
+import {
+  FilterBar,
+  updateQuery,
+  choice,
+  namedChoice,
+  range,
+} from '../components/FilterBar';
 import { useState, useRef, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { studioRequest } from '../data/api';
 import { businessDay, useQuery } from '../data/directory';
-import { useStudio } from '../data/store';
+import { useStudioFeedback } from '../data/store';
+import { useAccount } from '../data/account';
+import type { ReactNode } from 'react';
 import {
   dateLabel,
   money,
@@ -24,8 +34,8 @@ import {
 } from '../components/ui';
 import { NumberInput } from '../components/controls/NumberInput';
 import { Combobox, Select, Option, DatePicker } from '../components/controls';
-import { allDates } from '../components/controls/DateRangePicker';
-type Project = {
+
+type FullProject = {
   structured?: boolean;
   id: string;
   name: string;
@@ -66,7 +76,29 @@ type Project = {
   }[];
   revisions?: { source: string; paise: number; label: string }[];
 };
-type Receipt = Payment & {
+type ClientProject = Pick<
+  FullProject,
+  | 'id'
+  | 'name'
+  | 'client'
+  | 'kind'
+  | 'agreed'
+  | 'paid'
+  | 'remaining'
+  | 'billed'
+  | 'receivable'
+  | 'unbilled'
+  | 'invoice'
+  | 'reference'
+  | 'number'
+  | 'cancelled'
+  | 'settled'
+  | 'milestones'
+>;
+type Project = ClientProject | FullProject;
+type Receipt = Omit<Payment, 'bookingId' | 'milestoneId'> & {
+  visiblePaise?: number;
+  remainingSplits?: Split[];
   client: string;
   available: number;
   left: number;
@@ -74,6 +106,7 @@ type Receipt = Payment & {
   splits: Split[];
 };
 function remainingSplits(ledger: Ledger, receipt: Receipt) {
+  if (receipt.remainingSplits) return receipt.remainingSplits;
   const balances = new Map<string, Split>();
   for (const row of [
     receipt,
@@ -99,7 +132,24 @@ type Bill = {
   status: string;
   total: number;
 };
+type History = Ledger & {
+  count: number;
+  clients: { id: string; name: string }[];
+  totals: ClientLedger['totals'];
+};
 type Ledger = {
+  count?: number;
+  clients?: { id: string; name: string }[];
+  totals?: Record<
+    | 'agreed'
+    | 'billed'
+    | 'paid'
+    | 'receivable'
+    | 'unbilled'
+    | 'advances'
+    | 'visible',
+    number
+  >;
   projects: Project[];
   payments: Receipt[];
   revision: number;
@@ -152,29 +202,31 @@ function DocumentLink({ id, label }: { id: string; label: string }) {
   );
 }
 function Edit({
+  clients,
   ledger,
   action,
   close,
   done,
 }: {
+  clients: { id: string; name: string }[];
   ledger: Ledger;
   action: Action;
   close: () => void;
   done: (id?: string) => void;
 }) {
-  const { type, p, r } = action,
-    { data } = useStudio();
+  const { type, p, r } = action;
+  const fullProject = p && 'pricing' in p ? p : undefined;
   const [client, setClient] = useState(
     action.client || p?.client || r?.client || '',
   );
   const [entered, amount] = useState(''),
     [values, set] = useState<Record<string, string>>({});
-  const [pricing, change] = useState(p?.pricing || 'Package'),
+  const [pricing, change] = useState(fullProject?.pricing || 'Package'),
     [source, pick] = useState('');
   const [lines, update] = useState<PriceLine[]>(
-    p?.pricing === 'Items'
-      ? p.lines
-      : p?.outputs?.map((o) => ({
+    fullProject?.pricing === 'Items'
+      ? fullProject.lines
+      : fullProject?.outputs?.map((o) => ({
           label: o.name,
           unit: o.unit,
           units: o.quantity || 1,
@@ -185,7 +237,25 @@ function Edit({
   const [busy, save] = useState(false),
     [error, fail] = useState('');
   const token = useRef({ body: '', id: '' });
-  const projects = ledger.projects.filter((x) => x.client === client);
+  const allocation =
+    ledger.count !== undefined &&
+    !!client &&
+    (type === 'collect' || type === 'allocate');
+  const context = useQuery<{ revision: number; projects: Project[] }>(
+    allocation
+      ? 'billing?view=allocation&who=' + encodeURIComponent(client)
+      : '',
+  );
+  const changed =
+    allocation && context.data && context.data.revision !== ledger.revision;
+  const blocked = allocation && (context.loading || !!context.error || changed);
+  const projects = (
+    allocation
+      ? blocked
+        ? []
+        : (context.data?.projects ?? [])
+      : ledger.projects
+  ).filter((x) => x.client === client);
   const eligible = projects.filter(
     (x) => x.agreed !== null && (!x.cancelled || x.settled),
   );
@@ -222,7 +292,7 @@ function Edit({
           projects.find((x) => x.id === s.project)?.kind === 'Editing',
       )
     : [];
-  const revision = p?.revisions?.find((x) => x.source === source);
+  const revision = fullProject?.revisions?.find((x) => x.source === source);
   function distribute(project: Project, value: number) {
     let left = Math.min(value, project.remaining);
     const next: Record<string, string> = {};
@@ -235,7 +305,7 @@ function Edit({
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || blocked) return;
     const f = new FormData(e.currentTarget),
       v = (k: string) => String(f.get(k) || '').trim();
     const op = {
@@ -357,27 +427,22 @@ function Edit({
       >
         {type === 'collect' && !action.client && !p ? (
           <Field label="Client">
-            <Combobox
+            <ClientPicker
               required
+              label="Client"
               value={client}
-              onValueChange={(v) => {
-                setClient(v);
+              empty="Choose a client"
+              onChange={(item) => {
+                setClient(item?.id || '');
                 selectProject('');
                 setManual(false);
                 set({});
               }}
-            >
-              <Option value="">Choose a client</Option>
-              {data.clients.map((c) => (
-                <Option key={c.id} value={c.id}>
-                  {c.name}
-                </Option>
-              ))}
-            </Combobox>
+            />
           </Field>
         ) : (
           <div className="rounded-md bg-surface-muted p-3">
-            <strong>{data.clients.find((c) => c.id === client)?.name}</strong>
+            <strong>{clients.find((c) => c.id === client)?.name}</strong>
             <p>{p?.name || r?.number}</p>
             {p && (
               <p className="text-sm text-muted">
@@ -466,11 +531,11 @@ function Edit({
         )}
         {type === 'adjust' && (
           <>
-            {!!p?.revisions?.length && (
+            {!!fullProject?.revisions?.length && (
               <Field label="Revision">
                 <Select value={source} onValueChange={pick}>
                   <Option value="">Manual adjustment</Option>
-                  {p.revisions.map((x) => (
+                  {fullProject.revisions.map((x) => (
                     <Option key={x.source} value={x.source}>
                       {x.label + ' · ' + price(x.paise)}
                     </Option>
@@ -495,10 +560,10 @@ function Edit({
         )}
         {type === 'draft' && (
           <Field label="Payment due date (optional)">
-            <DatePicker name="due" defaultValue={p?.draft?.due} />
+            <DatePicker name="due" defaultValue={fullProject?.draft?.due} />
           </Field>
         )}
-        {(type === 'draft' || type === 'issue') && p && (
+        {(type === 'draft' || type === 'issue') && p && 'pricing' in p && (
           <>
             <p>
               {p.lines
@@ -754,7 +819,7 @@ function Edit({
               key={source}
               defaultValue={
                 revision?.label ||
-                (type === 'draft' ? p?.draft?.reason || p?.name : '')
+                (type === 'draft' ? fullProject?.draft?.reason || p?.name : '')
               }
               required
               maxLength={300}
@@ -772,11 +837,24 @@ function Edit({
             {error}
           </p>
         )}
+        {blocked && (
+          <p role="status">
+            {changed
+              ? 'Balances changed. Close and refresh before saving.'
+              : context.error || 'Loading projects…'}
+            {context.error && (
+              <Button type="button" onClick={context.reload}>
+                Retry
+              </Button>
+            )}
+          </p>
+        )}
         <DialogActions>
           <Button
             className="btn primary"
             disabled={
               busy ||
+              !!blocked ||
               !client ||
               (type === 'collect' &&
                 (remainder < 0 ||
@@ -795,35 +873,108 @@ function Edit({
   );
 }
 
+export type ClientLedger = Omit<
+  Ledger,
+  'revision' | 'payments' | 'projects'
+> & {
+  projects: ClientProject[];
+  payments: (Receipt & { visiblePaise: number })[];
+  totals: Record<
+    | 'agreed'
+    | 'billed'
+    | 'paid'
+    | 'receivable'
+    | 'unbilled'
+    | 'advances'
+    | 'visible',
+    number
+  >;
+  counts: Record<'projects' | 'payments' | 'invoices' | 'events', number>;
+};
+type ScopedAccount = {
+  client: { id: string; name: string };
+  ledger: ClientLedger;
+  revision: number;
+  pending: boolean;
+  reload: () => void;
+  pager: (key: string, count: number) => ReactNode;
+  filters: URLSearchParams;
+  patch: (values: Record<string, string>) => void;
+  exportPayments: () => Promise<void>;
+};
 export function Billing({
+  scoped,
   job,
   clientId,
   booking,
   timing,
   close,
 }: {
+  scoped?: ScopedAccount;
   job?: string;
   clientId?: string;
   booking?: string;
   timing?: boolean;
   close?: () => void;
 }) {
-  const { data, refresh, role } = useStudio(),
-    nav = useNavigate();
+  const studio = useStudioFeedback();
+  const {
+    session: { role },
+  } = useAccount();
+
+  const nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const [action, open] = useState<Action | undefined>(() =>
     params.has('new') && !job && !clientId
       ? { type: 'collect', client: params.get('client') || undefined }
       : undefined,
   );
-  const [tab, view] = useState('All payments'),
-    [q, search] = useState(''),
-    [who, client] = useState(clientId || ''),
-    [key, project] = useState(job || ''),
-    [mode, method] = useState(''),
-    [page, turn] = useState(1);
-  const [period, setPeriod] = useState(allDates);
-  const { data: l, error, reload, loading } = useQuery<Ledger>('billing');
+  const main = !clientId && !job && !booking;
+  const patch = (values: Record<string, string>) =>
+    setParams(updateQuery(params, values), { replace: !values.page });
+  const tab = main ? params.get('tab') || 'All payments' : 'All payments';
+  const page = main ? Number(params.get('page') || 1) : 1;
+  const who = clientId || (main ? params.get('who') || '' : '');
+  const query = scoped?.filters ?? params;
+  const q = query.get('q') || '',
+    key = job || query.get(scoped ? 'project' : 'key') || '',
+    mode = query.get('mode') || '';
+  const period = { start: query.get('from') || '', end: query.get('to') || '' };
+  const historyUrl =
+    'billing?' +
+    new URLSearchParams({
+      view: 'history',
+      tab,
+      who,
+      key,
+      q,
+      mode,
+      from: period.start,
+      to: period.end,
+      page: String(page),
+      selected: params.get('client') || '',
+    });
+  const {
+    data: fetched,
+    error,
+    reload,
+    loading: waiting,
+  } = useQuery<Ledger>(
+    scoped
+      ? ''
+      : booking
+        ? 'billing?booking=' + encodeURIComponent(booking)
+        : job
+          ? 'billing?view=job&key=' + encodeURIComponent(job)
+          : historyUrl,
+  );
+  const l: Ledger | undefined = scoped
+    ? { ...scoped.ledger, revision: scoped.revision }
+    : fetched;
+  const clients = scoped
+    ? [scoped.client]
+    : (fetched?.clients ?? studio!.data.clients);
+  const loading = scoped ? scoped.pending : waiting;
   if (error || !l)
     return (
       <div role="status">
@@ -836,28 +987,38 @@ export function Billing({
   const p = l.projects.find((x) => x.id === (job || booking));
   const dismiss = () => {
     open(undefined);
-    if (params.has('new')) setParams({});
+    if (params.has('new')) {
+      const next = new URLSearchParams(params);
+      next.delete('new');
+      next.delete('client');
+      setParams(next, { replace: true });
+    }
     close?.();
   };
   const dialog =
     action || (booking && p) ? (
       <Edit
         key={action?.type || booking}
+        clients={clients}
         ledger={l}
         action={action || { type: timing ? 'timing' : 'collect', p }}
         close={dismiss}
         done={(id) => {
           dismiss();
-          refresh();
-          reload();
+          if (scoped) {
+            if (!id) scoped.reload();
+          } else {
+            studio!.refresh();
+            if (!booking) reload();
+          }
           if (id) nav('/documents/' + id);
         }}
       />
     ) : null;
   if (booking) return dialog || <Button onClick={close}>Close</Button>;
-  const main = !clientId && !job;
+
   const name = (id: string) =>
-    data.clients.find((c) => c.id === id)?.name || 'Unknown client';
+    clients.find((c) => c.id === id)?.name || 'Unknown client';
   const chosen =
     who || p?.client || l.projects.find((x) => x.id === key)?.client;
   const projects = l.projects.filter(
@@ -872,32 +1033,48 @@ export function Billing({
     );
   const filter = (s: string) =>
     s.toLowerCase().includes(q.toLowerCase().trim());
-  const rows = l.payments
-    .filter(
-      (x) =>
-        (!chosen || x.client === chosen) &&
-        (!key || x.splits.some((s) => s.project === key)) &&
-        (!mode || x.mode === mode) &&
-        match(x.date) &&
-        filter(
-          [
-            name(x.client),
-            x.number,
-            x.reference,
-            x.note,
-            ...x.splits.flatMap((s) => [lookup(s.project)?.name, lookup(s.project)?.reference]),
-          ].join(' '),
-        ),
-    )
-    .reverse();
-  const invoiced = l.documents
-    .filter(
-      (b) =>
-        relevant(b.project) &&
-        match(b.date) &&
-        filter([name(b.client), b.number, lookup(b.project)?.name, lookup(b.project)?.reference].join(' ')),
-    )
-    .reverse();
+  const rows =
+    scoped || main
+      ? l.payments
+      : l.payments
+          .filter(
+            (x) =>
+              (!chosen || x.client === chosen) &&
+              (!key || x.splits.some((s) => s.project === key)) &&
+              (!mode || x.mode === mode) &&
+              match(x.date) &&
+              filter(
+                [
+                  name(x.client),
+                  x.number,
+                  x.reference,
+                  x.note,
+                  ...x.splits.flatMap((s) => [
+                    lookup(s.project)?.name,
+                    lookup(s.project)?.reference,
+                  ]),
+                ].join(' '),
+              ),
+          )
+          .reverse();
+  const invoiced =
+    scoped || main
+      ? l.documents
+      : l.documents
+          .filter(
+            (b) =>
+              relevant(b.project) &&
+              match(b.date) &&
+              filter(
+                [
+                  name(b.client),
+                  b.number,
+                  lookup(b.project)?.name,
+                  lookup(b.project)?.reference,
+                ].join(' '),
+              ),
+          )
+          .reverse();
   const invoices = invoiced.filter((b) =>
     tab === 'Outstanding invoices'
       ? ['Unpaid', 'Partially paid'].includes(b.status)
@@ -912,9 +1089,14 @@ export function Billing({
         ? r.splits.some((s) => lookup(s.project)?.kind === tab)
         : true,
   );
+  const account =
+    scoped?.ledger ?? (main && l.totals ? { totals: l.totals } : undefined);
   const totals = (
     k: 'agreed' | 'paid' | 'billed' | 'remaining' | 'receivable' | 'unbilled',
-  ) => sum(projects.map((x) => x[k] || 0));
+  ) =>
+    account && k !== 'remaining'
+      ? account.totals[k]
+      : sum(projects.map((x) => x[k] || 0));
   const full = l.payments.filter((r) => !chosen || r.client === chosen);
   const pick = (a: Action, label = titles[a.type], primary = false) => (
     <Button
@@ -928,18 +1110,22 @@ export function Billing({
   const listInvoices =
     tab === 'Outstanding invoices' || tab === 'Partial payments';
   const balances = tab === 'Project balances';
-  const slice = <T,>(xs: T[]) =>
-    main ? xs.slice((page - 1) * 15, page * 15) : xs;
+  const slice = <T,>(xs: T[]) => xs;
   const filteredProjects = projects.filter((x) =>
-    filter([x.name, name(x.client), x.reference, x.number].filter(Boolean).join(' ')),
+    filter(
+      [x.name, name(x.client), x.reference, x.number].filter(Boolean).join(' '),
+    ),
   );
-  const count = listInvoices
-    ? invoices.length
-    : balances
-      ? filteredProjects.length
-      : payments.length;
+  const count =
+    l.count ??
+    (listInvoices
+      ? invoices.length
+      : balances
+        ? filteredProjects.length
+        : payments.length);
   const visibleAmount = (r: Receipt) =>
-    key || ['Editing', 'Photography'].includes(tab)
+    r.visiblePaise ??
+    (key || ['Editing', 'Photography'].includes(tab)
       ? sum(
           r.splits
             .filter(
@@ -952,11 +1138,15 @@ export function Billing({
         )
       : tab === 'Unallocated advances'
         ? r.available
-        : toPaise(r.amount);
+        : toPaise(r.amount));
+  const projectOffset = (Number(scoped?.filters.get('projects') || 1) - 1) * 25;
   const projectRows = (
     <Rows
       head={['Project', 'Agreed', 'Billed', 'Applied', 'Invoice due', 'Action']}
-      rows={slice(filteredProjects).map((x) => [
+      rows={(scoped
+        ? filteredProjects.slice(projectOffset, projectOffset + 25)
+        : slice(filteredProjects)
+      ).map((x) => [
         <Link className="text-accent" to={path(x)}>
           {x.name}
           {x.cancelled && ' · Cancelled'}
@@ -1090,15 +1280,19 @@ export function Billing({
                   key ? 'Applied' : 'Net received',
                   key
                     ? totals('paid')
-                    : sum(full.map((r) => toPaise(r.amount))),
+                    : (account?.totals.paid ??
+                      sum(full.map((r) => toPaise(r.amount)))),
                 ],
                 ['Invoice due', totals('receivable')],
                 ['Unbilled', totals('unbilled')],
-                ['Client advances', sum(full.map((r) => r.available))],
+                [
+                  'Client advances',
+                  account?.totals.advances ?? sum(full.map((r) => r.available)),
+                ],
               ]
         }
       />
-      {p && (
+      {p && 'pricing' in p && (
         <Panel
           title={p.pricing + ' pricing'}
           action={
@@ -1183,9 +1377,7 @@ export function Billing({
           ]}
           value={tab}
           onChange={(s) => {
-            view(s);
-            turn(1);
-            method('');
+            patch({ tab: s, mode: '' });
           }}
         />
       )}
@@ -1194,20 +1386,36 @@ export function Billing({
         placeholder="Client, project, reference"
         values={{ q, who, key, mode, from: period.start, to: period.end }}
         onChange={(patch) => {
-          if ('q' in patch) search(patch.q);
-          if ('who' in patch) client(patch.who);
-          if ('key' in patch) project(patch.key);
-          if ('mode' in patch) method(patch.mode);
-          if ('from' in patch || 'to' in patch)
-            setPeriod({
-              preset: 'custom',
-              start: patch.from ?? period.start,
-              end: patch.to ?? period.end,
-            });
-          turn(1);
+          if (scoped) {
+            const values: Record<string, string> = {
+              payments: '',
+              invoices: '',
+              events: '',
+              projects: '',
+            };
+            for (const [k, v] of Object.entries(patch))
+              if (k !== 'who') values[k === 'key' ? 'project' : k] = v;
+            scoped.patch(values);
+            return;
+          }
+          setParams(updateQuery(params, patch), { replace: true });
         }}
         fields={[
-          ...(main ? [namedChoice('who', 'Client', data.clients)] : []),
+          ...(main
+            ? [
+                {
+                  ...namedChoice('who', 'Client', clients),
+                  control: (value: string, change: (v: string) => void) => (
+                    <ClientPicker
+                      value={value}
+                      label="Client"
+                      empty="All"
+                      onChange={(item) => change(item?.id || '')}
+                    />
+                  ),
+                },
+              ]
+            : []),
           ...(!job
             ? [
                 {
@@ -1215,6 +1423,19 @@ export function Billing({
                   label: 'Project',
                   searchable: true,
                   parent: 'who',
+                  control: main
+                    ? (
+                        v: string,
+                        change: (s: string) => void,
+                        draft: Record<string, string>,
+                      ) => (
+                        <FinanceOptions
+                          value={v}
+                          change={change}
+                          who={draft.who}
+                        />
+                      )
+                    : undefined,
                   options: l.projects
                     .filter((x) => !clientId || x.client === clientId)
                     .map((x) => ({
@@ -1232,43 +1453,82 @@ export function Billing({
         ]}
       />
       {(clientId || balances) && (
-        <Panel title="Project balances">{projectRows}</Panel>
+        <Panel title="Project balances">
+          {projectRows}
+          {scoped?.pager('projects', filteredProjects.length)}
+        </Panel>
       )}
       {(!main || listInvoices) && (
-        <Panel title="Invoice history">{bills}</Panel>
+        <Panel title="Invoice history">
+          {bills}
+          {scoped?.pager('invoices', scoped.ledger.counts.invoices)}
+        </Panel>
       )}
       {!listInvoices && !balances && (
         <Panel
-          title={'Payment history · ' + price(sum(payments.map(visibleAmount)))}
+          title={
+            'Payment history · ' +
+            price(account?.totals.visible ?? sum(payments.map(visibleAmount)))
+          }
           action={
-            <Button
-              onClick={() =>
-                csv('payments', [
-                  ['Date', 'Type', 'Receipt', 'Method', 'Amount'],
-                  ...payments.map((r) => [
+            main ? (
+              <ExportPages<History>
+                disabled={loading}
+                name="payments"
+                url={historyUrl}
+                head={['Date', 'Type', 'Receipt', 'Method', 'Amount']}
+                read={(data) => ({
+                  total: data.count,
+                  rows: data.payments.map((r) => [
                     r.date,
                     r.kind,
                     r.number,
                     r.mode,
-                    visibleAmount(r) / 100,
+                    r.visiblePaise! / 100,
                   ]),
-                ])
-              }
-            >
-              Export CSV
-            </Button>
+                })}
+              />
+            ) : (
+              <Button
+                disabled={loading}
+                onClick={
+                  scoped
+                    ? scoped.exportPayments
+                    : () =>
+                        csv('payments', [
+                          ['Date', 'Type', 'Receipt', 'Method', 'Amount'],
+                          ...payments.map((r) => [
+                            r.date,
+                            r.kind,
+                            r.number,
+                            r.mode,
+                            visibleAmount(r) / 100,
+                          ]),
+                        ])
+                }
+              >
+                Export CSV
+              </Button>
+            )
           }
         >
           {records}
+          {scoped?.pager('payments', scoped.ledger.counts.payments)}
         </Panel>
       )}
       {main && count > 15 && (
         <div className="actions">
-          <Button disabled={page === 1} onClick={() => turn(page - 1)}>
+          <Button
+            disabled={page === 1}
+            onClick={() => patch({ page: String(page - 1) })}
+          >
             Previous
           </Button>
           {page} / {Math.ceil(count / 15)}
-          <Button disabled={page * 15 >= count} onClick={() => turn(page + 1)}>
+          <Button
+            disabled={page * 15 >= count}
+            onClick={() => patch({ page: String(page + 1) })}
+          >
             Next
           </Button>
         </div>
@@ -1276,24 +1536,27 @@ export function Billing({
       {!main && (
         <details className="panel">
           <summary className="cursor-pointer">Financial history</summary>
-          {l.events
-            .filter(
-              (e) =>
-                e.client === chosen &&
-                (!key ||
-                  e.project === key ||
-                  e.splits?.some((s) => s.project === key)),
-            )
-            .reverse()
-            .map((e, i) => (
-              <p className="border-t border-line py-2 text-sm" key={i}>
-                {new Date(e.at).toLocaleString('en-IN')} · {e.actor} · {e.type}{' '}
-                {e.paise != null && price(e.paise)} · {e.reason}{' '}
-                {e.doc && e.type === 'statement' && (
-                  <DocumentLink id={e.doc} label="View statement" />
-                )}
-              </p>
-            ))}
+          {(scoped
+            ? l.events
+            : l.events
+                .filter(
+                  (e) =>
+                    e.client === chosen &&
+                    (!key ||
+                      e.project === key ||
+                      e.splits?.some((s) => s.project === key)),
+                )
+                .reverse()
+          ).map((e, i) => (
+            <p className="border-t border-line py-2 text-sm" key={i}>
+              {new Date(e.at).toLocaleString('en-IN')} · {e.actor} · {e.type}{' '}
+              {e.paise != null && price(e.paise)} · {e.reason}{' '}
+              {e.doc && e.type === 'statement' && (
+                <DocumentLink id={e.doc} label="View statement" />
+              )}
+            </p>
+          ))}
+          {scoped?.pager('events', scoped.ledger.counts.events)}
         </details>
       )}
     </div>

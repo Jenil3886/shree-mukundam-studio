@@ -5,12 +5,13 @@ import {
   range,
   updateQuery,
 } from '../components/FilterBar';
+import { ProjectPicker, type Project } from '../components/ProjectPicker';
 import { useAccount } from '../data/account';
 import { Avatar } from '../components/ProfileMenu';
 import TeamPayments from './TeamPayments';
 import { hasEventTimes, scheduleLabel } from '../data/model';
 import { Navigate, useLocation } from 'react-router-dom';
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   Link,
   useSearchParams,
@@ -26,7 +27,6 @@ import {
   assignmentSlotLabel,
   reportTime,
   slotLabel,
-  useProjects,
   isClosed,
   current,
   covers,
@@ -151,6 +151,21 @@ function useSave() {
   }
   return { busy, error, save };
 }
+function LoadProject({
+  id,
+  select,
+}: {
+  id: string;
+  select: (p: Project) => void;
+}) {
+  const { data, error } = useQuery<{ selected?: Project }>(
+    'operations/projects?active=1&id=' + encodeURIComponent(id),
+  );
+  useEffect(() => {
+    if (data?.selected?.id === id) select(data.selected);
+  }, [data, id, select]);
+  return error ? <p role="alert">{error}</p> : null;
+}
 type Context = { projectId?: string; eventId?: string };
 type Mode =
   'create' | 'assign' | 'replace' | 'cancel' | 'edit' | 'return' | 'confirm';
@@ -167,7 +182,7 @@ function Plan({
   close: () => void;
   done: (id: string) => void;
 }) {
-  const projects = useProjects().filter((p) => p.active);
+  const [selection, select] = useState<Project>();
   const { data } = useStudio();
   const [projectId, project] = useState(
     item?.scope.projectId || scope?.projectId || '',
@@ -180,7 +195,19 @@ function Plan({
     mode === 'replace' ? '' : item?.memberId || '',
   );
   const [lead, setLead] = useState(String(item?.leadMinutes || 0));
-  const selected = projects.find((p) => p.id === projectId);
+  const existing = data.bookings.find((b) => b.id === projectId);
+  const standalone = data.shoots.find((s) => s.id === projectId);
+  const selected =
+    mode === 'create'
+      ? selection?.id === projectId
+        ? selection
+        : undefined
+      : existing
+        ? { kind: 'booking' as const, events: existing.events }
+        : standalone
+          ? { kind: 'shoot' as const, events: [standalone] }
+          : selection;
+
   const events =
     selected?.events.filter((s) =>
       item ? covers(item, s.id) : !eventId || s.id === eventId,
@@ -294,21 +321,15 @@ function Plan({
         {mode === 'create' ? (
           <>
             <Field label="Booking or standalone shoot">
-              <Combobox
-                required
+              <ProjectPicker
                 value={projectId}
+                active
+                onSelect={select}
                 onValueChange={(v) => {
                   project(v);
                   event('');
                 }}
-              >
-                <Option value="">Choose a project</Option>
-                {projects.map((p) => (
-                  <Option key={p.id} value={p.id}>
-                    {p.title}
-                  </Option>
-                ))}
-              </Combobox>
+              />
             </Field>
             {selected?.kind === 'booking' && (
               <Field label="Coverage">
@@ -338,6 +359,9 @@ function Plan({
               </div>
             ))}
           </div>
+        )}
+        {mode !== 'create' && !existing && !standalone && projectId && (
+          <LoadProject id={projectId} select={select} />
         )}
         {editing && item?.crewSource && <p>Role from estimate · {item.role}</p>}
         {editing && !item?.crewSource && (
@@ -493,7 +517,7 @@ function Plan({
         <DialogActions>
           <Button
             className="btn primary"
-            disabled={busy || (mode === 'create' && !projectId)}
+            disabled={busy || (mode === 'create' && !selected)}
           >
             {busy
               ? 'Saving…'
@@ -714,9 +738,7 @@ export function AssignmentDetails() {
                 {i.name}
                 {a.accepted?.includes(i.eventId) && ' · Accepted'}
               </strong>
-              <p>
-                {assignmentSlotLabel(studio, a, i)}
-              </p>
+              <p>{assignmentSlotLabel(studio, a, i)}</p>
               <p className="text-sm text-muted">
                 {!i.allDay && 'Report ' + reportTime(i) + ' · '}
                 {i.venue || 'Venue TBC'}
@@ -839,8 +861,11 @@ export function AssignmentDetails() {
 export default function Assignments() {
   const [params, set] = useSearchParams(),
     nav = useNavigate();
-  const projects = useProjects(),
-    { data } = useStudio();
+  const { data } = useStudio();
+  const projects = [
+    ...data.bookings,
+    ...data.shoots.map((s) => ({ events: [s] })),
+  ];
 
   const [open, show] = useState(false);
   const get = (k: string) => params.get(k) || '';
@@ -855,7 +880,6 @@ export default function Assignments() {
     items: Assignment[];
     total: number;
     roles: string[];
-    projects: { id: string; title: string }[];
   }>('assignments?' + params);
   function apply(patch: Record<string, string>) {
     const next = updateQuery(params, patch);
@@ -866,9 +890,6 @@ export default function Assignments() {
     set(next, { replace: true });
   }
   const change = (key: string, value: string) => apply({ [key]: value });
-  const projectOptions = new Map(
-    [...projects, ...(list?.projects || [])].map((p) => [p.id, p.title]),
-  );
   const filtered = [
     'q',
     'memberId',
@@ -939,13 +960,16 @@ export default function Assignments() {
         onChange={apply}
         fields={[
           namedChoice('memberId', 'Member', team),
-          choice(
-            'projectId',
-            'Project',
-            [...projectOptions.keys()],
-            (id) => projectOptions.get(id)!,
-            true,
-          ),
+          {
+            key: 'projectId',
+            label: 'Project',
+            options: data.projectTitle
+              ? [{ value: get('projectId'), label: data.projectTitle }]
+              : [],
+            control: (value, change) => (
+              <ProjectPicker value={value} onValueChange={change} />
+            ),
+          },
           choice(
             'role',
             'Role / Required Skill',
