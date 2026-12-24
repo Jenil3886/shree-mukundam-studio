@@ -13,7 +13,7 @@ services:
       - key: VITE_PORTFOLIO_URL
         value: https://shree-capture.onrender.com
       - key: WEBSITE_GIT_REF
-        value: 6954c0900f3f3afe19454681d16340a47f5cb039
+        value: d18fde6409f91a653d2dcb57c7dc8e66415f3fcb
       - key: STUDIO_PUBLIC_ORIGIN
         value: https://studio-shreecapture.onrender.com
     routes:
