@@ -1,0 +1,270 @@
+.backups {
+  container-type: inline-size;
+  min-width: 0;
+}
+.backups svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+.bk-head,
+.bk-meta,
+.bk-controls,
+.bk-actions,
+.bk-location,
+.bk-stats span,
+.bk-section > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bk-head,
+.bk-actions {
+  justify-content: flex-end;
+}
+.bk-head {
+  flex-wrap: wrap;
+}
+.bk-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin: 14px 0;
+}
+.bk-stats > div {
+  @apply rounded-lg border border-line bg-surface-muted p-3;
+}
+.bk-stats strong {
+  @apply mt-1 block text-lg font-semibold;
+}
+.bk-stats span,
+.backups small,
+.bk-section p,
+.bk-meta,
+.backups th {
+  @apply text-xs text-muted;
+}
+.bk-stats svg,
+.bk-section > summary svg,
+.bk-location > svg,
+.bk-section p a {
+  @apply text-accent;
+}
+.bk-meta {
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.bk-section {
+  @apply mt-4 border-t border-line pt-4;
+}
+.bk-section h3,
+.bk-section > summary {
+  @apply text-base font-semibold;
+}
+.bk-section summary {
+  cursor: pointer;
+}
+.bk-section > summary span {
+  @apply ml-auto text-sm font-normal text-muted;
+}
+.bk-section > summary::after {
+  content: '+';
+  margin-left: auto;
+}
+.bk-section[open] > summary::after {
+  content: '−';
+}
+.bk-section p {
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.bk-location {
+  padding: 12px 0;
+  gap: 12px;
+}
+.bk-volume {
+  margin-left: auto;
+  text-align: right;
+  flex-shrink: 0;
+}
+.bk-controls {
+  flex-wrap: wrap;
+  margin: 12px 0;
+  align-items: flex-end;
+}
+.bk-controls :is(input, select) {
+  @apply rounded-md border border-control-line bg-surface px-2 py-2 text-sm text-ink;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+}
+.bk-controls input[type='search'] {
+  flex: 1 1 160px;
+}
+.bk-controls label {
+  @apply text-xs text-muted;
+  display: grid;
+  gap: 4px;
+}
+.backups table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+  text-align: left;
+}
+.backups td,
+.backups th {
+  @apply border-b border-line py-3;
+  overflow-wrap: anywhere;
+}
+.backups th {
+  font-weight: 500;
+}
+.backups :is(td, th):first-child {
+  width: 32%;
+}
+.backups :is(td, th):last-child {
+  width: 124px;
+  text-align: right;
+}
+.backups small {
+  display: block;
+  margin-top: 3px;
+}
+.bk-info {
+  margin: 8px 0;
+  font-size: 12px;
+  padding-right: 10px;
+}
+.bk-state {
+  font-weight: 600;
+  color: light-dark(#925108, #ffc773);
+}
+.bk-state:is([data-state='Verified'], [data-state='operational']) {
+  @apply text-success;
+}
+.bk-state:is(
+  [data-state='Failed'],
+  [data-state='Corrupted'],
+  [data-state='unavailable'],
+  [data-state='Missing']
+) {
+  @apply text-danger;
+}
+.bk-actions {
+  gap: 2px;
+}
+.bk-actions :is(a, button) {
+  display: grid;
+  place-items: center;
+  height: 38px;
+  width: 38px;
+  border-radius: 6px;
+}
+.bk-actions :is(a, button):hover {
+  @apply bg-surface-muted;
+}
+.bk-actions button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.bk-actions button:last-child:not(:disabled) {
+  @apply text-danger;
+}
+@container (max-width:700px) {
+  .bk-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .bk-location {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .bk-volume {
+    margin-left: 29px;
+    text-align: left;
+  }
+  .bk-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bk-controls input[type='search'] {
+    grid-column: 1/-1;
+  }
+  .backups table,
+  .backups tbody {
+    display: block;
+  }
+  .backups thead {
+    position: absolute;
+    clip-path: inset(100%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .backups tr {
+    @apply border-t border-line;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 12px 0;
+  }
+  .backups td,
+  .backups td:first-child,
+  .backups td:last-child {
+    display: block;
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+  .backups td:first-child,
+  .backups td:last-child {
+    grid-column: 1/-1;
+  }
+  .bk-actions :is(a, button) {
+    width: 44px;
+    height: 42px;
+  }
+  .bk-head {
+    justify-content: space-between;
+  }
+}
+.bk-title {
+  @apply mr-auto flex items-center gap-2 font-semibold;
+}
+.bk-title svg {
+  @apply text-accent;
+}
+.bk-section > summary:has(span)::after {
+  margin-left: 4px;
+}
+.bk-location > div {
+  min-width: 0;
+}
+.bk-location > div:first-of-type {
+  flex: 1 1 180px;
+}
+.bk-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 160px 146px 118px;
+}
+.bk-controls label {
+  min-width: 0;
+}
+@container (max-width:700px) {
+  .bk-title {
+    display: none;
+  }
+  .bk-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bk-filters select:last-child {
+    grid-column: 1/-1;
+  }
+  .bk-section > summary {
+    font-size: 14px;
+  }
+  .bk-location .bk-volume {
+    margin-left: 29px;
+  }
+}

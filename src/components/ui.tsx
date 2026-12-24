@@ -326,6 +326,7 @@ export function Dialog({
   const opener = useRef<HTMLElement | null>(null);
   const lastFocused = useRef<HTMLElement | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const discarded = useRef(false);
 
   useLayoutEffect(() => {
     const dialog = ref.current;
@@ -359,8 +360,12 @@ export function Dialog({
     const dialog = ref.current;
     if (!dialog || saving || confirm || dialog.querySelector(':popover-open'))
       return;
-    if (dirty ?? snapshotFields(dialog) !== initial.current) setConfirm(true);
-    else finish();
+    if (dirty ?? snapshotFields(dialog) !== initial.current) {
+      // Keep the form mounted while the confirmation owns the native modal.
+      // Nested top-layer dialogs can disagree with Chrome's pointer hit testing.
+      dialog.close();
+      setConfirm(true);
+    } else finish();
   }
 
   const backdrop = useBackdropDismiss(requestDismiss);
@@ -437,13 +442,21 @@ export function Dialog({
           onClose={() => {
             setConfirm(false);
             const focus = lastFocused.current;
-            requestAnimationFrame(() => focus?.focus({ preventScroll: true }));
+            queueMicrotask(() => {
+              const form = ref.current;
+              if (discarded.current || !form?.isConnected || form.open) return;
+              form.showModal();
+              if (focus?.isConnected) focus.focus({ preventScroll: true });
+            });
           }}
           options={{
             ...discardConfirmation,
             title: 'Discard changes?',
             confirmLabel: 'Discard',
-            onConfirm: finish,
+            onConfirm: () => {
+              discarded.current = true;
+              finish();
+            },
           }}
         />
       )}

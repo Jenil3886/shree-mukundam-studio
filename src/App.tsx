@@ -1,11 +1,23 @@
+import { businessDay } from './data/directory';
+import { reportBrowserError } from './data/browserErrors';
+import { emptySettings } from './data/model';
+import { Enquiries, Bookings, Estimates } from './pages/Directory';
+import { salesPath } from './data/sales';
+import { Clients } from './pages/Clients';
+import {
+  hasSessionStorageScope,
+  legacyDraftNotice,
+  paymentReplayKey,
+  sessionScope,
+} from './data/privateSession';
+import MyShoots from './pages/MyShoots';
 import ConfirmationProvider from './components/ConfirmationProvider';
-import { useAccountGuard } from './data/account';
+import { useAccount, useAccountGuard } from './data/account';
 import { UpdateStudio } from './pwa';
 import PasswordConfirmation from './components/PasswordConfirmation';
 import { Button } from './components/controls/Fields';
 import {
   Component,
-  lazy,
   Suspense,
   useEffect,
   useLayoutEffect,
@@ -41,7 +53,6 @@ import { RequestAccessLink, SetAccessPassword } from './pages/PasswordAccess';
 import type { LegacyEstimateDraft } from './data/store';
 import type { EstimateDraft } from './data/estimateDraft';
 
-const directory = () => import('./pages/Directory');
 const estimates = () => import('./pages/Estimates');
 const editing = () => import('./pages/Editing');
 const calendar = () => import('./pages/Calendar');
@@ -51,65 +62,105 @@ const workspace = () => import('./pages/Workspace');
 const assignments = () => import('./pages/Assignments');
 const members = () => import('./pages/TeamMembers');
 
-const Clients = lazy(() => directory().then((m) => ({ default: m.Clients })));
-const ClientProfile = lazy(() =>
-  directory().then((m) => ({ default: m.ClientProfile })),
-);
-const Enquiries = lazy(() =>
-  directory().then((m) => ({ default: m.Enquiries })),
-);
-const DocumentRegister = lazy(() => import('./pages/DocumentRegister'));
-const Bookings = lazy(() => estimates().then((m) => ({ default: m.Bookings })));
-const Estimates = lazy(() =>
-  estimates().then((m) => ({ default: m.Estimates })),
-);
-const EstimateEditor = lazy(() =>
-  estimates().then((m) => ({ default: m.EstimateEditor })),
-);
-const EstimateDetails = lazy(() =>
-  estimates().then((m) => ({ default: m.EstimateDetails })),
-);
-const DeliveryPage = lazy(editing);
-const EditingDetail = lazy(() =>
-  editing().then((m) => ({ default: m.EditingDetail })),
-);
-const Calendar = lazy(() => calendar().then((m) => ({ default: m.Calendar })));
-const ShootDetails = lazy(() =>
-  calendar().then((m) => ({ default: m.ShootDetails })),
-);
-const TeamPayments = lazy(teamPayments);
-const TeamDocument = lazy(() =>
-  teamPayments().then((m) => ({ default: m.TeamDocument })),
-);
-const Expenses = lazy(() => finance().then((m) => ({ default: m.Expenses })));
-const Payments = lazy(() => finance().then((m) => ({ default: m.Payments })));
-const ProfitLoss = lazy(() =>
-  finance().then((m) => ({ default: m.ProfitLoss })),
-);
-const Dashboard = lazy(() =>
-  workspace().then((m) => ({ default: m.Dashboard })),
-);
-const ApplicationSettings = lazy(() => import('./pages/ApplicationSettings'));
+// Only the requested page's module is loaded. Keep code, never account data.
+// A resolved import can render immediately without another Suspense retry.
+function routePage<P extends object = object>(
+  load: () => Promise<{ default: React.ComponentType<NoInfer<P>> }>,
+) {
+  let loaded: React.ComponentType<P> | undefined;
+  let pending: Promise<void> | undefined;
+  function prepare() {
+    return (pending ??= load()
+      .then((module) => {
+        loaded = module.default;
+      })
+      .catch((error) => {
+        pending = undefined;
+        throw error;
+      }));
+  }
+  function Page(props: P) {
+    const [page, show] = useState(() => loaded);
+    const [failure, fail] = useState<Error>();
+    useEffect(() => {
+      if (page) return;
+      let live = true;
+      void prepare().then(
+        () => {
+          if (live) show(() => loaded);
+        },
+        (error) => {
+          if (live) fail(error);
+        },
+      );
+      return () => {
+        live = false;
+      };
+    }, [page]);
+    if (failure) throw failure;
+    const Screen = page;
+    return Screen ? <Screen {...props} /> : <RouteLoading />;
+  }
+  return Object.assign(Page, { prepare });
+}
 
-const Assignments = lazy(assignments);
-const AssignmentDetails = lazy(() =>
-  assignments().then((m) => ({ default: m.AssignmentDetails })),
+const ClientProfile = routePage<{ verified: boolean }>(
+  () => import('./pages/ClientProfile'),
 );
-const TeamMembers = lazy(members);
-const MemberProfile = lazy(() =>
-  members().then((m) => ({ default: m.MemberProfile })),
+const DocumentRegister = routePage(() => import('./pages/DocumentRegister'));
+const EstimateEditor = routePage(async () => ({
+  default: (await estimates()).EstimateEditor,
+}));
+const EstimateDetails = routePage(async () => ({
+  default: (await estimates()).EstimateDetails,
+}));
+const DeliveryPage = routePage(editing);
+const EditingDetail = routePage(async () => ({
+  default: (await editing()).EditingDetail,
+}));
+const Calendar = routePage(async () => ({
+  default: (await calendar()).Calendar,
+}));
+const ShootDetails = routePage(async () => ({
+  default: (await calendar()).ShootDetails,
+}));
+const TeamPayments = routePage(teamPayments);
+const TeamDocument = routePage(async () => ({
+  default: (await teamPayments()).TeamDocument,
+}));
+const Expenses = routePage(async () => ({
+  default: (await finance()).Expenses,
+}));
+const Payments = routePage(async () => ({
+  default: (await finance()).Payments,
+}));
+const ProfitLoss = routePage(async () => ({
+  default: (await finance()).ProfitLoss,
+}));
+const Dashboard = routePage(async () => ({
+  default: (await workspace()).Dashboard,
+}));
+const ApplicationSettings = routePage(
+  () => import('./pages/ApplicationSettings'),
 );
-const StructuredEstimates = lazy(() =>
-  import('./pages/StructuredEstimates').then((m) => ({
-    default: m.StructuredEstimates,
-  })),
-);
-const SamplePackages = lazy(() => import('./pages/SamplePackages'));
-const BookingDetails = lazy(() => import('./pages/Booking'));
-const Media = lazy(() => import('./pages/Media'));
-const Documents = lazy(() => import('./pages/Documents'));
-const ActivityLog = lazy(() => import('./pages/ActivityLog'));
-const TeamAccess = lazy(() => import('./pages/TeamAccess'));
+
+const Assignments = routePage(assignments);
+const AssignmentDetails = routePage(async () => ({
+  default: (await assignments()).AssignmentDetails,
+}));
+const TeamMembers = routePage(members);
+const MemberProfile = routePage(async () => ({
+  default: (await members()).MemberProfile,
+}));
+const StructuredEstimates = routePage(async () => ({
+  default: (await import('./pages/StructuredEstimates')).StructuredEstimates,
+}));
+const SamplePackages = routePage(() => import('./pages/SamplePackages'));
+const BookingDetails = routePage(() => import('./pages/Booking'));
+const Media = routePage(() => import('./pages/Media'));
+const Documents = routePage(() => import('./pages/Documents'));
+const ActivityLog = routePage(() => import('./pages/ActivityLog'));
+const TeamAccess = routePage(() => import('./pages/TeamAccess'));
 
 function RouteLoading() {
   return (
@@ -142,6 +193,10 @@ class StudioRouteBoundary extends Component<
     return pathname === state.pathname ? null : { pathname, failed: false };
   }
 
+  componentDidCatch() {
+    reportBrowserError('render');
+  }
+
   render() {
     if (this.state.failed) {
       return (
@@ -161,13 +216,11 @@ class StudioRouteBoundary extends Component<
 
 const screens = [
   { path: '/dashboard', title: 'Studio Dashboard', Page: Dashboard },
-  { path: '/clients', title: 'Clients', Page: Clients },
-  { path: '/clients/:id', title: 'Client Profile', Page: ClientProfile },
   { path: '/enquiries', title: 'Enquiries & Follow-ups', Page: Enquiries },
   { path: '/bookings', title: 'Bookings & Documents', Page: Bookings },
   { path: '/bookings/:id', title: 'Booking Details', Page: BookingDetails },
   { path: '/estimates', title: 'Estimates', Page: Estimates },
-  { path: '/estimates/packages', title: 'Packages', Page: SamplePackages },
+
   {
     path: '/estimates/structured/new',
     title: 'Structured Estimate',
@@ -200,6 +253,64 @@ const screens = [
   { path: '/documents/:id', title: 'Document Preview', Page: Documents },
 ];
 
+// Independent screens own their authorized reads. No shared workspace is needed.
+const independentContext = {
+  source: 'independent',
+  scope: 'independent',
+  revision: 0,
+  total: 0,
+  data: {
+    clients: [],
+    bookings: [],
+    leads: [],
+    quotes: [],
+    shoots: [],
+    payments: [],
+    expenses: [],
+    documents: [],
+    settings: emptySettings,
+  } satisfies WorkspaceRecords['data'],
+};
+function operationsPath(path: string, search: string) {
+  const [, name, id] = path.split('/');
+  switch (name?.toLowerCase()) {
+    case 'dashboard':
+      return 'operations/dashboard';
+    case 'calendar': {
+      const date = new URLSearchParams(search).get('date') || businessDay();
+      return (
+        'operations/calendar?' +
+        new URLSearchParams(id ? { id } : { month: date.slice(0, 7) })
+      );
+    }
+    case 'delivery':
+    case 'assignments': {
+      const module = name.toLowerCase();
+      const params = new URLSearchParams(search),
+        query = new URLSearchParams();
+      const key = params.get(module === 'delivery' ? 'clientId' : 'projectId');
+      if (key) query.set('id', key);
+      const booking = params.get('bookingId');
+      if (module === 'delivery' && booking) query.set('booking', booking);
+      return 'operations/' + module + (query.size ? '?' + query : '');
+    }
+    case 'expenses': {
+      const params = new URLSearchParams(search),
+        q = new URLSearchParams({ view: 'expenses' });
+      for (const k of ['q', 'tab', 'from', 'to', 'page']) {
+        const value = params.get(k);
+        if (value) q.set(k, value);
+      }
+      return 'billing?' + q;
+    }
+    case 'settings':
+      return ['details', 'documents', 'packages'].includes(id)
+        ? 'operations/inventory'
+        : '';
+    default:
+      return '';
+  }
+}
 function returnPath(search: string) {
   const target = new URLSearchParams(search).get('next');
   if (
@@ -229,7 +340,22 @@ function Workspace({
   accountEmail: string;
   draftOwner?: string;
 }) {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const route = pathname.replace(/\/$/, '');
+  const source =
+    role === 'editor' || (role !== 'owner' && route.startsWith('/settings'))
+      ? 'independent'
+      : operationsPath(route, search) ||
+        salesPath(route, search) ||
+        'independent';
+  const scope =
+    source.startsWith('sales/estimate?') || source.startsWith('sales/bookings/')
+      ? source
+      : pathname;
+  const packagesRoute =
+    role !== 'editor' && /^\/estimates\/packages\/?$/i.test(pathname);
+  const clientsRoute =
+    role !== 'editor' && /^\/clients(?:\/[^/]+)?\/?$/i.test(pathname);
   const recordRoute =
     pathname.startsWith('/settings') || pathname === '/profile'
       ? '/settings'
@@ -237,7 +363,19 @@ function Workspace({
         ? '/estimates'
         : pathname;
   const pollEnquiries = recordRoute === '/enquiries';
-  const [records, setRecords] = useState<WorkspaceRecords>();
+  const [loaded, setRecords] = useState<
+    WorkspaceRecords & { scope: string; source: string }
+  >();
+  const records =
+    source === 'independent'
+      ? independentContext
+      : loaded?.scope === scope
+        ? loaded
+        : undefined;
+  const currentSource = useRef(source);
+  useLayoutEffect(() => {
+    currentSource.current = source;
+  }, [source]);
   const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState('');
@@ -248,6 +386,14 @@ function Workspace({
     () => new Map<string, LegacyEstimateDraft>(),
   );
   const [estimateDrafts] = useState(() => new Map<string, EstimateDraft>());
+  const { session: accountSession } = useAccount();
+  const verifiedSession = useRef(false);
+  useLayoutEffect(() => {
+    verifiedSession.current = verified;
+    return () => {
+      verifiedSession.current = false;
+    };
+  }, [verified]);
   useAccountGuard(
     () =>
       saving ||
@@ -258,34 +404,28 @@ function Workspace({
     undefined,
   );
   useEffect(() => {
-    if (!verified) return;
+    if (!verified || clientsRoute || packagesRoute || source === 'independent')
+      return;
     const controller = new AbortController();
     let pending = false;
     let timer: number | undefined;
     const refresh = () => {
       window.clearTimeout(timer);
-      if (
-        controller.signal.aborted ||
-        pending ||
-        active.current ||
-        document.hidden
-      )
-        return;
+      if (controller.signal.aborted || pending || document.hidden) return;
       pending = true;
       void readWithRetry(
         () =>
-          studioRequest<WorkspaceRecords>(
-            'records',
-            undefined,
-            controller.signal,
-          ),
+          studioRequest<WorkspaceRecords>(source, undefined, controller.signal),
         controller.signal,
       )
         .then((result) => {
-          if (!controller.signal.aborted) {
+          if (!controller.signal.aborted && currentSource.current === source) {
+            if (!result?.data || !Number.isInteger(result.revision))
+              throw new Error('Invalid workspace response');
             setRecords((previous) =>
-              !previous || previous.revision <= result.revision
-                ? result
+              previous?.source !== source ||
+              previous.revision <= result.revision
+                ? { ...result, scope, source }
                 : previous,
             );
             setLoadError('');
@@ -298,6 +438,11 @@ function Workspace({
           if (cause instanceof StudioRequestError && cause.status === 401) {
             return;
           }
+          if (
+            cause instanceof StudioRequestError &&
+            [403, 404].includes(cause.status)
+          )
+            setRecords(undefined);
           setLoadError(
             'Could not load the workspace. Check the connection and try again.',
           );
@@ -306,6 +451,12 @@ function Workspace({
           pending = false;
         });
     };
+    // Start the active module's code alongside its context. No data prefetch.
+    const page = screens.find((item) => item.path === route)?.Page;
+    if (page && 'prepare' in page && typeof page.prepare === 'function')
+      void page.prepare().catch(() => {
+        /* Handled on mount by StudioRouteBoundary. */
+      });
     queueMicrotask(refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
@@ -313,10 +464,27 @@ function Workspace({
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [attempt, recordRoute, pollEnquiries, verified]);
+  }, [
+    attempt,
+    route,
+    recordRoute,
+    pollEnquiries,
+    verified,
+    clientsRoute,
+    packagesRoute,
+    source,
+    scope,
+  ]);
 
   async function run(command: Command) {
-    if (!verified || active.current || !records) return;
+    if (
+      source === 'independent' ||
+      !verified ||
+      active.current ||
+      !records ||
+      records.source !== source
+    )
+      return;
     active.current = true;
     setSaving(true);
     setError('');
@@ -330,13 +498,15 @@ function Workspace({
           'SHA-256',
           new TextEncoder().encode(fingerprint),
         );
-        paymentKey =
+        const oldKey =
           'studio-payment-' +
           accountEmail +
           ':' +
           Array.from(new Uint8Array(digest), (x) =>
             x.toString(16).padStart(2, '0'),
           ).join('');
+        paymentKey = await paymentReplayKey(oldKey);
+        if (!verifiedSession.current) return;
       }
       const id =
         (paymentKey && sessionStorage.getItem(paymentKey)) ||
@@ -347,12 +517,19 @@ function Workspace({
       if (paymentKey) sessionStorage.setItem(paymentKey, id);
       const result = await studioRequest<
         WorkspaceRecords & { result: CommandResult }
-      >('commands', { requestId: id, revision: records.revision, command });
-      setRecords((previous) =>
-        !previous || previous.revision <= result.revision
-          ? { revision: result.revision, data: result.data }
-          : previous,
-      );
+      >('commands?response=receipt', {
+        requestId: id,
+        revision: records.revision,
+        command,
+      });
+      if (
+        currentSource.current === source &&
+        command.type !== 'quote.save' &&
+        command.type !== 'quote.issue' &&
+        command.type !== 'bill.issue' &&
+        !(command.type === 'quote.accept' && !command.recordOnly)
+      )
+        setAttempt((n) => n + 1);
       retry.current = undefined;
       if (paymentKey) sessionStorage.removeItem(paymentKey);
       if (command.type !== 'settings.save')
@@ -386,7 +563,21 @@ function Workspace({
     }
   }
 
-  if (loadError && !records)
+  // Clients and package routes already own their scoped reads. Keep draft maps mounted.
+  if (clientsRoute || packagesRoute)
+    return (
+      <StudioRouteBoundary pathname={pathname}>
+        <Routes>
+          <Route path="/estimates/packages" element={<SamplePackages />} />
+          <Route path="/clients" element={<Clients verified={verified} />} />
+          <Route
+            path="/clients/:id"
+            element={<ClientProfile key={pathname} verified={verified} />}
+          />
+        </Routes>
+      </StudioRouteBoundary>
+    );
+  if (source !== 'independent' && loadError && !records)
     return (
       <Panel title="Workspace unavailable">
         <p role="alert">{loadError}</p>
@@ -401,18 +592,11 @@ function Workspace({
         </Button>
       </Panel>
     );
-  if (!records)
-    return (
-      <div className="studio-loading" role="status">
-        <p className="font-semibold">Loading your workspace…</p>
-        <p className="quiet text-sm">
-          Getting clients, bookings and account totals.
-        </p>
-      </div>
-    );
+  if (!records) return <RouteLoading />;
   return (
     <StudioContext.Provider
       value={{
+        total: records.total,
         data: records.data,
         role,
         estimateDrafts,
@@ -426,7 +610,7 @@ function Workspace({
         refresh: () => setAttempt((n) => n + 1),
       }}
     >
-      {loadError && (
+      {source !== 'independent' && loadError && (
         <Panel title="Workspace connection interrupted">
           <p role="status">{loadError}</p>
           <Button
@@ -459,7 +643,7 @@ function Workspace({
           </Button>
         </div>
       )}
-      {loadError && <p role="alert">{loadError}</p>}
+
       {error && (
         <p
           className="print-hidden studio-feedback studio-feedback-error"
@@ -486,8 +670,26 @@ function Workspace({
           />
           {role === 'editor' ? (
             <>
-              <Route path="/delivery" element={<DeliveryPage />} />
-              <Route path="/delivery/:id" element={<EditingDetail />} />
+              <Route path="/my-shoots" element={<MyShoots />} />
+              {accountSession.memberId ? (
+                <>
+                  <Route path="/delivery" element={<DeliveryPage />} />
+                  <Route path="/delivery/:id" element={<EditingDetail />} />
+                </>
+              ) : (
+                <Route
+                  path="/delivery/*"
+                  element={
+                    <Panel>
+                      <h1>Editing &amp; Delivery</h1>
+                      <p>
+                        No assignments yet. Ask the Studio owner to link your
+                        team profile.
+                      </p>
+                    </Panel>
+                  }
+                />
+              )}
               <Route
                 path="*"
                 element={
@@ -505,8 +707,7 @@ function Workspace({
                 .filter(
                   ({ path }) =>
                     role === 'owner' ||
-                    (path !== '/team' &&
-                      !path.startsWith('/team-payments') &&
+                    (!path.startsWith('/team-payments') &&
                       path !== '/activity-log'),
                 )
                 .map(({ path, Page }) => (
@@ -664,14 +865,6 @@ function ProtectedStudio({
 }
 
 export default function App() {
-  return (
-    <ConfirmationProvider>
-      <StudioApp />
-    </ConfirmationProvider>
-  );
-}
-
-function StudioApp() {
   const location = useLocation();
   const navigate = useNavigate();
   const accessPath = location.pathname.replace(/\/$/, '');
@@ -682,7 +875,9 @@ function StudioApp() {
     '/studio/reset-password',
     '/studio/invitations/accept',
   ].includes(accessPath);
-  const { session, status, refresh, update } = useOwnerSession(!standalone);
+  const { session, status, refresh, update } = useOwnerSession(
+    !standalone || hasSessionStorageScope(),
+  );
   const verified = status === 'authenticated';
   const [error, setError] = useState('');
   const [revoked, setRevoked] = useState(false);
@@ -732,11 +927,18 @@ function StudioApp() {
   const signedOut = status === 'signed-out' || status === 'expired';
   const login = /^\/studio\/login\/?$/i.test(location.pathname);
   const switching = new URLSearchParams(location.search).get('switch') === '1';
+  if (status === 'checking' && !session && !login)
+    return (
+      <div role="status" className="studio-loading">
+        Reconnecting and checking Studio access…
+      </div>
+    );
   if (!signedOut && !verified && (!session || login))
     return <SessionProblem status={status} retry={refresh} />;
   if (login && (signedOut || switching))
     return (
       <>
+        {legacyDraftNotice() && <p role="status">{legacyDraftNotice()}</p>}
         {signedOut && <UpdateStudio signedOut />}
         <StudioEntry
           expired={status === 'expired'}
@@ -802,18 +1004,13 @@ function StudioApp() {
     );
   return (
     <ProtectedStudio
-      key={
-        (session.draftOwner ?? session.email) +
-        ':' +
-        session.role +
-        ':' +
-        session.expiresAt
-      }
+      key={sessionScope(session)}
       verified={verified}
       status={status}
       retry={refresh}
     >
-      {protectedContent}
+      {legacyDraftNotice() && <p role="status">{legacyDraftNotice()}</p>}
+      <ConfirmationProvider>{protectedContent}</ConfirmationProvider>
     </ProtectedStudio>
   );
 }

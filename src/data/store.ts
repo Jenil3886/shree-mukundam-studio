@@ -85,14 +85,16 @@ export type Command =
   | { type: 'settings.save'; settings: Settings };
 
 export type CommandResult = { id?: string; clientId?: string };
-export type WorkspaceRecords = { revision: number; data: StudioData };
+export type WorkspaceRecords = { total?:number; revision: number; data: StudioData };
 export type LegacyEstimateDraft = {
+  selectedClientId?:string;
   client: Client;
   version: QuoteVersion;
   pricing: Record<'price' | 'extras' | 'discount', string>;
   selections: DeliverableSelection[];
 };
 export const StudioContext = createContext<{
+  total?:number;
   data: StudioData;
   legacyEstimateDrafts: Map<string, LegacyEstimateDraft>;
   estimateDrafts: Map<string, EstimateDraft>;

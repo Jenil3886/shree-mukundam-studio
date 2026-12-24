@@ -1,20 +1,20 @@
-import { onMilestone } from '../data/model';
+import { ClientPicker } from '../data/sales';
 import { BookingOperations } from './BookingOperations';
 import { Crew } from './Assignments';
 import { useQuery, businessDay } from '../data/directory';
-import { crewText, covers, current, type Schedule } from '../data/work';
+import { crewText, current, type Schedule } from '../data/work';
 import { FilterBar, namedChoice } from '../components/FilterBar';
 import { formatClockTime } from '../data/timeInput';
 import { MonthNavigation, ShootMonth, type CalendarEntry } from './ShootMonth';
 import { Checkbox, Button, Input } from '../components/controls/Fields';
-import {
-  Combobox,
-  Option,
-  DatePicker,
-  TimePicker,
-} from '../components/controls';
+import { DatePicker, TimePicker } from '../components/controls';
 import { useState } from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
+import {
+  Link,
+  useParams,
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom';
 import {
   Action,
   Chip,
@@ -148,10 +148,32 @@ export function Calendar() {
   const { data, run } = useStudio();
   const nav = useNavigate();
   const [add, setAdd] = useState(false);
-  const [date, selectDate] = useState(businessDay);
-  const month = date.slice(0, 7);
-  const [filters, setFilters] = useState({ member: '', kind: '' });
+  const [params, set] = useSearchParams();
+  const [selection, select] = useState(params);
+  const [previous, sync] = useState(params);
+  if (previous !== params) {
+    sync(params);
+    select(params);
+  }
+  const date = selection.get('date') || businessDay(),
+    month = date.slice(0, 7);
+  const filters = {
+    member: selection.get('member') || '',
+    kind: selection.get('kind') || '',
+  };
   const { member, kind } = filters;
+  const [client, setClient] = useState('');
+  function update(values: Record<string, string | undefined>) {
+    const next = new URLSearchParams(selection);
+    for (const [key, value] of Object.entries(values))
+      if (value !== undefined) {
+        if (value) next.set(key, value);
+        else next.delete(key);
+      }
+    select(next);
+    set(next, { replace: true });
+  }
+  const selectDate = (date: string) => update({ date });
   const schedule = useQuery<Schedule>('assignments/schedule?month=' + month);
   const items = schedule.data?.items || [];
   const selected = data.settings.team.find((m) => m.id === member);
@@ -166,7 +188,7 @@ export function Calendar() {
       memberId?: string;
       name: string;
     }[];
-  }>('editing/calendar');
+  }>('editing/calendar?month=' + month);
   const due = (editing.data?.deadlines || []).filter(
     (d) =>
       d.due.startsWith(month) &&
@@ -213,23 +235,27 @@ export function Calendar() {
   const payments =
     member || kind
       ? []
-      : data.bookings
-          .filter((b) => b.status === 'Confirmed' && b.acceptedOn)
-          .flatMap((b) =>
-            b.milestones
-              .filter(
-                (m) =>
-                  m.due?.startsWith(month) &&
-                  onMilestone(data, b.id, m.id) < m.amount,
-              )
-              .map((m) => ({ ...m, booking: b.id })),
-          );
+      : data.bookings.flatMap((b) =>
+          b.milestones
+            .filter((m) => m.due?.startsWith(month))
+            .map((m) => ({ ...m, booking: b.id })),
+        );
+  const byEvent = new Map<string, typeof items>();
+  for (const item of items) {
+    for (const id of new Set(item.intervals.map((i) => i.eventId))) {
+      const group = byEvent.get(id) ?? [];
+      group.push(item);
+      byEvent.set(id, group);
+    }
+  }
   const description = (e: Shoot) =>
     schedule.error
       ? 'Crew unavailable'
       : schedule.loading
         ? 'Checking crew…'
-        : [crewText(items, e), ...(e.resources || [])].join(' · ');
+        : [crewText(byEvent.get(e.id) ?? [], e), ...(e.resources || [])].join(
+            ' · ',
+          );
 
   const inMonth = (e: Shoot) =>
     Boolean(
@@ -244,17 +270,12 @@ export function Calendar() {
         (!kind || kind === (standalone.has(e.id) ? 'shoot' : 'booking')) &&
         (!selected ||
           e.crew.includes(selected.name) ||
-          items.some((a) => a.memberId === member && covers(a, e.id))),
+          byEvent.get(e.id)?.some((a) => a.memberId === member)),
     )
     .sort(compareSchedules);
-  const collisions = scheduled.flatMap((a, i) =>
-    scheduled
-      .slice(i + 1)
-      .filter((b) => (inMonth(a) || inMonth(b)) && overlap(a, b))
-      .map((b) => [a, b] as const),
-  );
+  const collisions = data.conflicts ?? [];
   function entriesFor(day: string): CalendarEntry[] {
-    return [
+    const rows = [
       ...payments
         .filter((m) => m.due === day)
         .map((m) => ({
@@ -284,9 +305,7 @@ export function Calendar() {
         )
         .map((e) => {
           const detail = description(e);
-          const assignments = items.filter(
-            (a) => current(a) && covers(a, e.id),
-          );
+          const assignments = (byEvent.get(e.id) ?? []).filter(current);
           return {
             url: '/calendar/' + e.id,
             title: e.name,
@@ -301,6 +320,7 @@ export function Calendar() {
           };
         }),
     ];
+    return rows;
   }
   return (
     <>
@@ -338,12 +358,7 @@ export function Calendar() {
           <MonthNavigation date={date} select={selectDate} />
           <FilterBar
             values={filters}
-            onChange={({ member, kind }) =>
-              setFilters((prev) => ({
-                member: member ?? prev.member,
-                kind: kind ?? prev.kind,
-              }))
-            }
+            onChange={({ member, kind }) => update({ member, kind })}
             fields={[
               {
                 ...namedChoice('member', 'Member', data.settings.team),
@@ -366,8 +381,15 @@ export function Calendar() {
         <ShootMonth date={date} select={selectDate} entriesFor={entriesFor} />
       </section>
       {add && (
-        <Dialog size="default" title="Add Shoot" onClose={() => setAdd(false)}>
-          {data.clients.length === 0 ? (
+        <Dialog
+          size="default"
+          title="Add Shoot"
+          onClose={() => {
+            setAdd(false);
+            setClient('');
+          }}
+        >
+          {!(data.hasClients ?? data.clients.length) ? (
             <Action to="/clients">Create a client first</Action>
           ) : (
             <form
@@ -377,7 +399,7 @@ export function Calendar() {
                 const fields = new FormData(e.currentTarget);
                 const result = await run({
                   type: 'shoot.create',
-                  clientId: String(fields.get('client')),
+                  clientId: client,
                   event: {
                     name: String(fields.get('name')),
                     ...scheduleFrom(fields),
@@ -388,13 +410,14 @@ export function Calendar() {
               }}
             >
               <Field label="Client">
-                <Combobox name="client" required>
-                  {data.clients.map((c) => (
-                    <Option key={c.id} value={c.id}>
-                      {c.name}
-                    </Option>
-                  ))}
-                </Combobox>
+                <ClientPicker
+                  required
+                  name="client"
+                  label="Client"
+                  value={client}
+                  empty="Choose client"
+                  onChange={(c) => setClient(c?.id || '')}
+                />
               </Field>
               <Field label="Shoot name">
                 <Input name="name" required />

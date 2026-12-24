@@ -36,6 +36,8 @@ test(
         '/api/workspace/',
         '',
       );
+      if (path.startsWith('clients/options'))
+        return route.fulfill({ json: { items: [], next: null } });
       if (path === 'session')
         return signedIn
           ? route.fulfill({ json: session })
@@ -56,7 +58,7 @@ test(
         return route.fulfill({ json: { accepted: true } });
       if (path.endsWith('/verify'))
         return route.fulfill({ json: { role: 'editor' } });
-      if (path === 'records')
+      if (path.startsWith('operations/') || path === 'records' || path === 'sales/estimate')
         return route.fulfill({
           json: {
             revision: 1,
@@ -182,14 +184,14 @@ test(
     for (const [path, title] of [
       ['reset-password', 'Reset password'],
       ['set-password', 'Set password'],
-      ['invitations/accept', 'Accept invitation'],
+      ['invitations/accept', 'Activate Account'],
     ]) {
       await page.goto(origin + '/studio/' + path + '#token=fixture');
       await heading(title);
       await fitAccess();
       await page
         .getByLabel('New password', { exact: true })
-        .fill('test-password');
+        .fill('test-password-long-enough');
       await page
         .getByLabel('Confirm password', { exact: true })
         .fill('mismatch');
@@ -204,7 +206,7 @@ test(
       await button(title).click();
       await page
         .getByRole('alert')
-        .getByText('The passwords do not match.')
+        .filter({ hasText: 'The passwords do not match.' })
         .waitFor();
       await capture('auth-' + path.replace('/', '-'));
     }

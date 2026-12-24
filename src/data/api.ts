@@ -23,7 +23,12 @@ export function studioRequest<T>(
     { ...(body && postJson(body, method)), signal },
     {
       checkSession,
-      recheckOnFailure: checkSession && path !== 'records',
+      // The workspace reader retries transient failures itself. Keep 401 checks on every request.
+      recheckOnFailure:
+        checkSession &&
+        path !== 'records' &&
+        !path.startsWith('sales/') &&
+        !path.endsWith('?view=preview'),
       timeout:
         path.endsWith('/request') ||
         (body && path.startsWith('team/invitations'))

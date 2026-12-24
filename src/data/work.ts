@@ -1,4 +1,3 @@
-import { useStudio } from './store';
 import { dateLabel, scheduleLabel, type Shoot, type StudioData } from './model';
 import { formatClockTime } from './timeInput';
 export type Slot = {
@@ -65,33 +64,6 @@ export type Schedule = {
     unavailable: { from: string; to: string }[];
   }[];
 };
-export function useProjects() {
-  const { data } = useStudio();
-  const title = (s: Shoot) =>
-    data.clients.find((c) => c.id === s.clientId)?.name || s.name;
-  return [
-    ...data.bookings
-      .filter((b) => b.events.length)
-      .map((b) => ({
-        id: b.id,
-        title:
-          title(b.events[0]) +
-          ' · ' +
-          (data.documents.find((d) => d.id === b.orderId)?.number ||
-            b.events[0].name),
-        events: b.events,
-        kind: 'booking' as const,
-        active: b.status === 'Confirmed',
-      })),
-    ...data.shoots.map((s) => ({
-      id: s.id,
-      title: s.name + ' · ' + dateLabel(s.date),
-      events: [s],
-      kind: 'shoot' as const,
-      active: true,
-    })),
-  ];
-}
 export function slotLabel(s: Slot) {
   return scheduleLabel({
     date: s.start.slice(0, 10),

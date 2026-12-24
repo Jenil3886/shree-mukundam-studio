@@ -108,6 +108,11 @@ export default function SignIn({
       title="Welcome back"
       description="Sign in to your studio workspace"
     >
+      {new URLSearchParams(window.location.search).has('activated') && (
+        <p role="status" className="text-success">
+          Account activated. Sign in with your new password.
+        </p>
+      )}
       {revoked ? (
         <p role="status" className="studio-feedback studio-feedback-success">
           Signed out of all devices.

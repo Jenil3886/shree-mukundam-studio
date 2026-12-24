@@ -1,3 +1,4 @@
+import { privateStorage } from '../data/privateSession';
 import { discardConfirmation, useConfirmation } from '../data/confirmation';
 import { useAccount } from '../data/account';
 import { EstimateNavigation } from '../components/EstimateNavigation';
@@ -55,7 +56,7 @@ import {
 } from '../components/ui';
 import type { Defaults } from '../components/EstimateStandard';
 import { uid } from '../data/model';
-import { useStudio } from '../data/store';
+
 import {
   emptyEvent,
   emptyScope,
@@ -2194,7 +2195,7 @@ function PackageDetailsView({
 }
 
 export default function SamplePackages() {
-  const { role } = useStudio();
+  const {role}=useAccount().session;
   const owner = role === 'owner';
   const [params, setParams] = useSearchParams();
   const key = params.get('id');
@@ -2225,7 +2226,7 @@ export default function SamplePackages() {
   const [savedFilters] = useState(() => {
     try {
       return new URLSearchParams(
-        sessionStorage.getItem('studio-package-filters') ?? '',
+        privateStorage().getItem('studio-package-filters') ?? '',
       );
     } catch {
       return new URLSearchParams();
@@ -2243,7 +2244,7 @@ export default function SamplePackages() {
   });
   useEffect(() => {
     try {
-      sessionStorage.setItem(
+      privateStorage().setItem(
         'studio-package-filters',
         new URLSearchParams({ q: search, category: group, status }).toString(),
       );

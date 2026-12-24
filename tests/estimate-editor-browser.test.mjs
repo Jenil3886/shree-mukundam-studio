@@ -129,7 +129,14 @@ const longQuotation = {
 const otherDocuments = [
   { id: 'booking-order', kind: 'Booking Order Form' },
   { id: 'final-bill', kind: 'Final Bill' },
+  { id: 'client-invoice', kind: 'Invoice', financial: true },
   { id: 'payment-receipt', kind: 'Payment Receipt', financial: true },
+  {
+    id: 'final-payment-receipt',
+    kind: 'Payment Receipt',
+    financial: true,
+    receiptType: 'FinalReceipt',
+  },
   { id: 'editing-invoice', kind: 'Invoice', financial: true, jobId: 'job-1' },
   { id: 'client-statement', kind: 'Client Statement', financial: true },
 ].map((document) => ({ ...quotation, ...document, note: '' }));
@@ -297,7 +304,110 @@ test(
             expiresAt,
           },
         });
-      if (url.pathname.endsWith('/records'))
+      if (
+        url.pathname.endsWith('/reports') &&
+        url.searchParams.get('view') === 'overview'
+      )
+        return route.fulfill({
+          json: {
+            series: [],
+            totals: {
+              revenue: 0,
+              collections: 0,
+              vendor: 0,
+              overhead: 0,
+              team: 0,
+              cash: 0,
+              profit: 0,
+            },
+            balances: { due: 0, team: 0, vendor: 0 },
+            review: 0,
+          },
+        });
+      if (url.pathname.endsWith('/clients/options'))
+        return route.fulfill({
+          json: { items: records.data.clients, next: null },
+        });
+      if (url.pathname.endsWith('/clients'))
+        return route.fulfill({
+          json: {
+            revision: 1,
+            next: null,
+            items: records.data.clients.map((client) => ({
+              ...client,
+              bookingCount: 0,
+              receivedPaise: 0,
+              outstandingPaise: 0,
+            })),
+          },
+        });
+      if (url.pathname.endsWith('/clients/client'))
+        return route.fulfill({
+          json: {
+            revision: 1,
+            client: records.data.clients[0],
+            bookings: [],
+            estimates: [],
+            jobs: { items: [], total: 0 },
+            counts: { bookings: 0, estimates: 0 },
+            account: {
+              projects: [],
+              documents: [],
+              events: [],
+              payments: [],
+              counts: { projects: 0, payments: 0, invoices: 0, events: 0 },
+              totals: {
+                paid: 0,
+                advances: 0,
+                agreed: 0,
+                receivable: 0,
+                billed: 0,
+                unbilled: 0,
+                visible: 0,
+              },
+            },
+          },
+        });
+      if (
+        url.pathname.endsWith('/billing') &&
+        url.searchParams.get('view') === 'legacy'
+      )
+        return route.fulfill({
+          json: {
+            items: [],
+            total: 0,
+            cash: 0,
+            vendor: 0,
+            overhead: 0,
+            direct: 0,
+            completedValue: 0,
+            revision: 1,
+          },
+        });
+      if (
+        url.pathname.endsWith('/billing') &&
+        url.searchParams.get('view') === 'expenses'
+      )
+        return route.fulfill({
+          json: {
+            revision: 1,
+            total: 0,
+            data: {
+              expenses: [],
+              jobs: [],
+              clients: [],
+              bookings: [],
+              documents: [],
+              totals: { direct: 0, overhead: 0, due: 0 },
+            },
+          },
+        });
+      if (
+        url.pathname.endsWith('/records') ||
+        url.pathname.includes('/operations/') ||
+        url.pathname.includes('/sales/') ||
+        url.searchParams.get('view') === 'preview'
+      )
         return route.fulfill({ json: records });
       if (url.pathname.endsWith('/team-payments/salary-slip'))
         return route.fulfill({ json: salarySlip });
@@ -358,6 +468,17 @@ test(
           events: [],
         },
         'team-payments': {
+          pageInfo: {
+            metrics: [],
+            n: 0,
+            last: 0,
+            current: 0,
+            roles: [],
+            statuses: [],
+            projects: [],
+            labels: [],
+            numbers: [],
+          },
           version: '1',
           units: [],
           categories: [],
@@ -368,6 +489,7 @@ test(
           payments: [],
           events: [],
         },
+        'team/directory': { items: [], total: 0, inviteAdmins: true },
         'team/members': [],
         'team/invitations': [],
         'team/sessions': [],
@@ -545,17 +667,25 @@ test(
     await field('End date').click();
     await page.getByRole('button', { name: /choose month and year/ }).click();
     const months = page.getByRole('group', { name: /^Months in / });
-    const year = Number((await months.getAttribute('aria-label')).split(' ').at(-1));
+    const year = Number(
+      (await months.getAttribute('aria-label')).split(' ').at(-1),
+    );
     for (let index = 0; index < Math.abs(2027 - year); index++)
       await button(year < 2027 ? 'Next year' : 'Previous year').click();
     await months.getByRole('button', { name: /^Feb/ }).click();
     await page.getByRole('button', { name: /\b9 February 2027$/ }).click();
     await button('Increase Event 1 Candid Photographer').click();
     await button('Done').click();
-    assert.match(await page.locator('article.estimate-event').innerText(), /7 crew positions/);
+    assert.match(
+      await page.locator('article.estimate-event').innerText(),
+      /7 crew positions/,
+    );
     await next();
     const deliverables = page.locator('#estimate-deliverables');
-    assert.equal(await deliverables.getByRole('checkbox', { checked: true }).count(), 6);
+    assert.equal(
+      await deliverables.getByRole('checkbox', { checked: true }).count(),
+      6,
+    );
     assert.equal(
       await page
         .locator('#estimate-deliverables input:not([type="checkbox"])')
@@ -570,7 +700,10 @@ test(
     );
     assert.equal(await field('Highlight Film resolution').count(), 0);
     assert.equal(await field('Reels duration').count(), 0);
-    assert.doesNotMatch(await deliverables.innerText(), /based on event coverage/i);
+    assert.doesNotMatch(
+      await deliverables.innerText(),
+      /based on event coverage/i,
+    );
     assert.equal(await field('Photo count').inputValue(), '300–400');
     await field('Wedding Album').uncheck();
     await field('Instagram Reels').uncheck();
@@ -584,7 +717,11 @@ test(
     ]) {
       assert.equal(await field(name).count(), 0);
     }
-    for (const name of ['Instagram Reels', 'Wedding Album', 'Edited Photographs'])
+    for (const name of [
+      'Instagram Reels',
+      'Wedding Album',
+      'Edited Photographs',
+    ])
       assert.equal(await field(name).isChecked(), false);
     await page.setViewportSize({ width: 1480, height: 900 });
     await scroll('#estimate-deliverables');
@@ -598,7 +735,10 @@ test(
     assert.equal(await field('Album page count').inputValue(), '40');
     await field('Short Video quantity').fill('0');
     await next();
-    await page.getByRole('alert').filter({ hasText: /enter 1 or more/i }).waitFor();
+    await page
+      .getByRole('alert')
+      .filter({ hasText: /enter 1 or more/i })
+      .waitFor();
     assert.equal(saved, undefined);
     await field('Short Video quantity').fill('2');
     await button('Add Custom Deliverable').click();
@@ -647,6 +787,7 @@ test(
       ],
     });
     records.data.documents.push({
+      ...quotation,
       id: 'issued-estimate',
       estimateId: 'estimate',
       note: 'Version 1 · Terms',
@@ -654,7 +795,12 @@ test(
       events: records.data.quotes[0].versions[0].events,
       total: 80000,
       paymentSchedule: [
-        { id: 'deposit', label: 'Reservation deposit', amount: 20000, percentage: 25 },
+        {
+          id: 'deposit',
+          label: 'Reservation deposit',
+          amount: 20000,
+          percentage: 25,
+        },
         { id: 'handover', label: 'On image handover', amount: 60000 },
       ],
     });
@@ -680,8 +826,14 @@ test(
       5,
     );
     assert.match(await bookingDialog.innerText(), /Reception/);
-    assert.match(await bookingDialog.innerText(), /Reservation deposit\s+25%\s+₹20,000/);
-    assert.match(await bookingDialog.innerText(), /On image handover\s+—\s+₹60,000/);
+    assert.match(
+      await bookingDialog.innerText(),
+      /Reservation deposit\s+25%\s+₹20,000/,
+    );
+    assert.match(
+      await bookingDialog.innerText(),
+      /On image handover\s+—\s+₹60,000/,
+    );
     assert.equal(await bookingDialog.getByRole('textbox').count(), 0);
     await page.evaluate(() => window.scrollTo(0, 0));
     await capture('confirm-booking-desktop');
@@ -700,16 +852,32 @@ test(
     await bookingDialog.evaluate(
       (element) => (element.scrollTop = element.scrollHeight),
     );
-    assert.equal(await bookingDialog.getByRole('button', { name: 'Record Client Acceptance', exact: true }).isVisible(), true);
+    assert.equal(
+      await bookingDialog
+        .getByRole('button', { name: 'Record Client Acceptance', exact: true })
+        .isVisible(),
+      true,
+    );
     await page
       .getByRole('checkbox', { name: /I confirmed that the client/ })
       .check();
-    await bookingDialog.getByRole('button', { name: 'Record Client Acceptance', exact: true }).click();
+    await bookingDialog
+      .getByRole('button', { name: 'Record Client Acceptance', exact: true })
+      .click();
     assert.equal(command.type, 'quote.accept');
     assert.equal(command.recordOnly, true);
     await t.test(
       'member profile opens read-only and the skill picker protects keyboard edits',
       async () => {
+        // Make the profile paint before its catalogue so keyboard readiness is deterministic.
+        await page.route(
+          '**/members/catalogue',
+          async (route) => {
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            await route.fallback();
+          },
+          { times: 1 },
+        );
         await page.goto(origin + '/team-members/member');
         await page.getByRole('button', { name: 'Edit Profile' }).waitFor();
         assert.equal(
@@ -736,9 +904,79 @@ test(
       },
     );
     await t.test(
+      'discard confirmation preserves focus and edits across keyboard and mobile touch',
+      async () => {
+        const edit = button('Edit Profile');
+        const close = page
+          .getByRole('dialog', { name: 'Edit team member' })
+          .getByRole('button', { name: 'Close', exact: true });
+        const input = field('Full name');
+        const keep = button('Keep editing');
+        const discard = button('Discard');
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await edit.click();
+        await input.fill('Unsaved keyboard edit');
+        await input.press('Escape');
+        await keep.waitFor();
+        assert.equal(
+          await keep.evaluate((el) => el === document.activeElement),
+          true,
+        );
+        await keep.press('Enter');
+        assert.equal(await input.inputValue(), 'Unsaved keyboard edit');
+        assert.equal(
+          await input.evaluate((el) => el === document.activeElement),
+          true,
+        );
+        await input.press('Escape');
+        await discard.press('Enter');
+        await edit.waitFor();
+        const browserInput = await page.context().newCDPSession(page);
+        await page.setViewportSize({ width: 390, height: 750 });
+        await browserInput.send('Emulation.setTouchEmulationEnabled', {
+          enabled: true,
+        });
+        const tap = async (locator) => {
+          await locator.scrollIntoViewIfNeeded();
+          const rect = await locator.boundingBox();
+          assert.ok(rect);
+          const touchPoints = [
+            { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 },
+          ];
+          await browserInput.send('Input.dispatchTouchEvent', {
+            type: 'touchStart',
+            touchPoints,
+          });
+          await browserInput.send('Input.dispatchTouchEvent', {
+            type: 'touchEnd',
+            touchPoints: [],
+          });
+        };
+        try {
+          await tap(edit);
+          await input.fill('Unsaved touch edit');
+          await tap(close);
+          await tap(keep);
+          assert.equal(await input.inputValue(), 'Unsaved touch edit');
+          await tap(close);
+          await tap(discard);
+          await edit.waitFor();
+          await tap(edit);
+          assert.notEqual(await input.inputValue(), 'Unsaved touch edit');
+          await tap(close);
+          await edit.waitFor();
+        } finally {
+          await browserInput.send('Emulation.setTouchEmulationEnabled', {
+            enabled: false,
+          });
+          await browserInput.detach();
+        }
+      },
+    );
+    await t.test(
       'shoot calendar keeps complete weeks, IST navigation, staged filters and date-only events',
       async () => {
-        const pattern = '**/records';
+        const pattern = '**/operations/calendar**';
         const date = new Intl.DateTimeFormat('en-CA', {
           timeZone: 'Asia/Kolkata',
         }).format(new Date());
@@ -823,10 +1061,15 @@ test(
           await dialog.getByText('Start time (optional)').waitFor();
           await page.keyboard.press('Escape');
           const untimedShoot = agenda.filter({ hasText: shoot.name });
-          assert.equal(await untimedShoot.getAttribute('href'), '/calendar/date-only');
+          assert.equal(
+            await untimedShoot.getAttribute('href'),
+            '/calendar/date-only',
+          );
           await untimedShoot.click();
           await page.waitForURL(origin + '/calendar/date-only');
-          await page.getByRole('heading', { name: shoot.name, exact: true }).waitFor();
+          await page
+            .getByRole('heading', { name: shoot.name, exact: true })
+            .waitFor();
         } finally {
           await page.unroute(pattern);
         }
@@ -835,7 +1078,7 @@ test(
     await t.test(
       'owner financial dashboard separates cash, closing periods and balances',
       async () => {
-        const pattern = '**/workspace/reports';
+        const pattern = '**/workspace/reports?view=summary&**';
         const project = {
           id: 'sample',
           kind: 'Photography',
@@ -885,7 +1128,89 @@ test(
         const button = (name) =>
           page.getByRole('button', { name, exact: true });
         const amounts = () => page.locator('.pl-kpis strong').allTextContents();
-        await page.route(pattern, (r) => r.fulfill({ json: fixture }));
+        await page.route(pattern, (r) => {
+          const params = new URL(r.request().url()).searchParams;
+          const kind = params.get('kind');
+          const start = params.get('start');
+          const end = params.get('end');
+          const portfolio = kind === 'Editing' ? [] : fixture.projects;
+          const closed = start ? [] : portfolio;
+          const costs = closed.length ? 5000 : 0;
+          const collections = !start && kind === 'Combined' ? 2000 : 0;
+          const totals = {
+            revenue: 0,
+            vendor: costs,
+            team: 0,
+            overhead: 0,
+            expenses: costs,
+            profit: -costs,
+            cash: collections,
+            collections,
+          };
+          const yearly = params.get('period') === 'year';
+          const series =
+            yearly && closed.length
+              ? [{ period: '2001', ...totals }]
+              : [
+                  ...(closed.length
+                    ? [
+                        {
+                          period: '2001-01',
+                          ...totals,
+                          cash: 0,
+                          collections: 0,
+                        },
+                      ]
+                    : []),
+                  ...(collections
+                    ? [
+                        {
+                          period: '2001-02',
+                          ...totals,
+                          vendor: 0,
+                          expenses: 0,
+                          profit: 0,
+                        },
+                      ]
+                    : []),
+                ];
+          return r.fulfill({
+            json: {
+              report: fixture,
+              kind,
+              start,
+              end,
+              summary: {
+                totals,
+                series,
+                portfolio,
+                closed,
+                review: portfolio.length,
+                balances: {
+                  due: portfolio.length ? 10000 : 0,
+                  receivable: 0,
+                  credit: 0,
+                  team: 0,
+                  pending: 0,
+                  vendor: portfolio.length ? 5000 : 0,
+                  clientAdvance: kind === 'Combined' ? 2000 : 0,
+                  teamAdvance: 0,
+                },
+                revenue: [],
+                teamCategories: [],
+                vendorCategories: [],
+                cash: collections ? fixture.cash : [],
+                earned: [],
+                direct: [],
+                overhead: [],
+                unmatched: [],
+                expenses: [],
+              },
+            },
+          });
+        });
+        const waitForUpdate = () =>
+          page.locator('.pl-kpis[aria-busy="false"]').waitFor();
         try {
           await page.goto(origin + '/profit-loss');
           await page.locator('.pl-review').waitFor();
@@ -902,6 +1227,7 @@ test(
           await page.locator('.pl-review summary').click();
           await page.getByText(/Sample project · Verify staffing/).waitFor();
           await button('Yearly').click();
+          await waitForUpdate();
           assert.equal(await page.locator('.pl-plot button').count(), 1);
           await page.locator('.pl-plot button').first().focus();
           await page.locator('.pl-tooltip').waitFor();
@@ -918,12 +1244,14 @@ test(
             .waitFor();
           assert.equal(await page.locator('.pl-review').count(), 0);
           await button('Photography').click();
+          await waitForUpdate();
           assert.deepEqual(await amounts(), ['₹0', '₹50', '-₹50', '₹0']);
           await button('Overview').click();
           await button('Reporting period').click();
           await page.getByRole('option', { name: 'Custom range' }).click();
           await button('From date').click();
           await button('Today').click();
+          await waitForUpdate();
           assert.deepEqual(await amounts(), ['₹0', '₹0', '₹0', '₹0']);
           assert.equal(
             await page.locator('.pl-balances').innerText(),
@@ -1359,6 +1687,8 @@ test(
           }
           if (doc.id === 'booking-order')
             assert.match(await paper.innerText(), /Crew required · 6/);
+          if (doc.id === 'final-payment-receipt')
+            assert.match(await paper.innerText(), /Final Payment Receipt/i);
           const watermark = paper.locator('.document-watermark');
           await watermark.waitFor({ state: 'attached' });
           assert.equal(await watermark.count(), 1);

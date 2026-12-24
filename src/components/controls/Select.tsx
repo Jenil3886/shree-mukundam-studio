@@ -18,7 +18,11 @@ function labelText(value: ReactNode): string {
     .trim();
 }
 
-type ChoiceProps = ValueProps & { children: ReactNode };
+type ChoiceProps = ValueProps & {
+  children: ReactNode;
+  onSearch?: (value: string) => void;
+  more?: ReactNode;
+};
 
 function Choices({
   searchable = false,
@@ -44,9 +48,11 @@ function Choices({
   );
   const [query, setQuery] = useState('');
   const [highlight, setHighlight] = useState(-1);
-  const matched = options.filter((option) =>
-    option.label.toLowerCase().includes(query.toLowerCase()),
-  );
+  const matched = props.onSearch
+    ? options
+    : options.filter((option) =>
+        option.label.toLowerCase().includes(query.toLowerCase()),
+      );
   const current = options.find((option) => option.value === field.value);
   const selected = matched.findIndex(
     (option) => !option.disabled && option.value === field.value,
@@ -68,6 +74,7 @@ function Choices({
         kind={searchable ? 'dialog' : 'listbox'}
         onOpen={() => {
           setQuery('');
+          props.onSearch?.('');
           setHighlight(-1);
         }}
         trigger={
@@ -177,6 +184,7 @@ function Choices({
                 value={query}
                 onChange={(event) => {
                   setQuery(event.target.value);
+                  props.onSearch?.(event.target.value);
                   setHighlight(-1);
                 }}
               />
@@ -217,6 +225,7 @@ function Choices({
                 </p>
               )}
             </div>
+            {props.more}
           </div>
         )}
       </Popup>

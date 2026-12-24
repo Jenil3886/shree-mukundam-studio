@@ -1,3 +1,4 @@
+import { ClientPicker } from '../data/sales';
 import { discardConfirmation, useConfirmation } from '../data/confirmation';
 import { sampleRequest } from '../data/samplePackages';
 import { DefaultsSummary, type Defaults } from '../components/EstimateStandard';
@@ -300,7 +301,7 @@ function EstimateForm({
   const clientId =
     saved?.client.id ?? lead?.clientId ?? params.get('client') ?? '';
   const [useClient, setUseClient] = useState(recovered?.clientId ?? clientId);
-  const [clientSearch, setClientSearch] = useState('');
+
   const [client, setClient] = useState<Omit<Client, 'id'>>(() => {
     if (recovered) return recovered.client;
     const item =
@@ -350,17 +351,6 @@ function EstimateForm({
     };
   }, []);
   const [initial] = useState(() => ({ client, useClient, estimate }));
-  const matchingClients = useMemo(() => {
-    const query = clientSearch.trim().toLowerCase();
-    return data.clients.filter(
-      (entry) =>
-        entry.id === useClient ||
-        !query ||
-        [entry.name, entry.phone, entry.couple].some((value) =>
-          value?.toLowerCase().includes(query),
-        ),
-    );
-  }, [clientSearch, data.clients, useClient]);
   const changed =
     client !== initial.client ||
     estimate !== initial.estimate ||
@@ -697,34 +687,24 @@ function EstimateForm({
         <fieldset disabled={busy} className="stack min-w-0">
           <div id="structured-client">
             <Section title="Client information" expanded>
-              {!saved && !lead && data.clients.length > 50 && (
-                <Text
-                  label="Find a client"
-                  value={clientSearch}
-                  change={setClientSearch}
-                />
-              )}
               {!saved && !lead && (
-                <Choice
-                  label="Existing client"
-                  value={useClient}
-                  choices={[
-                    ['', 'New client'],
-                    ...matchingClients.map(
-                      (item) => [item.id, item.name] as const,
-                    ),
-                  ]}
-                  change={(id) => {
-                    setUseClient(id);
-                    const found = data.clients.find((item) => item.id === id);
-                    setClient({
-                      name: found?.name ?? '',
-                      phone: found?.phone ?? '',
-                      couple: found?.couple ?? '',
-                      address: found?.address ?? '',
-                    });
-                  }}
-                />
+                <label>
+                  Existing client
+                  <ClientPicker
+                    label="Existing client"
+                    empty="New client"
+                    value={useClient}
+                    onChange={(found) => {
+                      setUseClient(found?.id ?? '');
+                      setClient({
+                        name: found?.name ?? '',
+                        phone: found?.phone ?? '',
+                        couple: found?.couple ?? '',
+                        address: found?.address ?? '',
+                      });
+                    }}
+                  />
+                </label>
               )}
               <div className="structured-grid">
                 <Text

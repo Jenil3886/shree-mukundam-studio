@@ -1,46 +1,30 @@
-import { Operations, BusinessActivity } from './Operations';
+import { Operations, BusinessActivity, useOperations } from './Operations';
 import { DashboardFinance } from './Reports';
-import { useQuery } from '../data/directory';
+import { businessDay as today } from '../data/directory';
 import WorkspaceIcon from '../components/WorkspaceIcon';
 
 import { portfolioUrl } from './SignIn';
 import { Link } from 'react-router-dom';
 import { Action, Heading } from '../components/ui';
 import { useStudio } from '../data/store';
-import { allShoots, dateLabel, money, outstanding, today } from '../data/model';
+import { dateLabel, money } from '../data/model';
 
 export function Dashboard() {
   const { data, role } = useStudio();
-  const shoots = allShoots(data)
-    .filter((s) => s.date >= today())
-    .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
-  const due = data.leads.filter(
-    (l) =>
-      l.followup <= today() &&
-      !data.quotes.some((q) => q.id === l.estimateId && q.bookingId),
-  );
-  const balances = data.bookings.reduce((a, b) => a + outstanding(data, b), 0);
-  const currentMonth = today().slice(0, 7);
-  const received = data.payments
-    .filter((p) => p.date.startsWith(currentMonth))
-    .reduce((a, p) => a + p.amount, 0);
-  const queue = useQuery<{
-    items: { name: string; client: string; id: string; stage: string }[];
-  }>('editing?active=1');
-  const deliveries = queue.data?.items || [];
-  const balanceBookings = data.bookings
-    .filter((b) => outstanding(data, b) > 0)
-    .sort((a, b) => outstanding(data, b) - outstanding(data, a));
+  const { shoots, leads: due, bookings: balanceBookings } = data;
+  const queue = useOperations();
+  const deliveries = queue.data?.deliveries || [];
+  const { balances, received } = data.metrics ?? { balances: 0, received: 0 };
   const metrics = [
     {
       title: 'Upcoming shoots',
-      value: shoots.length,
+      value: data.metrics?.shoots ?? shoots.length,
       icon: 'calendar',
       to: '/calendar',
     },
     {
       title: 'Follow-ups due',
-      value: due.length,
+      value: data.metrics?.due ?? due.length,
       icon: 'inbox',
       to: '/enquiries',
     },
@@ -108,7 +92,7 @@ export function Dashboard() {
         ))}
       </section>
       {role === 'owner' && <DashboardFinance />}
-      <Operations />
+      <Operations {...queue} />
       <div className="crm-work">
         <section className="crm-priority" aria-labelledby="crm-follow-ups">
           <header>
@@ -220,7 +204,7 @@ export function Dashboard() {
                     </small>
                   </span>
                   <strong className="tabular-nums">
-                    {money(outstanding(data, booking))}
+                    {money((booking.duePaise ?? 0) / 100)}
                   </strong>
                 </Link>
               ))

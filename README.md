@@ -5,34 +5,23 @@ billing, and delivery.
 
 ## Run locally
 
-Use Node.js 22.18 or later. Run `npm ci`, copy `.env.example` to `.env.local`,
-and start the shared backend with `npm run dev` from its own repository.
-Set `STUDIO_ADMIN_EMAILS` and SMTP credentials in the backend. Then run
-`npm run dev` here and open `http://localhost:5181/studio/login`. Studio
-automatically shows the email-only setup form if the database has no users,
-or email/password sign-in if a user already exists. Use **Forgot password?**
-for an existing account. The setup email opens the password form and signs
-you in after saving. The host
-must route direct visits to `/studio/*` to this SPA.
-Set `VITE_PORTFOLIO_URL` to the public site's URL for access links that return
-the Owner to the portfolio editor. Both frontends use the same Owner account.
+Use Node.js 24.24.0. Copy `.env.example` to `.env` once and set
+`VITE_API_BASE_URL=http://localhost:3001/api`. Set `VITE_PORTFOLIO_URL=http://localhost:5175` for links back to the website.
 
-The Studio uses password sign-in with the backend's `/api/workspace` session
-endpoints. Set `VITE_API_BASE_URL` to the API URL including `/api`. Set the
-backend's `STUDIO_ORIGIN` to the exact Studio URL. Keep the frontend and API
-on the same hostname locally. For production, use HTTPS on same-site hosts
-or proxy `/api` to the backend from the Studio origin.
+```sh
+npm ci
+npm run dev
+```
 
-Studio loads live workspace records from the shared API. Quotes, bookings,
-crew assignments, receipts, adjustments, vendor payments, deliverables, and
-settings persist in MongoDB. Back up the database before deploying updates.
-For an empty demo workspace, point a separate backend process at a different
-`MONGODB_DB` and configure a test inbox to set up an isolated Owner. Production does not load
-fictional records.
-
-Team & Access lets the Owner grant and revoke editor sign-in. Editors begin
-in Editing & Delivery and can only update their own assignments. Owners
-confirm approval, printing and final delivery.
+Open `http://localhost:5181`. Start the API from its own repository and
+MongoDB separately. Browser requests go directly to port 3001. Use
+`localhost` consistently for the website, Studio and API so local
+credentialed requests stay same-site. Set the browser origins in the backend
+environment to match the actual frontend URLs.
+The production build can still use relative `/api` when Express hosts Studio.
+See the backend deployment guide for first-party hosting. Use
+[the production template](.env.production.example) for the hosted build.
+Keep database, SMTP and Cloudinary credentials in the backend environment.
 
 ## Screens
 
@@ -53,6 +42,13 @@ main workspace, plus the four A4 designs. Estimate detail, booking change
 previews, delivery transitions, corrections and refunds reuse the nearest
 Stitch screens and form treatments. A4 exports use a rendered PDF to retain
 Gujarati glyph shaping. The Print action opens the browser's print dialog.
+
+## System Health
+
+The Owner can open Settings → System Health for verified service status,
+backup history, backend version and measured document volume capacity. Use
+Refresh for a new overview. Contact the Owner or operator to investigate an
+unavailable dependency using the backend operations runbook.
 
 ## Checks
 

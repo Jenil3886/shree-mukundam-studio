@@ -1,4 +1,4 @@
-/* global Event, window */
+/* global Event, window, URL */
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import { env } from 'node:process';
@@ -52,6 +52,8 @@ test(
       expiresAt: new Date(Date.now() + 3600_000).toISOString(),
     };
     await page.route('**/api/workspace/**', async (route) => {
+      if (new URL(route.request().url()).pathname.endsWith('/clients/options'))
+        return route.fulfill({ json: { items: [], next: null } });
       const path = route.request().url().split('/').at(-1);
       if (route.request().method() !== 'GET') writes++;
       if (path === 'session') {
@@ -65,7 +67,7 @@ test(
         // Keep the event stream open on a real loopback response.
         return route.continue();
       }
-      if (path === 'records') {
+      if (route.request().url().includes('/operations/') || path === 'records' || path === 'estimate') {
         recordReads++;
         const status = recordFailures.shift();
         if (status) return route.fulfill({ status, body: 'Gateway failure' });
@@ -121,7 +123,9 @@ test(
       await draft.waitFor();
       assert.equal(await page.locator('input[name=password]').count(), 0);
     }
-    t.diagnostic('Three consecutive Studio openings restored the active session.');
+    t.diagnostic(
+      'Three consecutive Studio openings restored the active session.',
+    );
     assert.equal(writes, 0);
     assert.deepEqual(errors, []);
   },

@@ -1,3 +1,4 @@
+import { hasTabDrafts } from './privateSession';
 import { discardConfirmation, useConfirmation } from './confirmation';
 import type { Appearance } from './appearance';
 import { createContext, useContext, useLayoutEffect } from 'react';
@@ -40,8 +41,13 @@ export function useAccountGuard(check: () => boolean) {
 export function useLeaveAccount(pending: Set<() => boolean>) {
   const confirm = useConfirmation();
   return (leave: () => void) => {
-    if (Array.from(pending).some((check) => check())) {
-      confirm({ ...discardConfirmation, onConfirm: leave });
+    if (hasTabDrafts() || Array.from(pending).some((check) => check())) {
+      confirm({
+        ...discardConfirmation,
+        description:
+          'Leaving this account will discard unsaved changes and estimate drafts in this tab.',
+        onConfirm: leave,
+      });
     } else {
       leave();
     }

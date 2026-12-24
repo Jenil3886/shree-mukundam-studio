@@ -12,7 +12,12 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
+import {
+  Link,
+  useParams,
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom';
 import { studioRequest } from '../data/api';
 import { businessDay, useQuery, professions } from '../data/directory';
 import { money, dateLabel, toPaise } from '../data/model';
@@ -169,8 +174,35 @@ const label = (r: Row) =>
 const path = '/team-payments/';
 const day = businessDay;
 const isTime = (u: string) => u === 'Day' || u === 'Hour';
-function Modal({
-  ledger: l,
+function Modal(props: Parameters<typeof MemberModal>[0]) {
+  const { action, ledger, close } = props;
+  const member = action.member || action.r?.member || action.p?.member;
+  const account = useQuery<Ledger>(
+    member
+      ? 'team-payments?view=member&member=' + encodeURIComponent(member)
+      : '',
+  );
+  if (!member) return <MemberModal {...props} />;
+  if (
+    account.loading ||
+    !account.data ||
+    account.error ||
+    account.data.version !== ledger.version
+  )
+    return (
+      <Dialog title={actions[action.type]} onClose={close}>
+        <p role="status">
+          {account.loading
+            ? 'Loading member balances…'
+            : account.error || 'Balances changed. Close and refresh.'}
+        </p>
+        {account.error && <Button onClick={account.reload}>Retry</Button>}
+      </Dialog>
+    );
+  return <MemberModal {...props} ledger={account.data} />;
+}
+function MemberModal({
+  ledger: base,
   action,
   close,
   done,
@@ -184,6 +216,18 @@ function Modal({
   const [member, setMember] = useState(
     action.member || r?.member || p?.member || '',
   );
+  const lookup = type === 'pay' && !action.member && !r && !!member;
+  const account = useQuery<Ledger>(
+    lookup
+      ? 'team-payments?view=member&member=' + encodeURIComponent(member)
+      : '',
+  );
+  const stale = lookup && account.data && account.data.version !== base.version;
+  const waiting = lookup && (account.loading || !!account.error || stale);
+  const l =
+    lookup && !waiting && account.data
+      ? { ...account.data, members: base.members }
+      : base;
   const person = l.members.find((m) => m.id === member);
   const models = l.units.filter(
     (u) =>
@@ -260,6 +304,7 @@ function Modal({
   );
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || waiting) return;
     const f = new FormData(event.currentTarget);
     const read = (k: string) => String(f.get(k) || '').trim();
     const reason = read('reason'),
@@ -347,7 +392,11 @@ function Modal({
         };
         break;
       case 'salary':
-        operation = { type: 'issue', kind: 'Salary slip', month: read('month') };
+        operation = {
+          type: 'issue',
+          kind: 'Salary slip',
+          month: read('month'),
+        };
         break;
       default:
         operation = { type: 'issue', source, kind: actions[type] };
@@ -410,7 +459,12 @@ function Modal({
         )}
         {type === 'salary' && (
           <Field label="Salary period">
-            <MonthPicker name="month" required defaultValue={day().slice(0, 7)} max={day().slice(0, 7)} />
+            <MonthPicker
+              name="month"
+              required
+              defaultValue={day().slice(0, 7)}
+              max={day().slice(0, 7)}
+            />
           </Field>
         )}
         {type === 'basis' && (
@@ -798,12 +852,29 @@ function Modal({
               : 'Includes the complete member account across all projects.'}
           </p>
         )}
+        {waiting && (
+          <p role="status">
+            {stale
+              ? 'Balances changed. Close and refresh.'
+              : account.error || 'Loading member balances…'}
+            {account.error && (
+              <Button type="button" onClick={account.reload}>
+                Retry
+              </Button>
+            )}
+          </p>
+        )}
         {error && <p role="alert">{error}</p>}
         <DialogActions>
           <Button
             type="submit"
             className="btn primary"
-            disabled={busy || left < 0 || (type === 'apply' && !lines.length)}
+            disabled={
+              !!waiting ||
+              busy ||
+              left < 0 ||
+              (type === 'apply' && !lines.length)
+            }
           >
             {busy ? 'Saving…' : 'Confirm ' + actions[type].toLowerCase()}
           </Button>
@@ -838,19 +909,76 @@ export default function LedgerView({
   assignment,
   children,
 }: Context) {
-  const { data: l, error, loading, reload } = useQuery<Ledger>('team-payments');
   const [modal, open] = useState<Action>();
-  const [tab, change] = useState(views[0]);
-  const [page, setPage] = useState(0);
-  const [filters, setFilters] = useState<Record<string, string>>({});
+  const [search, navigate] = useSearchParams();
+  // Embedded ledgers must never overwrite their parent screen's filters.
+  const standalone = !member && !project && !assignment && !rates;
+  const [local, setLocal] = useState(new URLSearchParams());
+  const state = standalone ? search : local;
+  const tab = views.find((t) => t === state.get('tab')) ?? views[0];
+  const page = Number(state.get('page') || 0);
+  const filters = Object.fromEntries(
+    [
+      'q',
+      'role',
+      'member',
+      'project',
+      'status',
+      'start',
+      'end',
+      'sort',
+    ].flatMap((k) => (state.has(k) ? [[k, state.get(k)!]] : [])),
+  );
+  function update(patch: Record<string, string | undefined>, replace = false) {
+    const next = new URLSearchParams(state);
+    next.delete('page');
+    for (const [key, value] of Object.entries(patch)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    if (standalone) navigate(next, { replace });
+    else setLocal(next);
+  }
+  const setPage = (p: number) => update({ page: p ? String(p) : '' });
   const nav = useNavigate();
+  const params = new URLSearchParams({
+    view: rates ? 'rates' : 'list',
+    page: String(page),
+    tab,
+  });
+  for (const [k, v] of Object.entries({
+    ...filters,
+    ...(member && { member }),
+    ...(assignment && { assignment }),
+    ...(project && { project }),
+  }))
+    if (v) params.set(k, v);
+  type Page = Ledger & {
+    pageInfo: {
+      metrics: [string, number][];
+      n: number;
+      last: number;
+      current: number;
+      roles: string[];
+      statuses: string[];
+      projects: { id: string; name: string }[];
+      labels: { id: string; label: string }[];
+      numbers: { id: string; number: string }[];
+    };
+  };
+  const {
+    data: l,
+    error,
+    loading,
+    reload,
+  } = useQuery<Page>('team-payments?' + params);
   if (error)
     return (
       <p role="alert">
         {error} <Button onClick={reload}>Retry</Button>
       </p>
     );
-  if (!l || loading) return <p role="status">Loading team payments…</p>;
+  if (!l) return <p role="status">Loading team payments…</p>;
   const members = l.members;
   const person = (key: string) => members.find((m) => m.id === key);
   const name = (key: string) => person(key)?.name || 'Former member';
@@ -864,6 +992,7 @@ export default function LedgerView({
   ) => (
     <Button
       className={primary ? 'btn primary' : 'btn'}
+      disabled={loading}
       onClick={() => open(action)}
     >
       {title}
@@ -926,139 +1055,25 @@ export default function LedgerView({
         {dialog}
       </div>
     );
-  const dateMatch = (d: string) =>
-    (!filters.start || d >= filters.start) &&
-    (!filters.end || d <= filters.end);
-  const search = (s: string) =>
-    s.toLowerCase().includes((filters.q || '').trim().toLowerCase());
-  const match = (id: string) => !who || who === id;
-  const relevant = (r: Row) =>
-    match(r.member) &&
-    (!assignment || assignment === r.id) &&
-    (!where || r.projectId === where || r.bookingId === where);
-  const account = l.rows.filter(relevant);
-  const all = l.payments.filter((p) => match(p.member));
-  const scope = Boolean(where || assignment);
-  const paid = sum(account.map((r) => r.paid));
-  const metrics: [string, number][] = [
-    ['Committed', sum(account.map((r) => r.committed))],
-    ['Earned', sum(account.map((r) => r.earned))],
-    ['Approved', sum(account.map((r) => r.approved))],
-    ['Applied', paid],
-    ['Outstanding', sum(account.map((r) => r.due))],
-    ...(scope
-      ? [
-          ['Reimbursed costs', sum(account.map((r) => r.reimbursed))] as [
-            string,
-            number,
-          ],
-        ]
-      : ([
-          ['Reimbursements', sum(account.map((r) => r.reimbursed))],
-          ['Net paid', sum(all.map((p) => p.net))],
-          ['Advances', sum(all.map((p) => p.available))],
-        ] as [string, number][])),
-  ];
-  const date = (r: Row) => r.terms?.due || r.date;
-  const applicable = account.filter(
-    (r) =>
-      (!filters.role || filters.role === r.role) &&
-      (!filters.status || filters.status === r.statusLabel),
-  );
-  const row = (id: string) => l.rows.find((x) => x.id === id);
-  const related = (id: string) => applicable.some((x) => x.id === id);
-  const limited = scope || filters.role || filters.status;
-  const entries = l.events
-    .slice()
-    .reverse()
-    .filter(
-      (e) =>
-        match(e.member) &&
-        dateMatch(
-          new Date(e.at).toLocaleDateString('en-CA', {
-            timeZone: 'Asia/Kolkata',
-          }),
-        ) &&
-        (!limited ||
-          (e.op.assignment && related(e.op.assignment)) ||
-          e.op.lines?.some((x) => related(x.assignment))) &&
-        search(
-          [
-            name(e.member),
-            e.op.reason,
-            e.op.type,
-            e.number,
-            e.op.assignment && row(e.op.assignment)?.project,
-          ].join(' '),
-        ),
-    );
-  const payments = all
-    .slice()
-    .reverse()
-    .filter(
-      (p) =>
-        (tab !== 'Advances' || p.available > 0) &&
-        dateMatch(p.date) &&
-        (!limited ||
-          [...p.lines, ...p.allocations].some((x) => related(x.assignment))) &&
-        search(
-          [
-            p.reference,
-            p.mode,
-            p.number,
-            name(p.member),
-            p.note,
-            ...p.allocations.map((x) => row(x.assignment)?.project),
-          ].join(' '),
-        ),
-    );
-  const list = applicable.filter(
-    (r) =>
-      dateMatch(date(r)) &&
-      search([label(r), name(r.member), r.status, r.statusLabel].join(' ')) &&
-      (tab === views[1]
-        ? r.pending > 0 || (r.stopped && !r.closed && !r.coveredBy)
-        : tab === views[2]
-          ? r.due > 0
-          : tab === views[3]
-            ? r.due > 0 && r.terms?.due
-            : tab === views[4]
-              ? r.due > 0 && r.paid > 0
-              : tab === views[5]
-                ? r.approved > 0 &&
-                  !r.due &&
-                  !r.pending &&
-                  r.earned === r.committed
-                : true),
-  );
-  const sort = filters.sort || 'Default';
-  if (sort === 'Member') {
-    list.sort((a, b) => name(a.member).localeCompare(name(b.member)));
-    payments.sort((a, b) => name(a.member).localeCompare(name(b.member)));
-    entries.sort((a, b) => name(a.member).localeCompare(name(b.member)));
-  } else if (sort === 'Amount') {
-    list.sort((a, b) => b.due - a.due);
-    payments.sort((a, b) => b.net - a.net);
-    entries.sort(
-      (a, b) => (b.op.amount || b.earned || 0) - (a.op.amount || a.earned || 0),
-    );
-  } else if (sort === 'Newest') {
-    list.sort((a, b) => date(b).localeCompare(date(a)));
-    payments.sort((a, b) => b.date.localeCompare(a.date));
-  } else if (tab === views[3])
-    list.sort((a, b) => date(a).localeCompare(date(b)));
-  else
-    list.sort(
-      (a, b) =>
-        b.pending - a.pending || b.due - a.due || b.committed - a.committed,
-    );
+  const scope = !!(where || assignment);
+  const {
+    metrics,
+    n,
+    last,
+    current,
+    roles,
+    statuses,
+    projects,
+    labels,
+    numbers,
+  } = l.pageInfo;
   const activity = tab === views[8],
     cash = tab === views[6] || tab === views[7];
-  const size = 12,
-    n = activity ? entries.length : cash ? payments.length : list.length;
-  const last = Math.max(0, Math.ceil(n / size) - 1),
-    current = Math.min(page, last),
-    start = current * size;
+  const entries = l.events,
+    payments = l.payments,
+    list = l.rows;
+  const allocationLabel = (id: string) =>
+    labels.find((row) => row.id === id)?.label;
   const command = (r: Row) => {
     const b = (type: Kind, title?: string) => button({ type, r }, title);
     if (r.coveredBy) return <span>Included in job fee</span>;
@@ -1139,8 +1154,8 @@ export default function LedgerView({
         <div className="actions">
           {who && (
             <>
-              {l.members.find((member) => member.id === who)?.basis === 'Fixed salary' &&
-                button({ type: 'salary', member: who })}
+              {l.members.find((member) => member.id === who)?.basis ===
+                'Fixed salary' && button({ type: 'salary', member: who })}
               {button({ type: 'statement', member: who })}
               {button({ type: 'summary', member: who })}
             </>
@@ -1181,8 +1196,7 @@ export default function LedgerView({
               values={views}
               value={tab}
               onChange={(t) => {
-                change(t);
-                setPage(0);
+                update({ tab: t });
               }}
             />
           </div>
@@ -1191,8 +1205,7 @@ export default function LedgerView({
             className="md:hidden"
             value={tab}
             onChange={(e) => {
-              change(e.target.value);
-              setPage(0);
+              update({ tab: e.target.value });
             }}
           >
             {options(views)}
@@ -1206,40 +1219,23 @@ export default function LedgerView({
               to: filters.end || '',
             }}
             onChange={({ from, to, ...patch }) => {
-              setFilters({
-                ...filters,
-                ...patch,
-                start: from ?? filters.start,
-                end: to ?? filters.end,
-              });
-              setPage(0);
+              update(
+                {
+                  ...filters,
+                  ...patch,
+                  start: from ?? filters.start,
+                  end: to ?? filters.end,
+                },
+                true,
+              );
             }}
             fields={[
               ...(!member ? [namedChoice('member', 'Member', members)] : []),
-              choice(
-                'role',
-                'Professional role',
-                l.rows.map((r) => r.role),
-              ),
+              choice('role', 'Professional role', roles),
               ...(!project
-                ? [
-                    namedChoice('project', 'Project', [
-                      ...new Map(
-                        l.rows
-                          .filter((r) => r.projectId)
-                          .map((r) => [
-                            r.projectId,
-                            { id: r.projectId, name: r.project },
-                          ]),
-                      ).values(),
-                    ]),
-                  ]
+                ? [namedChoice('project', 'Project', projects)]
                 : []),
-              choice(
-                'status',
-                'Status',
-                l.rows.map((r) => r.statusLabel),
-              ),
+              choice('status', 'Status', statuses),
               ...range(
                 ...(activity
                   ? ['Activity from', 'Activity to']
@@ -1262,7 +1258,7 @@ export default function LedgerView({
         {activity ? (
           <Rows
             head={['When / actor', 'Member', 'Activity', 'Details', 'Document']}
-            rows={entries.slice(start, start + size).map((e) => {
+            rows={entries.map((e) => {
               const o = e.op;
               return [
                 <>
@@ -1283,7 +1279,7 @@ export default function LedgerView({
                   {Boolean(e.settled?.length) && <p>Balance settled</p>}
                 </>,
                 <>
-                  {o.assignment && <p>{label(row(o.assignment)!)}</p>}
+                  {o.assignment && <p>{allocationLabel(o.assignment)}</p>}
                   {[
                     o.role,
                     o.basis,
@@ -1299,7 +1295,7 @@ export default function LedgerView({
                     o.reason,
                     o.note,
                     o.repeat,
-                    l.payments.find((p) => p.id === o.source)?.number,
+                    numbers.find((p) => p.id === o.source)?.number,
                   ]
                     .filter(Boolean)
                     .join(' · ')}
@@ -1319,7 +1315,7 @@ export default function LedgerView({
               'Advance',
               'Actions',
             ]}
-            rows={payments.slice(start, start + size).map((p) => [
+            rows={payments.map((p) => [
               <>
                 {documentLink(p.id, p.number)}
                 <p className="text-xs">{dateLabel(p.date)}</p>
@@ -1328,7 +1324,7 @@ export default function LedgerView({
                 <strong>{name(p.member)}</strong>
                 {p.allocations.map((a) => (
                   <p key={a.assignment} className="text-xs">
-                    {label(row(a.assignment)!)} · {price(a.amount)}
+                    {allocationLabel(a.assignment)} · {price(a.amount)}
                   </p>
                 ))}
                 {p.note}
@@ -1359,7 +1355,7 @@ export default function LedgerView({
               'Outstanding',
               'Actions',
             ]}
-            rows={list.slice(start, start + size).map((r) => [
+            rows={list.map((r) => [
               <>
                 <strong>{name(r.member)}</strong>
                 <p className="text-xs text-muted">
@@ -1403,12 +1399,15 @@ export default function LedgerView({
         )}
         {last > 0 && (
           <div className="actions">
-            <Button disabled={!current} onClick={() => setPage(current - 1)}>
+            <Button
+              disabled={loading || !current}
+              onClick={() => setPage(current - 1)}
+            >
               Previous
             </Button>
             Page {current + 1} of {last + 1}
             <Button
-              disabled={current >= last}
+              disabled={loading || current >= last}
               onClick={() => setPage(current + 1)}
             >
               Next
@@ -1465,7 +1464,9 @@ export function TeamDocument() {
                 const paper = await studioRequest<Paper>('team-payments/' + id);
                 await printNamedDocument(paper.pdfFilename);
               } catch {
-                setPrintError('Could not prepare the document. Sign in again or retry.');
+                setPrintError(
+                  'Could not prepare the document. Sign in again or retry.',
+                );
               }
             }}
           >
@@ -1486,7 +1487,11 @@ export function TeamDocument() {
             number={d.number}
             date={d.issuedOn ?? d.date}
           />
-          {!!d.references?.length && <p className="mt-3 text-sm">References · {d.references.join(' · ')}</p>}
+          {!!d.references?.length && (
+            <p className="mt-3 text-sm">
+              References · {d.references.join(' · ')}
+            </p>
+          )}
           <div className="my-6 grid grid-cols-2 gap-6">
             <div>
               <p className="eyebrow">Team member</p>
@@ -1500,7 +1505,9 @@ export function TeamDocument() {
             </div>
           </div>
           <p className="mb-3">
-            {d.period ? 'Salary period · ' + d.period : d.method || 'Member account · All amounts in INR'}
+            {d.period
+              ? 'Salary period · ' + d.period
+              : d.method || 'Member account · All amounts in INR'}
           </p>
           <table className="w-full table-fixed text-left">
             <thead className="bg-surface-muted">
@@ -1532,7 +1539,10 @@ export function TeamDocument() {
           </table>
           <div className="break-inside-avoid">
             {d.amount && (
-              <h2 className="mt-4 text-right">{d.period ? 'Net paid for period' : 'Transfer'} · {price(d.amount)}</h2>
+              <h2 className="mt-4 text-right">
+                {d.period ? 'Net paid for period' : 'Transfer'} ·{' '}
+                {price(d.amount)}
+              </h2>
             )}
             <p className="mt-6 font-semibold">Member balances at issue</p>
             <div className="my-2 grid grid-cols-5 gap-3 bg-surface-muted p-3">

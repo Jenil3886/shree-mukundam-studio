@@ -1,11 +1,8 @@
 import { useState, useRef, useLayoutEffect } from 'react';
-import type { summarize } from '../data/reporting';
+import type { FinancialOverview } from '../data/reporting';
 import { money } from '../data/model';
 
-type Series = ReturnType<typeof summarize>['series'];
-export const expenses = (
-  r: Series[number] | ReturnType<typeof summarize>['totals'],
-) => r.team + r.vendor + r.overhead;
+type Series = FinancialOverview['series'];
 const axis = new Intl.NumberFormat('en-IN', {
   notation: 'compact',
   maximumSignificantDigits: 4,
@@ -29,7 +26,7 @@ export function FinancialChart({ series }: { series: Series }) {
     observer.observe(frame.current!);
     return () => observer.disconnect();
   }, []);
-  const points = series.map((r) => [r.revenue, expenses(r), r.profit]);
+  const points = series.map((r) => [r.revenue, r.expenses, r.profit]);
   const values = points.flat();
   const high = Math.max(0, ...values),
     low = Math.min(0, ...values);

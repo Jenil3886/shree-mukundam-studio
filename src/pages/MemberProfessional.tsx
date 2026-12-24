@@ -379,19 +379,28 @@ export default function MemberProfessional({
       )}
       {selected.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
-          {selected.map((o) => (
-            <button
-              key={o.label}
-              type="button"
-              disabled={busy}
-              aria-label={'Remove ' + o.label}
-              className="inline-flex min-h-8 max-w-full items-center gap-2 rounded-md bg-selected px-2 text-xs text-selected-ink [overflow-wrap:anywhere]"
-              onClick={() => toggle(o)}
-            >
-              {o.label}
-              <span aria-hidden>×</span>
-            </button>
-          ))}
+          {selected.map((o) =>
+            !data ? (
+              <span
+                key={o.label}
+                className="inline-flex min-h-8 items-center rounded-md bg-selected px-2 text-xs text-selected-ink"
+              >
+                {o.label}
+              </span>
+            ) : (
+              <button
+                key={o.label}
+                type="button"
+                disabled={busy}
+                aria-label={'Remove ' + o.label}
+                className="inline-flex min-h-8 max-w-full items-center gap-2 rounded-md bg-selected px-2 text-xs text-selected-ink [overflow-wrap:anywhere]"
+                onClick={() => toggle(o)}
+              >
+                {o.label}
+                <span aria-hidden>×</span>
+              </button>
+            ),
+          )}
         </div>
       )}
       <p className="text-xs text-muted">

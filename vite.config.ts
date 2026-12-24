@@ -2,10 +2,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-const proxy = { '/api': process.env.SHREE_DEV_API_TARGET || 'http://127.0.0.1:3001' };
 
 export default defineConfig({
-  cacheDir: process.env.SHREE_DEV_VITE_CACHE,
   plugins: [
     react(),
     {
@@ -86,6 +84,6 @@ export default defineConfig({
       },
     },
   ],
-  server: { port: 5181, strictPort: true, proxy },
-  preview: { port: 5181, strictPort: true, proxy },
+  server: { port: 5181, strictPort: true },
+  preview: { port: 5181, strictPort: true },
 });

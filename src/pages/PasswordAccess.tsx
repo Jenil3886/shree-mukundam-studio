@@ -39,11 +39,31 @@ export function RequestAccessLink({
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const submission = useRef(false);
+  const retryDeadline = useRef(0);
+  const [retryUntil, setRetryUntil] = useState(0);
+  const [clock, setClock] = useState(Date.now);
+  const waitSeconds = Math.max(0, Math.ceil((retryUntil - clock) / 1000));
+
+  useEffect(() => {
+    if (!retryUntil) return;
+    function tick() {
+      const now = Date.now();
+      setClock(now);
+      if (now >= retryUntil) setRetryUntil(0);
+    }
+    tick();
+    const timer = window.setInterval(tick, 250);
+    return () => window.clearInterval(timer);
+  }, [retryUntil]);
+
   const setup = purpose === 'setup';
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (submission.current || sent || Date.now() < retryDeadline.current)
+      return;
+    submission.current = true;
     setBusy(true);
     setError('');
     try {
@@ -63,8 +83,20 @@ export function RequestAccessLink({
       setSent(true);
       onSetupRequested?.();
     } catch (cause) {
-      setError(errorMessage(cause));
+      if (
+        cause instanceof StudioRequestError &&
+        cause.status === 429 &&
+        cause.retryAfter !== undefined
+      ) {
+        const now = Date.now();
+        retryDeadline.current = now + cause.retryAfter;
+        setClock(now);
+        setRetryUntil(retryDeadline.current);
+      } else {
+        setError(errorMessage(cause));
+      }
     } finally {
+      submission.current = false;
       setBusy(false);
     }
   }
@@ -88,8 +120,8 @@ export function RequestAccessLink({
         <div className="stack">
           <p role="status">
             {setup
-              ? 'The mail server accepted your setup email. Open the link to set your password. It expires after 20 minutes.'
-              : 'If this address is eligible, a link will arrive shortly. It expires after 20 minutes.'}
+              ? 'The mail server accepted your setup email. Open the link to set your password. It expires after 30 minutes.'
+              : 'If this address is eligible, a link will arrive shortly. It expires after 30 minutes.'}
           </p>
           <p className="quiet text-sm">
             If nothing arrives after a few minutes, check the address and
@@ -119,12 +151,19 @@ export function RequestAccessLink({
               {error}
             </p>
           )}
-          <Button className="btn primary" disabled={busy}>
+          {waitSeconds > 0 && (
+            <p role="status" className="text-danger">
+              Too many requests. Try again when the countdown ends.
+            </p>
+          )}
+          <Button className="btn primary" disabled={busy || waitSeconds > 0}>
             {busy
               ? 'Sending link…'
-              : setup
-                ? 'Send setup link'
-                : 'Email reset link'}
+              : waitSeconds > 0
+                ? 'Try again in ' + waitSeconds + 's'
+                : setup
+                  ? 'Send setup link'
+                  : 'Email reset link'}
           </Button>
         </form>
       )}
@@ -156,6 +195,7 @@ export function SetAccessPassword({
     error?: string;
     invalid?: boolean;
     role?: string;
+    email?: string;
   }>();
   const [invitedRole, setInvitedRole] = useState<string>();
   const [attempt, setAttempt] = useState(0);
@@ -170,20 +210,20 @@ export function SetAccessPassword({
   const title = setup
     ? 'Set password'
     : purpose === 'invite'
-      ? 'Accept invitation'
+      ? 'Activate Account'
       : 'Reset password';
 
   useEffect(() => {
     if (!token || completed) return;
     const controller = new AbortController();
-    void studioRequest<{ role?: string } | undefined>(
+    void studioRequest<{ role?: string; email?: string } | undefined>(
       requestApi(purpose, 'verify'),
       { token },
       controller.signal,
     )
       .then((details) => {
         if (!controller.signal.aborted) {
-          setCheck({ token, role: details?.role });
+          setCheck({ token, role: details?.role, email: details?.email });
           if (purpose === 'invite') setInvitedRole(details?.role);
         }
       })
@@ -208,10 +248,10 @@ export function SetAccessPassword({
     const repeated = data.get('confirmation');
     setError('');
     if (
-      [...password].length < 8 ||
+      [...password].length < 15 ||
       new TextEncoder().encode(password).length > 256
     ) {
-      setError('Use at least 8 characters and at most 256 UTF-8 bytes.');
+      setError('Use at least 15 characters and at most 256 UTF-8 bytes.');
       form.querySelector<HTMLInputElement>('input[name="password"]')?.focus();
       return;
     }
@@ -240,7 +280,7 @@ export function SetAccessPassword({
           if (portfolio) window.location.assign(portfolio);
           else navigate('/', { replace: true });
         } else {
-          setCompleted('invited');
+          navigate('/studio/login?activated=1&switch=1', { replace: true });
         }
         return;
       }
@@ -326,7 +366,7 @@ export function SetAccessPassword({
   return (
     <AccessPanel
       title={title}
-      description="Choose a password with at least 8 characters."
+      description="Choose a password with at least 15 characters."
     >
       {!currentCheck && <p role="status">Checking your link…</p>}
       {currentCheck?.error && (
@@ -348,6 +388,17 @@ export function SetAccessPassword({
       )}
       {currentCheck && !currentCheck.error && (
         <form className="stack" onSubmit={submit}>
+          {purpose === 'invite' && (
+            <label>
+              Email address
+              <input
+                className="input"
+                readOnly
+                autoComplete="username"
+                value={currentCheck.email ?? ''}
+              />
+            </label>
+          )}
           <AccessField
             label="New password"
             icon="lock"

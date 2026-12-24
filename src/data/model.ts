@@ -169,6 +169,7 @@ export type Delivery = {
     | 'Delivered';
 };
 export type Booking = {
+  duePaise?: number;
   acceptedOn?: string;
   id: string;
   clientId: string;
@@ -341,6 +342,34 @@ export type DocumentRecord = {
   bookingId?: string;
 };
 export type StudioData = {
+  jobs?: { id: string; name: string }[];
+  totals?: { direct: number; overhead: number; due: number };
+  conflicts?: [
+    Pick<Shoot, 'id' | 'date' | 'name'>,
+    Pick<Shoot, 'id' | 'name'>,
+  ][];
+  projectTitle?: string;
+  metrics?: { shoots: number; due: number; received: number; balances: number };
+  hasClients?: boolean;
+  structuredEnabled?: boolean;
+  bookingRows?: {
+    id: string;
+    name: string;
+    number?: string;
+    date?: string;
+    status: string;
+    duePaise: number;
+  }[];
+  estimateRows?: {
+    id: string;
+    number: string;
+    structured: boolean;
+    name: string;
+    date: string;
+    totalPaise: number;
+    bookingId?: string;
+    status: string;
+  }[];
   finance?: FinancialEvent[];
   clients: Client[];
   leads: Lead[];
@@ -469,12 +498,16 @@ export function scheduleTimeLabel(event: Pick<Shoot, 'start' | 'end'>) {
 }
 
 export function scheduleLabel(event: EventSchedule) {
-  return [scheduleDateLabel(event), scheduleTimeLabel(event)].filter(Boolean).join(' · ');
+  return [scheduleDateLabel(event), scheduleTimeLabel(event)]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 export function compareSchedules(a: EventSchedule, b: EventSchedule) {
-  return (a.date || '9999-12-31').localeCompare(b.date || '9999-12-31') ||
-    (a.start || '24:00').localeCompare(b.start || '24:00');
+  return (
+    (a.date || '9999-12-31').localeCompare(b.date || '9999-12-31') ||
+    (a.start || '24:00').localeCompare(b.start || '24:00')
+  );
 }
 
 export function estimateNumber(data: StudioData, quote: Quote) {
