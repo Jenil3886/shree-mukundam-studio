@@ -607,7 +607,11 @@ test(
           name: 'Settings categories',
         });
         await navigation.waitFor();
-        assert.equal(await navigation.getByRole('link').count(), 9);
+        assert.equal(await navigation.getByRole('link').count(), 11);
+        await navigation
+          .getByRole('link', { name: 'Backup & Recovery' })
+          .waitFor();
+        await navigation.getByRole('link', { name: 'System Health' }).waitFor();
         await navigation.getByText('Quotation Settings').waitFor();
         await navigation.getByText('Studio Details').click();
         await target.getByLabel('Address', { exact: true }).fill('New address');

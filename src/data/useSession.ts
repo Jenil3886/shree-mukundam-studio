@@ -36,6 +36,9 @@ export function useSession<T extends SessionIdentity>(
   const cancelBackoff = useRef<() => void>(() => {});
   const streamInterrupted = useRef(false);
   const checkedAt = useRef(0);
+  // A remote invalidation clears private state before the server confirms
+  // whether the session ended or was replaced. Keep only this UI history.
+  const hadVerifiedSession = useRef(false);
   const recheck = useRef(false);
   const run = useRef<() => void>(() => {});
   const [streamVersion, setStreamVersion] = useState(0);
@@ -61,6 +64,7 @@ export function useSession<T extends SessionIdentity>(
     cancelBackoff.current();
     clearPrivateSession();
     checkedAt.current = Date.now();
+    hadVerifiedSession.current = false;
     setState({ status: value ? 'checking' : 'signed-out' });
     if (value) run.current();
     announceSessionChange();
@@ -70,7 +74,10 @@ export function useSession<T extends SessionIdentity>(
     setState({ status: 'checking' });
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      hadVerifiedSession.current = false;
+      return;
+    }
     let disposed = false;
     let timer: number | undefined;
     let failures = 0;
@@ -128,6 +135,7 @@ export function useSession<T extends SessionIdentity>(
             setStreamVersion((version) => version + 1);
           }
           failures = 0;
+          hadVerifiedSession.current = true;
           setState({ status: 'authenticated', session: value });
         }
       } catch (error) {
@@ -135,9 +143,10 @@ export function useSession<T extends SessionIdentity>(
         checkedAt.current = Date.now();
         if (error instanceof ApiError && error.status === 401) {
           clearPrivateSession();
+          const wasVerified = hadVerifiedSession.current;
           setState((current) => ({
             status:
-              current.session || current.status === 'expired'
+              wasVerified || current.status === 'expired'
                 ? 'expired'
                 : 'signed-out',
           }));

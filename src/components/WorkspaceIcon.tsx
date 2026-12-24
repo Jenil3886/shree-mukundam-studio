@@ -1,4 +1,6 @@
 const paths = {
+  trash:'M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7',
+  database: 'M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0 M4 6v12a8 3 0 0 0 16 0V6 M4 12a8 3 0 0 0 16 0',
   studio: 'M3 21h18 M5 21V4h9v17 M14 10h5v11 M8 8h3 M8 12h3 M8 16h3',
   package: 'M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10 M7 5l9 5',
   appearance:'M12 3a9 9 0 1 0 0 18c2 0 3-2 2-4s1-3 3-3h1c5 0 4-11-6-11z M7 11h.5 M10 7h.5 M15 7h.5 M17 10h.5',

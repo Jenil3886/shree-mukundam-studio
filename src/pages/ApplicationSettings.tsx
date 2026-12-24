@@ -17,6 +17,8 @@ import './settings.css';
 
 const BusinessSettings = lazy(() => import('./BusinessSettings'));
 const Advanced = lazy(() => import('./SettingsTools'));
+const Backups = lazy(() => import('./Backups'));
+const SystemHealth = lazy(() => import('./SystemHealth'));
 function browserHelp() {
   const agent = navigator.userAgent;
   if (/Edg[A]?\//.test(agent))
@@ -363,6 +365,8 @@ const business: Item[] = [
     'package',
     'Reuse pricing and deliverables in new estimates.',
   ],
+  ['system-health', 'System Health', 'session', ''],
+  ['backups', 'Backup & Recovery', 'history', ''],
   [
     'team',
     'Team & Access',
@@ -506,6 +510,8 @@ export default function ApplicationSettings() {
             {id === 'appearance' && <Appearance />}
             {id === 'security' && <Security />}
             {id === 'install' && <ApplicationPanel />}
+            {owner && id === 'system-health' && <SystemHealth />}
+            {owner && id === 'backups' && <Backups />}
             {owner && ['details', 'documents', 'packages'].includes(id) && (
               <BusinessSettings title={active[1]} category={id} />
             )}

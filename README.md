@@ -19,7 +19,9 @@ MongoDB separately. Browser requests go directly to port 3001. Use
 credentialed requests stay same-site. Set the browser origins in the backend
 environment to match the actual frontend URLs.
 The production build can still use relative `/api` when Express hosts Studio.
-See the backend deployment guide for first-party hosting.
+See the backend deployment guide for first-party hosting. Use
+[the production template](.env.production.example) for the hosted build.
+Keep database, SMTP and Cloudinary credentials in the backend environment.
 
 ## Screens
 
@@ -40,6 +42,13 @@ main workspace, plus the four A4 designs. Estimate detail, booking change
 previews, delivery transitions, corrections and refunds reuse the nearest
 Stitch screens and form treatments. A4 exports use a rendered PDF to retain
 Gujarati glyph shaping. The Print action opens the browser's print dialog.
+
+## System Health
+
+The Owner can open Settings → System Health for verified service status,
+backup history, backend version and measured document volume capacity. Use
+Refresh for a new overview. Contact the Owner or operator to investigate an
+unavailable dependency using the backend operations runbook.
 
 ## Checks
 

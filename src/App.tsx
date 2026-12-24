@@ -1,4 +1,5 @@
 import { businessDay } from './data/directory';
+import { reportBrowserError } from './data/browserErrors';
 import { emptySettings } from './data/model';
 import { Enquiries, Bookings, Estimates } from './pages/Directory';
 import { salesPath } from './data/sales';
@@ -190,6 +191,10 @@ class StudioRouteBoundary extends Component<
     state: { pathname: string },
   ) {
     return pathname === state.pathname ? null : { pathname, failed: false };
+  }
+
+  componentDidCatch() {
+    reportBrowserError('render');
   }
 
   render() {
