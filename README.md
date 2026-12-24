@@ -20,7 +20,11 @@ credentialed requests stay same-site. Set the browser origins in the backend
 environment to match the actual frontend URLs.
 The production static build uses relative `/api` through the Studio service’s external rewrite.
 Use `npm run build:site` to package Studio and the existing private portfolio editor.
-Set `WEBSITE_GIT_REF` to the approved website SHA for reproducible releases.
+The release template and Render specification pin `WEBSITE_GIT_REF` to
+`6b353b8382927034f0a829fe7cfb4edfa2b42042`. Review this website revision with
+the coordinated release. Render must supply this as an environment variable.
+For a local packaging rehearsal, export it explicitly; the Node packaging script
+does not load `.env` itself. Changing a template does not update Render’s saved settings.
 The backend deployment guide documents staging gates and ordered rewrite rules. Use
 [the production template](.env.production.example) for the hosted build.
 Keep database, SMTP and Cloudinary credentials in the backend environment.
