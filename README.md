@@ -21,7 +21,7 @@ environment to match the actual frontend URLs.
 The production static build uses relative `/api` through the Studio service’s external rewrite.
 Use `npm run build:site` to package Studio and the existing private portfolio editor.
 The release template and Render specification pin `WEBSITE_GIT_REF` to
-`6b353b8382927034f0a829fe7cfb4edfa2b42042`. Review this website revision with
+`6954c0900f3f3afe19454681d16340a47f5cb039`. Review this website revision with
 the coordinated release. Render must supply this as an environment variable.
 For a local packaging rehearsal, export it explicitly; the Node packaging script
 does not load `.env` itself. Changing a template does not update Render’s saved settings.

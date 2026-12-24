@@ -72,6 +72,8 @@ export async function requestJson<T>(
     const response = await fetch(base + path, {
       ...options,
       credentials: anonymous ? 'omit' : 'include',
+      // Private API responses must never reuse a browser-cached response.
+      cache: anonymous ? options?.cache : 'no-store',
       signal,
     });
     if (checkSession && response.status === 401)
