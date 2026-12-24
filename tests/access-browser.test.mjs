@@ -25,6 +25,7 @@ test(
     page.setDefaultTimeout(5000);
     let setupRequired = false;
     let signedIn = false;
+    let mailUnavailable = false;
     const session = {
       authenticated: true,
       role: 'owner',
@@ -55,10 +56,19 @@ test(
         return route.fulfill({ json: session });
       }
       if (path === 'access/reset/request')
-        return route.fulfill({ json: { accepted: true } });
+        return mailUnavailable
+          ? route.fulfill({
+              status: 503,
+              json: { message: 'Email unavailable' },
+            })
+          : route.fulfill({ json: { accepted: true } });
       if (path.endsWith('/verify'))
         return route.fulfill({ json: { role: 'editor' } });
-      if (path.startsWith('operations/') || path === 'records' || path === 'sales/estimate')
+      if (
+        path.startsWith('operations/') ||
+        path === 'records' ||
+        path === 'sales/estimate'
+      )
         return route.fulfill({
           json: {
             revision: 1,
@@ -178,6 +188,13 @@ test(
     await fitAccess();
     await capture('auth-forgot-password');
     await email.fill('owner@example.test');
+    mailUnavailable = true;
+    await button('Email reset link').click();
+    await page.getByRole('alert').waitFor();
+    assert.equal(await button('Email reset link').isEnabled(), true);
+    assert.equal(await email.inputValue(), 'owner@example.test');
+    assert.equal(await button('Sending link…').count(), 0);
+    mailUnavailable = false;
     await button('Email reset link').click();
     await heading('Check your email');
 

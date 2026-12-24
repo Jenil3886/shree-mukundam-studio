@@ -17,6 +17,7 @@ type Service = {
   status: keyof typeof labels;
   checkedAt?: string;
   canVerify?: boolean;
+  provider?: string;
 };
 type Overview = {
   version: string;
@@ -226,6 +227,15 @@ export default function SystemHealth() {
                       className="size-4 shrink-0 text-muted"
                     />
                     {label}
+                    {key === 'email' && service.provider && (
+                      <small className="text-muted">
+                        {service.provider === 'brevo'
+                          ? 'Brevo HTTPS'
+                          : service.provider === 'smtp'
+                            ? 'SMTP'
+                            : 'Local mailbox'}
+                      </small>
+                    )}
                   </div>
                   <div className="health-check">
                     <State {...service} />
@@ -254,8 +264,9 @@ export default function SystemHealth() {
             {(overview.services.email.canVerify ||
               overview.services.cloudinary.canVerify) && (
               <p className="text-xs text-muted">
-                Verify checks SMTP sign-in or Cloudinary access without sending
-                email or changing media.
+                Verify checks email provider authentication or Cloudinary access
+                without sending email or changing media. Email authentication
+                does not confirm delivery to an inbox.
               </p>
             )}
           </section>
