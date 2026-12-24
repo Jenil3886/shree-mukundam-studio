@@ -1,3 +1,4 @@
+import { apiUrl } from '../data/request';
 import { quotationStateLabels } from '../data/structuredEstimate';
 import { useAccount } from '../data/account';
 import { useConfirmation } from '../data/confirmation';
@@ -486,13 +487,8 @@ export function QuotationConfiguration({
 }
 
 function archivedDownload(quoteId: string, issue: Issue) {
-  const base = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
-  const url =
-    location.hostname === 'localhost' && base === 'http://localhost:3001/api'
-      ? '/api'
-      : base;
-  return (
-    url + '/workspace/quotations/' + quoteId + '/' + issue.version + '/pdf'
+  return apiUrl(
+    '/workspace/quotations/' + quoteId + '/' + issue.version + '/pdf',
   );
 }
 

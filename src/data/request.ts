@@ -1,13 +1,8 @@
 // These apps deploy independently. Keep this transport aligned with its sibling copy.
-const configuredBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(
-  /\/+$/,
-  '',
-);
-const base =
-  window.location.hostname === 'localhost' &&
-  configuredBase === 'http://localhost:3001/api'
-    ? '/api'
-    : configuredBase;
+const base = (
+  import.meta.env.VITE_API_BASE_URL ||
+  (import.meta.env.DEV ? 'http://localhost:3001/api' : '/api')
+).replace(/\/+$/, '');
 export const apiUrl = (path: string) => base + path;
 export const sessionChangeKey = 'shree-session-change';
 export const sessionCheckEvent = 'shree-session-check';

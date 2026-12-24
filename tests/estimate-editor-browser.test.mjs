@@ -129,7 +129,14 @@ const longQuotation = {
 const otherDocuments = [
   { id: 'booking-order', kind: 'Booking Order Form' },
   { id: 'final-bill', kind: 'Final Bill' },
+  { id: 'client-invoice', kind: 'Invoice', financial: true },
   { id: 'payment-receipt', kind: 'Payment Receipt', financial: true },
+  {
+    id: 'final-payment-receipt',
+    kind: 'Payment Receipt',
+    financial: true,
+    receiptType: 'FinalReceipt',
+  },
   { id: 'editing-invoice', kind: 'Invoice', financial: true, jobId: 'job-1' },
   { id: 'client-statement', kind: 'Client Statement', financial: true },
 ].map((document) => ({ ...quotation, ...document, note: '' }));
@@ -1680,6 +1687,8 @@ test(
           }
           if (doc.id === 'booking-order')
             assert.match(await paper.innerText(), /Crew required · 6/);
+          if (doc.id === 'final-payment-receipt')
+            assert.match(await paper.innerText(), /Final Payment Receipt/i);
           const watermark = paper.locator('.document-watermark');
           await watermark.waitFor({ state: 'attached' });
           assert.equal(await watermark.count(), 1);

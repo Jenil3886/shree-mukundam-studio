@@ -1,3 +1,4 @@
+import { apiUrl } from '../data/request';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { studioRequest } from '../data/api';
@@ -518,17 +519,9 @@ export function BookingOperations({
               <div className="actions">
                 <a
                   className="text-accent"
-                  href={
-                    (import.meta.env.VITE_API_BASE_URL || '/api').replace(
-                      /\/$/,
-                      '',
-                    ) +
-                    '/workspace/quotations/' +
-                    quoteId +
-                    '/' +
-                    version +
-                    '/pdf'
-                  }
+                  href={apiUrl(
+                    '/workspace/quotations/' + quoteId + '/' + version + '/pdf',
+                  )}
                 >
                   Archived PDF
                 </a>
