@@ -18,8 +18,10 @@ MongoDB separately. Browser requests go directly to port 3001. Use
 `localhost` consistently for the website, Studio and API so local
 credentialed requests stay same-site. Set the browser origins in the backend
 environment to match the actual frontend URLs.
-The production build can still use relative `/api` when Express hosts Studio.
-See the backend deployment guide for first-party hosting. Use
+The production static build uses relative `/api` through the Studio service’s external rewrite.
+Use `npm run build:site` to package Studio and the existing private portfolio editor.
+Set `WEBSITE_GIT_REF` to the approved website SHA for reproducible releases.
+The backend deployment guide documents staging gates and ordered rewrite rules. Use
 [the production template](.env.production.example) for the hosted build.
 Keep database, SMTP and Cloudinary credentials in the backend environment.
 

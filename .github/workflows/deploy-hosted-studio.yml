@@ -1,4 +1,4 @@
-name: Refresh hosted Studio
+name: Verify independent Studio
 
 on:
   push:
@@ -26,42 +26,8 @@ jobs:
       - run: npm ci --include=dev
       - run: npm run lint && npm run typecheck
       - run: npm run build && npm test
-      - name: Check the legacy handoff artifact
-        env:
-          RENDER_EXTERNAL_HOSTNAME: studio-shreecapture.onrender.com
-          RENDER_GIT_COMMIT: ${{ github.sha }}
+      - name: Check the independent Studio artifact
         run: |
-          npm run build -- --emptyOutDir
-          jq -e --arg sha "$GITHUB_SHA" '.studioCommit == $sha' dist/build-info.json
-          grep -Fq 'location.replace' dist/index.html
-          test ! -d dist/assets
-  deploy:
-    needs: verify
-    if: github.ref == 'refs/heads/Production'
-    runs-on: ubuntu-latest
-    timeout-minutes: 22
-    env:
-      RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_STUDIO_DEPLOY_HOOK }}
-      STUDIO_COMMIT: ${{ github.sha }}
-    steps:
-      - name: Deploy and verify the canonical Studio build
-        shell: bash
-        run: |
-          if [[ -z "$RENDER_DEPLOY_HOOK" ]]; then
-            echo '::error::Set RENDER_STUDIO_DEPLOY_HOOK to the canonical API Web Service deploy hook.'
-            exit 1
-          fi
-          curl --fail --silent --max-time 30 --request POST "$RENDER_DEPLOY_HOOK" --output /dev/null
-          for ((attempt=1; attempt<=50; attempt++)); do
-            if build=$(curl --fail --silent --max-time 10 https://shree-capture-api.onrender.com/build-info.json) &&
-              jq -e --arg commit "$STUDIO_COMMIT" '.studioCommit == $commit' <<< "$build" >/dev/null &&
-              curl -fsS --max-time 10 https://shree-capture-api.onrender.com/healthz >/dev/null &&
-              curl -fsS --max-time 10 "https://studio-shreecapture.onrender.com/build-info.json?release=$STUDIO_COMMIT" |
-                jq -e --arg commit "$STUDIO_COMMIT" '.studioCommit == $commit' >/dev/null; then
-              printf 'Canonical Studio is serving %s\n' "$STUDIO_COMMIT"
-              exit 0
-            fi
-            sleep 10
-          done
-          echo '::error::Canonical Studio did not report the requested commit. Check the API Web Service deploy logs.'
-          exit 1
+          test -d dist/assets
+          test -f dist/studio/app/sw.js
+          ! grep -Fq 'location.replace(target.href)' dist/index.html

@@ -1,0 +1,57 @@
+# Reviewed configuration proposal. Apply only to isolated staging first.
+services:
+  - type: web
+    name: studio-shreecapture
+    runtime: static
+    buildCommand: npm ci --include=dev && npm run lint && npm run build:site
+    staticPublishPath: dist
+    envVars:
+      - key: NODE_VERSION
+        value: 24.24.0
+      - key: VITE_API_BASE_URL
+        value: /api
+      - key: VITE_PORTFOLIO_URL
+        value: https://shree-capture.onrender.com
+      - key: STUDIO_PUBLIC_ORIGIN
+        value: https://studio-shreecapture.onrender.com
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://shree-capture-api.onrender.com/api/*
+      - type: rewrite
+        source: /portfolio/*
+        destination: /portfolio/index.html
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /api/*
+        name: Cache-Control
+        value: private, no-store
+      - path: /studio/app/studio.webmanifest
+        name: Content-Type
+        value: application/manifest+json
+      - path: /studio/app/sw.js
+        name: Cache-Control
+        value: no-store
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex, nofollow
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
+      - path: /*
+        name: Content-Security-Policy-Report-Only
+        value: "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
+      - path: /index.html
+        name: Cache-Control
+        value: no-store
+      - path: /portfolio/index.html
+        name: Cache-Control
+        value: no-store
+      - path: /build-info.json
+        name: Cache-Control
+        value: no-store
