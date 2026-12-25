@@ -92,14 +92,14 @@ test(
     });
 
     const reconnecting = page.getByText(
-      /Reconnecting and checking Studio access/,
+      /Preparing your workspace/,
     );
     await page.goto(base + '/estimates/new');
     await reconnecting.waitFor();
     await page.getByText(/Studio is temporarily unavailable/).waitFor();
     assert.equal(sessionReads, 3);
     const recover = performance.now();
-    await page.getByRole('button', { name: 'Try again' }).click();
+    await page.getByRole('button', { name: 'Retry' }).click();
     const draft = page.getByLabel('Client name', { exact: true });
     await draft.fill('Local outage draft');
     t.diagnostic(
@@ -116,6 +116,7 @@ test(
     await page.getByText(/Studio is offline/).waitFor();
     await page.context().setOffline(false);
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await page.locator('.studio-connection').waitFor({ state: 'hidden' });
     await draft.waitFor();
     assert.equal(await draft.inputValue(), 'Local outage draft');
     for (let reopening = 0; reopening < 3; reopening++) {

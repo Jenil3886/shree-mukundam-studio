@@ -48,7 +48,8 @@ import {
 } from './data/store';
 import { useOwnerSession } from './data/useOwnerSession';
 import type { SessionStatus } from './data/useSession';
-import SignIn, { AccessPanel } from './pages/SignIn';
+import SignIn from './pages/SignIn';
+import { ConnectionNotice, StudioStartup } from './components/StudioStartup';
 import { RequestAccessLink, SetAccessPassword } from './pages/PasswordAccess';
 import type { LegacyEstimateDraft } from './data/store';
 import type { EstimateDraft } from './data/estimateDraft';
@@ -772,57 +773,14 @@ function StudioEntry({
   if (status === 'login')
     return <SignIn onAccess={onAccess} expired={expired} revoked={revoked} />;
   return (
-    <AccessPanel title="Studio access">
-      {status === 'loading' ? (
-        <p role="status">Checking Studio setup…</p>
-      ) : (
-        <div className="stack">
-          <p role="alert">Could not check Studio setup.</p>
-          <Button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setStatus('loading');
-              setAttempt((n) => n + 1);
-            }}
-          >
-            Try again
-          </Button>
-        </div>
-      )}
-    </AccessPanel>
-  );
-}
-
-function SessionProblem({
-  status,
-  retry,
-}: {
-  status: SessionStatus;
-  retry: () => void;
-}) {
-  const message = {
-    checking: 'Reconnecting and checking Studio access…',
-    network: 'Could not reach Studio. Check your connection and try again.',
-    unavailable: 'Studio is temporarily unavailable. Try again shortly.',
-    forbidden:
-      'This request was denied. Check that you are using the configured Studio address.',
-    error: 'Studio could not verify your access. Try again.',
-  }[status as 'checking' | 'network' | 'unavailable' | 'forbidden' | 'error'];
-  return (
-    <AccessPanel title="Studio access">
-      <p role={status === 'checking' ? 'status' : 'alert'}>{message}</p>
-      {status === 'network' && (
-        <p>
-          Studio is offline. Keep this window open to preserve unsaved edits.
-        </p>
-      )}
-      {status !== 'checking' && (
-        <Button className="btn" type="button" onClick={retry}>
-          Try again
-        </Button>
-      )}
-    </AccessPanel>
+    <StudioStartup
+      key={attempt}
+      status={status === 'loading' ? 'checking' : 'error'}
+      retry={() => {
+        setStatus('loading');
+        setAttempt((n) => n + 1);
+      }}
+    />
   );
 }
 
@@ -856,8 +814,8 @@ function ProtectedStudio({
   }, [verified]);
   return (
     <>
-      {!verified && <SessionProblem status={status} retry={retry} />}
-      <div ref={region} hidden={!verified} inert={!verified}>
+      {!verified && <ConnectionNotice status={status} retry={retry} />}
+      <div ref={region} inert={!verified}>
         {children}
       </div>
     </>
@@ -927,14 +885,8 @@ export default function App() {
   const signedOut = status === 'signed-out' || status === 'expired';
   const login = /^\/studio\/login\/?$/i.test(location.pathname);
   const switching = new URLSearchParams(location.search).get('switch') === '1';
-  if (status === 'checking' && !session && !login)
-    return (
-      <div role="status" className="studio-loading">
-        Reconnecting and checking Studio access…
-      </div>
-    );
   if (!signedOut && !verified && (!session || login))
-    return <SessionProblem status={status} retry={refresh} />;
+    return <StudioStartup key={status} status={status} retry={refresh} />;
   if (login && (signedOut || switching))
     return (
       <>

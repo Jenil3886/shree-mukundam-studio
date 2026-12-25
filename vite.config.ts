@@ -14,6 +14,21 @@ export default defineConfig({
           new URL('./studio-worker.js', import.meta.url),
           'utf8',
         );
+        // The offline response contains only the public emblem and a fixed
+        // theme/reconnect script. No HTML or private responses enter CacheStorage.
+        const emblem = readFileSync(
+          new URL('./public/brand/favicon.png', import.meta.url),
+        ).toString('base64');
+        const offlineScript = `try {
+          const theme = localStorage.getItem('studio-appearance');
+          if (theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+            document.documentElement.classList.add('dark');
+        } catch {}
+        window.addEventListener('online', () => location.reload(), { once: true });`;
+        const hash = createHash('sha256')
+          .update(offlineScript)
+          .digest('base64');
+        const offlineAssets = JSON.stringify({ emblem, offlineScript, hash });
         const files = Object.keys(bundle)
           .filter((name) =>
             /^assets\/[^/]+-[\w-]{8}\.(js|css|woff2)$/.test(name),
@@ -23,13 +38,14 @@ export default defineConfig({
         const assets = JSON.stringify(files);
         const version = createHash('sha256')
           .update(source)
+          .update(offlineAssets)
           .update(assets)
           .digest('hex')
           .slice(0, 16);
         this.emitFile({
           type: 'asset',
           fileName: 'studio/app/sw.js',
-          source: `const BUILD_ID = "${version}";\nconst ASSET_LIST = ${assets};\n${source}`,
+          source: `const BUILD_ID = "${version}";\nconst ASSET_LIST = ${assets};\nconst OFFLINE = ${offlineAssets};\n${source}`,
         });
       },
     },

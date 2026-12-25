@@ -1,4 +1,4 @@
-/* global self, caches, Response, URL, fetch, ASSET_LIST, BUILD_ID */
+/* global self, caches, Response, URL, fetch, ASSET_LIST, BUILD_ID, OFFLINE */
 const prefix = 'shree-studio-static-';
 const version = prefix + BUILD_ID;
 const allowed = new Set(ASSET_LIST);
@@ -51,20 +51,24 @@ function offline() {
   return new Response(
     `<!doctype html><html lang="en"><meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>Studio offline</title><style>
-  body{background:#f7f5ef;color:#25231f;display:grid;place-items:center;min-height:95svh;font:16px/1.6 system-ui}
-  main{max-width:25rem;padding:24px}strong{color:#78561f}h1{font:40px Georgia}
-  a{display:inline-block;background:#25231f;color:white;padding:12px 22px;text-decoration:none}</style>
-  <main><strong>Shree Capture Studio</strong><h1>Studio is offline</h1>
-  <p>Reconnect to verify your session and open your workspace. Only confirmed saves are available on the server.</p>
-  <a href="/studio/app/">Try again</a></main></html>`,
+  <title>Shree Capture Studio</title>
+  <script>${OFFLINE.offlineScript}</script>
+  <style>
+  :root{color-scheme:light;--bg:#f7f7f8;--ink:#18181b;--accent:#744d22}
+  :root.dark{color-scheme:dark;--bg:#141414;--ink:#f5f5f5;--accent:#deb475}
+  body{margin:0;background:var(--bg);color:var(--ink);display:grid;place-items:center;min-height:100svh;font:15px/1.55 system-ui;text-align:center}
+  main{max-width:22rem;padding:24px}h1{font:30px Georgia;margin:28px 0 10px}
+  a{display:inline-block;background:var(--accent);color:var(--bg);padding:12px 24px;border-radius:8px;text-decoration:none}</style>
+  <main><img src="data:image/png;base64,${OFFLINE.emblem}" alt="Shree Capture" width="64" height="64">
+  <h1>Studio is offline</h1>
+  <p>Reconnect to the internet to verify your access and open your workspace.</p>
+  <a href="/studio/app/">Retry</a></main></html>`,
     {
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-store',
         'Referrer-Policy': 'no-referrer',
-        'Content-Security-Policy':
-          "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'",
+        'Content-Security-Policy': `default-src 'none'; img-src data:; script-src 'sha256-${OFFLINE.hash}'; style-src 'unsafe-inline'; base-uri 'none'`,
       },
     },
   );

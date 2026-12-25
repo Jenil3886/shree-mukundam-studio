@@ -170,6 +170,7 @@ export function watchSession(
   path: string,
   interrupted: () => void,
   changed: () => void,
+  heartbeat?: () => void,
 ) {
   const events = new EventSource(base + path, { withCredentials: true });
   let silence: number | undefined;
@@ -189,7 +190,10 @@ export function watchSession(
     silence = window.setTimeout(lost, 40_000);
   }
   expectHeartbeat();
-  events.addEventListener('heartbeat', expectHeartbeat);
+  events.addEventListener('heartbeat', () => {
+    heartbeat?.();
+    expectHeartbeat();
+  });
   events.addEventListener('changed', () => {
     if (close()) changed();
   });

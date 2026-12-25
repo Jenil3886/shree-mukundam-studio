@@ -758,19 +758,28 @@ test(
       .first()
       .waitFor();
     await capture('offline');
-    assert.equal(await page.locator('#studio-main').isVisible(), false);
+    assert.equal(await page.locator('#studio-main').isVisible(), true);
+    assert.ok(await page.locator('[inert] #studio-main').count());
     delay = 700;
     await page.context().setOffline(false);
     await page.getByText(/Reconnecting/).waitFor();
     await capture('reconnecting');
+    await page.locator('.studio-connection').waitFor({ state: 'hidden' });
     await page.getByText('Review client').first().waitFor();
     delay = 0;
     await page.context().setOffline(true);
     await page.reload();
     await page.getByRole('heading', { name: 'Studio is offline' }).waitFor();
     await capture('offline-launch');
+    await page.getByRole('link', { name: 'Retry' }).waitFor();
+    // Chrome can report online in a new service-worker document even
+    // while Playwright blocks all requests. Simulate the missing transition.
+    const missingOfflineEvent = await page.evaluate(() => navigator.onLine);
     await page.context().setOffline(false);
-    await page.getByText('Try again').click();
+    if (missingOfflineEvent)
+      await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await page.getByText('Review client').first().waitFor();
+    await page.goto(origin + scope + 'dashboard');
     await page.locator('.crm-dashboard').waitFor();
     await page.evaluate(async () => {
       await (await fetch('/api/workspace/records')).text();
