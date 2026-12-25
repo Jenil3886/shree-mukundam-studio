@@ -46,6 +46,7 @@ export type PackageLibrary = {
   pdf: boolean;
   conversionEnabled: boolean;
   packages: PackageRow[];
+  matchingIds?: string[];
   more: boolean;
 };
 export type PackageDetails = {

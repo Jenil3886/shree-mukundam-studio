@@ -1,3 +1,4 @@
+import PackageTransfer from '../components/PackageTransfer';
 import { privateStorage } from '../data/privateSession';
 import { discardConfirmation, useConfirmation } from '../data/confirmation';
 import { useAccount } from '../data/account';
@@ -1209,6 +1210,10 @@ function PackageList({
   preview,
   done,
   reload,
+  selected,
+  toggle,
+  selectAll,
+  selectionReady,
 }: {
   library: PackageLibrary;
   archived: boolean;
@@ -1216,20 +1221,48 @@ function PackageList({
   preview: (item: PackageActionRecord) => void;
   done: (id: string) => void;
   reload: () => void;
+  selected: Set<string>;
+  toggle: (id: string) => void;
+  selectAll: (checked: boolean) => void;
+  selectionReady: boolean;
 }) {
+  const matchingIds = library.matchingIds ?? [];
+  const selectedMatches = matchingIds.filter((id) => selected.has(id)).length;
+  const allSelected =
+    matchingIds.length > 0 && selectedMatches === matchingIds.length;
+  const indeterminate = selectedMatches > 0 && !allSelected;
   const categories = new Map(
     library.categories.map(({ id, name }) => [id, name]),
   );
   return (
     <table
-      className="package-table"
+      className={'package-table' + (owner ? ' package-table-selectable' : '')}
       role="table"
       aria-label="Photography packages"
     >
       <thead role="rowgroup">
         <tr role="row">
           <th scope="col" role="columnheader">
-            Package name
+            {owner ? (
+              <label className="package-name package-select-all">
+                <input
+                  type="checkbox"
+                  className="package-export-select"
+                  aria-label="Select all matching packages"
+                  aria-checked={indeterminate ? 'mixed' : allSelected}
+                  title="Select all packages matching the current search and filters"
+                  checked={allSelected}
+                  disabled={!selectionReady || !matchingIds.length}
+                  ref={(input) => {
+                    if (input) input.indeterminate = indeterminate;
+                  }}
+                  onChange={(event) => selectAll(event.target.checked)}
+                />
+                <span>Package name</span>
+              </label>
+            ) : (
+              'Package name'
+            )}
           </th>
           <th scope="col" role="columnheader" className="package-col-category">
             Category
@@ -1254,6 +1287,15 @@ function PackageList({
           <tr key={item.id} role="row">
             <th scope="row" role="rowheader" className="package-cell-name">
               <div className="package-name">
+                {owner && (
+                  <input
+                    type="checkbox"
+                    className="package-export-select"
+                    aria-label={'Select ' + item.name}
+                    checked={selected.has(item.id)}
+                    onChange={() => toggle(item.id)}
+                  />
+                )}
                 <span className="package-category-icon">
                   <WorkspaceIcon name="camera" className="size-4" />
                 </span>
@@ -2195,8 +2237,11 @@ function PackageDetailsView({
 }
 
 export default function SamplePackages() {
-  const {role}=useAccount().session;
+  const { role } = useAccount().session;
   const owner = role === 'owner';
+  const [selectedPackages, setSelectedPackages] = useState<Set<string>>(
+    new Set(),
+  );
   const [params, setParams] = useSearchParams();
   const key = params.get('id');
   const version = params.get('version');
@@ -2354,6 +2399,16 @@ export default function SamplePackages() {
         title="Photography Packages"
         actions={
           <div className="structured-actions">
+            {owner && !key && !editing && (
+              <PackageTransfer
+                selected={[...selectedPackages]}
+                imported={() => {
+                  setSelectedPackages(new Set());
+                  reload();
+                  setFeedback('Package import completed.');
+                }}
+              />
+            )}
             {(key && !sharing) || editing ? (
               <Action to="/estimates/packages">Back to Packages</Action>
             ) : (
@@ -2494,10 +2549,40 @@ export default function SamplePackages() {
                 </div>
               </Section>
             )}
+            {selectedPackages.size > 0 && (
+              <p className="text-sm text-muted" role="status">
+                {selectedPackages.size} selected for export.{' '}
+                <Button
+                  className="btn"
+                  onClick={() => setSelectedPackages(new Set())}
+                >
+                  Clear selection
+                </Button>
+              </p>
+            )}
             {feedback && <p role="status">{feedback}</p>}
             {library.data.packages.length ? (
               <PackageList
                 library={library.data}
+                selected={selectedPackages}
+                selectionReady={
+                  library.path === '?' + query &&
+                  library.attempt === attempt &&
+                  !!library.data.matchingIds
+                }
+                selectAll={(checked) =>
+                  setSelectedPackages(
+                    new Set(checked ? library.data?.matchingIds : []),
+                  )
+                }
+                toggle={(id) =>
+                  setSelectedPackages((current) => {
+                    const next = new Set(current);
+                    if (next.has(id)) next.delete(id);
+                    else next.add(id);
+                    return next;
+                  })
+                }
                 archived={archived}
                 owner={owner}
                 preview={setPreview}
